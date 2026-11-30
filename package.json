@@ -30,6 +30,7 @@
     "test:voice-upgrade": "node test_voice_upgrade.js",
     "test:voice-users": "node test_voice_users.js",
     "test:voice-browser": "node test_voice_browser.js",
+    "test:drilldown": "node test_drilldown_browser.js",
     "test:search": "node test_search.js",
     "test:accounts": "node test_accounts.js",
     "test:invapp": "node test_invapp.js",

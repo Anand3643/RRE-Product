@@ -106,7 +106,7 @@ async function moneyBook(f, groups, title) {
   const rows = [{ date: f.from_date || '', voucher_no: '', voucher_type: '', account: '', particulars: 'Opening balance', receipt: null, payment: null, balance: bal }];
   for (const x of lines) {
     bal = round2(bal + x.debit_amount - x.credit_amount);
-    rows.push({ date: x.date, voucher_no: x.voucher_no, voucher_type: x.voucher_type, account: x.account, particulars: [...(others[x.voucher_id] || [])].join(', ') || x.narration || '',
+    rows.push({ _voucher_id: x.voucher_id, date: x.date, voucher_no: x.voucher_no, voucher_type: x.voucher_type, account: x.account, particulars: [...(others[x.voucher_id] || [])].join(', ') || x.narration || '',
       receipt: x.debit_amount ? round2(x.debit_amount) : null, payment: x.credit_amount ? round2(x.credit_amount) : null, balance: bal });
   }
   const tot = sumCols(rows.slice(1), ['receipt', 'payment']);
@@ -128,7 +128,7 @@ const REPORTS = {
     async build(f) {
       const params = [];
       const vs = await all(
-        `SELECT v.id, v.date, v.voucher_no, v.reference_no, v.total_amount, p.name AS party, p.gstin
+        `SELECT v.id, v.date, v.voucher_no, v.reference_no, v.total_amount, v.party_ledger_id, p.name AS party, p.gstin
          FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id
          WHERE v.voucher_type = 'Purchase'` + dateClause('v', f, params) + ' ORDER BY v.date ASC, v.id ASC',
         params
@@ -136,7 +136,7 @@ const REPORTS = {
       const br = await purchaseVoucherBreakup(vs.map((v) => v.id));
       const rows = vs.map((v) => {
         const b = br[v.id] || {};
-        return { date: v.date, voucher_no: v.voucher_no, party: v.party || '', gstin: v.gstin || '', reference_no: v.reference_no || '',
+        return { _voucher_id: v.id, _ledger_id: v.party_ledger_id || null, date: v.date, voucher_no: v.voucher_no, party: v.party || '', gstin: v.gstin || '', reference_no: v.reference_no || '',
           taxable: round2(b.taxable), cgst: round2(b.cgst), sgst: round2(b.sgst), igst: round2(b.igst), total: v.total_amount };
       });
       const tot = sumCols(rows, ['taxable', 'cgst', 'sgst', 'igst', 'total']);
@@ -168,7 +168,7 @@ const REPORTS = {
       if (f.status) { sql += ' AND q.status = ?'; params.push(f.status); }
       sql += ' ORDER BY q.date DESC, q.id DESC';
       const rows = (await all(sql, params)).map((q) => ({
-        date: q.date, quote_no: q.quote_no, customer: q.customer, subject: q.subject, status: q.status,
+        _quote_id: q.id, date: q.date, quote_no: q.quote_no, customer: q.customer, subject: q.subject, status: q.status,
         expiry_date: q.expiry_date, next_followup_date: q.next_followup_date || '', invoice_no: q.invoice_no || '',
         taxable_amount: q.taxable_amount, tax: round2(q.cgst + q.sgst + q.igst), total: q.total
       }));
@@ -303,7 +303,7 @@ const REPORTS = {
     async build(f) {
       const params = [];
       const vs = await all(
-        `SELECT v.id, v.date, v.voucher_no, v.reference_no, v.total_amount, p.name AS party, p.gstin
+        `SELECT v.id, v.date, v.voucher_no, v.reference_no, v.total_amount, v.party_ledger_id, p.name AS party, p.gstin
          FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id
          WHERE v.voucher_type = 'Sales'` + dateClause('v', f, params) + ' ORDER BY v.date ASC, v.id ASC',
         params
@@ -312,6 +312,7 @@ const REPORTS = {
       const rows = vs.map((v) => {
         const b = br[v.id] || {};
         return {
+          _voucher_id: v.id, _ledger_id: v.party_ledger_id || null,
           date: v.date, voucher_no: v.voucher_no, party: v.party || '', gstin: v.gstin || '', reference_no: v.reference_no || '',
           taxable: round2(b.taxable), cgst: round2(b.cgst), sgst: round2(b.sgst), igst: round2(b.igst), total: v.total_amount
         };
@@ -342,7 +343,7 @@ const REPORTS = {
     async build(f) {
       const params = [];
       const rows = await all(
-        `SELECT COALESCE(p.name, '(No party)') AS customer, COUNT(*) AS invoices, ROUND(SUM(v.total_amount), 2) AS total,
+        `SELECT p.id AS _ledger_id, COALESCE(p.name, '(No party)') AS customer, COUNT(*) AS invoices, ROUND(SUM(v.total_amount), 2) AS total,
                 MAX(v.date) AS last_invoice
          FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id
          WHERE v.voucher_type = 'Sales'` + dateClause('v', f, params) + ' GROUP BY p.id ORDER BY total DESC',
@@ -370,7 +371,7 @@ const REPORTS = {
     async build(f) {
       const params = [];
       const rows = await all(
-        `SELECT s.name AS item, s.hsn_code AS hsn, u.symbol AS uom, ROUND(SUM(i.quantity), 2) AS qty,
+        `SELECT s.id AS _item_id, s.name AS item, s.hsn_code AS hsn, u.symbol AS uom, ROUND(SUM(i.quantity), 2) AS qty,
                 ROUND(SUM(i.amount), 2) AS value, COUNT(DISTINCT v.id) AS invoices
          FROM inventory_entries i JOIN vouchers v ON i.voucher_id = v.id
          JOIN stock_items s ON i.stock_item_id = s.id LEFT JOIN units_of_measure u ON s.uom_id = u.id
@@ -405,8 +406,8 @@ const REPORTS = {
       const bills = {};
       for (const a of allocs) {
         const key = `${a.ledger_id}|${a.bill_ref}`;
-        const b = (bills[key] = bills[key] || { customer: a.ledger_name, bill_ref: a.bill_ref, bill_date: a.date, due_date: a.due_date || a.date, original: 0, cleared: 0 });
-        if (a.bill_type === 'New Ref') { b.original += a.amount; b.bill_date = a.date; b.due_date = a.due_date || a.date; }
+        const b = (bills[key] = bills[key] || { _ledger_id: a.ledger_id, _voucher_id: null, customer: a.ledger_name, bill_ref: a.bill_ref, bill_date: a.date, due_date: a.due_date || a.date, original: 0, cleared: 0 });
+        if (a.bill_type === 'New Ref') { b.original += a.amount; b.bill_date = a.date; b.due_date = a.due_date || a.date; if (!b._voucher_id) b._voucher_id = a.voucher_id; }
         else if (a.bill_type === 'Agst Ref') b.cleared += a.amount;
       }
       const rows = Object.values(bills)

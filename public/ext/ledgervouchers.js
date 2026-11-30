@@ -15,7 +15,7 @@
     'balance-sheet': ['Balance Sheet', () => openReport('balance-sheet')],
     'trial-balance': ['Trial Balance', () => openReport('trial-balance')]
   };
-  let state = { id: null, from: null, to: null, back: null };
+  let state = { id: null, from: null, to: null, back: null, backFn: null, backLabel: null, name: null };
 
   function build() {
     if ($('#view-ledger-vouchers')) return;
@@ -46,8 +46,8 @@
     anchor.parentElement.insertBefore(sec, anchor.nextSibling);
     try { if (typeof VIEWS !== 'undefined' && !VIEWS.includes('view-ledger-vouchers')) VIEWS.push('view-ledger-vouchers'); if (typeof VIEW_BREADCRUMBS !== 'undefined') VIEW_BREADCRUMBS['view-ledger-vouchers'] = 'Gateway of RRE Entries > Ledger Vouchers'; } catch (e) { /* ignore */ }
     $('#lv-apply').addEventListener('click', () => { state.from = $('#lv-from').value || null; state.to = $('#lv-to').value || null; load(); });
-    $('#lv-back').addEventListener('click', () => { const b = BACK[state.back]; if (b) b[1](); else showGateway(); });
-    $('#lv-body').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-vid]'); if (tr && typeof window.viewVoucherDetail === 'function') window.viewVoucherDetail(parseInt(tr.dataset.vid, 10)); });
+    $('#lv-back').addEventListener('click', () => { if (state.backFn) { state.backFn(); return; } const b = BACK[state.back]; if (b) b[1](); else showGateway(); });
+    $('#lv-body').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-vid]'); const open = window.viewVoucherInApp || window.viewVoucherDetail; if (tr && typeof open === 'function') open(parseInt(tr.dataset.vid, 10)); });
   }
 
   async function load() {
@@ -60,7 +60,7 @@
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.success) throw new Error(j.error || `Could not load the ledger (${res.status})`);
       const d = j.data, L = d.ledger;
-      $('#lv-title').textContent = `Ledger Vouchers — ${L.name}`;
+      $('#lv-title').textContent = `Ledger Vouchers — ${L.name}`; state.name = L.name;
       $('#lv-sub').textContent = `${L.group_name}${state.from || state.to ? ` · ${state.from ? day(state.from) : 'beginning'} to ${state.to ? day(state.to) : 'today'}` : ' · all dates'}`;
       const sign = (amt, type) => `${money(amt)} ${type}`;
       const rows = d.statement.map((s) => `<tr data-vid="${s.voucher_id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer" title="Open ${esc(s.voucher_type)} ${esc(s.voucher_no)}">
@@ -87,9 +87,10 @@
   async function openLedgerStatement(ledgerId, opts = {}) {
     const id = parseInt(ledgerId, 10); if (!id) return;
     build();
-    state = { id, from: opts.from || null, to: opts.to || null, back: opts.back || null };
+    // back: a known report name ('profit-loss' ...), or any screen as backFn + backLabel (the screen an amount was clicked on)
+    state = { id, from: opts.from || null, to: opts.to || null, back: opts.back || null, backFn: typeof opts.backFn === 'function' ? opts.backFn : null, backLabel: opts.backLabel || null, name: null };
     $('#lv-from').value = state.from || ''; $('#lv-to').value = state.to || '';
-    const b = BACK[state.back]; const bb = $('#lv-back');
+    const b = state.backFn ? [state.backLabel || 'previous screen', state.backFn] : BACK[state.back]; const bb = $('#lv-back');
     bb.classList.toggle('hidden', !b); if (b) bb.textContent = `← Back to ${b[0]}`;
     showView('view-ledger-vouchers');
     window.scrollTo(0, 0);
@@ -97,5 +98,5 @@
   }
   window.openLedgerStatement = openLedgerStatement;
   window.reloadLedgerVouchers = () => (state.id ? load() : null); // live-sync: another device posted something
-  window.RRELedgerVouchers = { open: openLedgerStatement, reload: () => (state.id ? load() : null) };
+  window.RRELedgerVouchers = { open: openLedgerStatement, reload: () => (state.id ? load() : null), current: () => (state.id ? { id: state.id, from: state.from, to: state.to, label: state.name ? `Ledger ${state.name}` : 'Ledger Vouchers' } : null) };
 })();

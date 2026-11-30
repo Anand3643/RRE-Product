@@ -608,7 +608,12 @@ async function runReport() {
       <div class="text-sm font-black font-mono text-slate-900">${qEsc(k.value)}</div></div>`).join('');
     document.getElementById('rc-thead').innerHTML = `<tr>${r.columns.map((c) => `<th class="p-2 ${isNum(c) ? 'text-right' : 'text-left'} whitespace-nowrap">${qEsc(c.label)}</th>`).join('')}</tr>`;
     tbody.innerHTML = r.rows.length
-      ? r.rows.map((row) => `<tr class="hover:bg-slate-50">${r.columns.map((c) => `<td class="p-2 ${isNum(c) ? 'text-right font-mono' : ''}">${rcCell(row[c.key], c.type)}</td>`).join('')}</tr>`).join('')
+      ? r.rows.map((row) => {
+        const drill = row._voucher_id ? `voucher:${Number(row._voucher_id)}` : row._ledger_id ? `ledger:${Number(row._ledger_id)}` : row._item_id ? `item:${Number(row._item_id)}` : row._quote_id ? `quote:${Number(row._quote_id)}` : '';
+        // the party column opens the party's ledger even on a row that opens a voucher
+        const cell = (c) => (row._ledger_id && row._voucher_id && ['party', 'customer'].includes(c.key) ? `<span data-drill="ledger:${Number(row._ledger_id)}">${rcCell(row[c.key], c.type)}</span>` : rcCell(row[c.key], c.type));
+        return `<tr class="hover:bg-slate-50" ${drill ? `data-drill="${drill}"` : ''}>${r.columns.map((c) => `<td class="p-2 ${isNum(c) ? 'text-right font-mono' : ''}">${cell(c)}</td>`).join('')}</tr>`;
+      }).join('')
       : `<tr><td colspan="${r.columns.length}" class="p-6 text-center text-slate-400">No records for the selected period.</td></tr>`;
     document.getElementById('rc-tfoot').innerHTML = r.totals
       ? `<tr>${r.columns.map((c, i) => `<td class="p-2 ${isNum(c) ? 'text-right font-mono' : ''}">${i === 0 ? 'Total' : (r.totals[c.key] !== undefined ? rcCell(r.totals[c.key], c.type) : '')}</td>`).join('')}</tr>`

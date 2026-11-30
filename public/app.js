@@ -1946,28 +1946,28 @@ async function loadBalanceSheet() {
 
     // Render Liabilities
     let lHtml = '';
-    lHtml += renderBSGroup('Capital Account', d.liabilities.capital_total, d.liabilities.capital_items);
+    lHtml += renderBSGroup('Capital Account', d.liabilities.capital_total, d.liabilities.capital_items, 'Capital Account');
     if (d.liabilities.net_profit !== 0) {
       lHtml += `
         <div class="border-b border-slate-200 pb-2">
           <div class="font-bold text-slate-800 flex justify-between">
             <span>Profit &amp; Loss A/c (Current Period Net Profit)</span>
-            <span class="font-mono text-emerald-700">${formatCurrency(d.liabilities.net_profit)}</span>
+            <span class="font-mono text-emerald-700" data-drill="report:profit-loss">${formatCurrency(d.liabilities.net_profit)}</span>
           </div>
         </div>
       `;
     }
-    lHtml += renderBSGroup('Loans (Liability)', d.liabilities.loans_total, d.liabilities.loans_items);
-    lHtml += renderBSGroup('Current Liabilities', d.liabilities.current_liabilities_total, d.liabilities.current_liabilities_items);
+    lHtml += renderBSGroup('Loans (Liability)', d.liabilities.loans_total, d.liabilities.loans_items, 'Loans (Liability)');
+    lHtml += renderBSGroup('Current Liabilities', d.liabilities.current_liabilities_total, d.liabilities.current_liabilities_items, 'Current Liabilities');
     const odRow = d.opening_difference && d.opening_difference.amount ? `<div class="flex justify-between font-bold border-b border-amber-300 bg-amber-50 text-amber-900 px-1 py-1 mt-1" title="${d.opening_difference.note || ''}"><span>Difference in opening balances</span><span class="font-mono">${formatCurrency(d.opening_difference.amount)}</span></div>` : '';
     if (d.opening_difference && d.opening_difference.side === 'liabilities') lHtml += odRow;
     lDiv.innerHTML = lHtml;
 
     // Render Assets
     let aHtml = '';
-    aHtml += renderBSGroup('Fixed Assets', d.assets.fixed_assets_total, d.assets.fixed_assets_items);
-    aHtml += renderBSGroup('Investments', d.assets.investments_total, d.assets.investments_items);
-    aHtml += renderBSGroup('Current Assets (including Closing Stock)', d.assets.current_assets_total, d.assets.current_assets_items);
+    aHtml += renderBSGroup('Fixed Assets', d.assets.fixed_assets_total, d.assets.fixed_assets_items, 'Fixed Assets');
+    aHtml += renderBSGroup('Investments', d.assets.investments_total, d.assets.investments_items, 'Investments');
+    aHtml += renderBSGroup('Current Assets (including Closing Stock)', d.assets.current_assets_total, d.assets.current_assets_items, 'Current Assets');
     if (d.opening_difference && d.opening_difference.side === 'assets') aHtml += odRow;
     aDiv.innerHTML = aHtml;
 
@@ -1987,11 +1987,13 @@ async function loadBalanceSheet() {
   }
 }
 
-function renderBSGroup(title, total, items) {
+// a group of the Balance Sheet: its total opens the group (sub-groups and ledgers), each ledger line opens that ledger's vouchers,
+// a line without a ledger (closing stock) opens the Stock Summary
+function renderBSGroup(title, total, items, groupName) {
   let subHtml = (items || []).map(i => `
     <div class="flex justify-between pl-4 text-slate-600 text-[11px] py-0.5">
-      <span>${i.name}</span>
-      <span class="font-mono">${formatCurrency(i.closing_balance || i.closing_val || 0)}</span>
+      <span>${escapeHtml(i.name)}</span>
+      <span class="font-mono" data-drill="${i.id ? 'ledger:' + Number(i.id) : 'report:stock-summary'}">${formatCurrency(i.closing_balance || i.closing_val || 0)}</span>
     </div>
   `).join('');
 
@@ -1999,7 +2001,7 @@ function renderBSGroup(title, total, items) {
     <div class="border-b border-slate-200 pb-2">
       <div class="font-bold text-slate-800 flex justify-between">
         <span>${title}</span>
-        <span class="font-mono text-blue-800">${formatCurrency(total)}</span>
+        <span class="font-mono text-blue-800" ${groupName ? `data-drill="group:${escapeHtml(groupName)}"` : ''}>${formatCurrency(total)}</span>
       </div>
       <div class="mt-1 space-y-0.5">${subHtml}</div>
     </div>
@@ -2026,12 +2028,12 @@ async function loadProfitLoss() {
       </div>
       <div class="flex justify-between font-bold border-b border-slate-200 pb-1">
         <span>To Purchases</span>
-        <span class="font-mono">${formatCurrency(d.trading.purchases)}</span>
+        <span class="font-mono" data-drill="group:Purchase Accounts">${formatCurrency(d.trading.purchases)}</span>
       </div>
       ${(d.trading.purchase_items || []).map(plLedgerRow).join('')}
       <div class="flex justify-between font-bold border-b border-slate-200 pb-1 pt-1">
         <span>To Direct Expenses</span>
-        <span class="font-mono">${formatCurrency(d.trading.direct_expenses)}</span>
+        <span class="font-mono" data-drill="group:Direct Expenses">${formatCurrency(d.trading.direct_expenses)}</span>
       </div>
       ${(d.trading.direct_expense_items || []).map(plLedgerRow).join('')}
     `;
@@ -2041,12 +2043,12 @@ async function loadProfitLoss() {
     let tcHtml = `
       <div class="flex justify-between font-bold border-b border-slate-200 pb-1">
         <span>By Sales Accounts</span>
-        <span class="font-mono">${formatCurrency(d.trading.sales)}</span>
+        <span class="font-mono" data-drill="group:Sales Accounts">${formatCurrency(d.trading.sales)}</span>
       </div>
       ${(d.trading.sales_items || []).map(plLedgerRow).join('')}
       ${d.trading.direct_incomes || (d.trading.direct_income_items || []).length ? `<div class="flex justify-between font-bold border-b border-slate-200 pb-1 pt-1">
         <span>By Direct Incomes</span>
-        <span class="font-mono">${formatCurrency(d.trading.direct_incomes)}</span>
+        <span class="font-mono" data-drill="group:Direct Incomes">${formatCurrency(d.trading.direct_incomes)}</span>
       </div>
       ${(d.trading.direct_income_items || []).map(plLedgerRow).join('')}` : ''}
       <div class="flex justify-between font-bold border-b border-slate-200 pb-1 pt-1">
@@ -2061,7 +2063,7 @@ async function loadProfitLoss() {
     let idHtml = `
       <div class="flex justify-between font-bold border-b border-slate-200 pb-1">
         <span>To Indirect Expenses</span>
-        <span class="font-mono">${formatCurrency(d.indirect.indirect_expenses)}</span>
+        <span class="font-mono" data-drill="group:Indirect Expenses">${formatCurrency(d.indirect.indirect_expenses)}</span>
       </div>
       ${(d.indirect.indirect_expense_items || []).map(plLedgerRow).join('')}
     `;
@@ -2074,7 +2076,7 @@ async function loadProfitLoss() {
       </div>
       <div class="flex justify-between font-bold border-b border-slate-200 pb-1 pt-1">
         <span>By Indirect Incomes</span>
-        <span class="font-mono">${formatCurrency(d.indirect.indirect_incomes)}</span>
+        <span class="font-mono" data-drill="group:Indirect Incomes">${formatCurrency(d.indirect.indirect_incomes)}</span>
       </div>
       ${(d.indirect.indirect_income_items || []).map(plLedgerRow).join('')}
     `;
@@ -2096,9 +2098,9 @@ async function loadTrialBalance() {
     const d = json.data;
     const tbody = document.getElementById('tb-tbody');
     tbody.innerHTML = d.items.map(i => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-2 font-sans font-medium text-slate-800">${i.name}</td>
-        <td class="p-2 text-slate-500 font-sans">${i.group_name}</td>
+      <tr class="hover:bg-slate-50" data-drill="ledger:${Number(i.id)}">
+        <td class="p-2 font-sans font-medium text-slate-800">${escapeHtml(i.name)}</td>
+        <td class="p-2 text-slate-500 font-sans"><span data-drill="group:${escapeHtml(i.group_name)}">${escapeHtml(i.group_name)}</span></td>
         <td class="p-2 text-right ${i.debit > 0 ? 'text-blue-700 font-bold' : 'text-slate-300'}">${i.debit > 0 ? formatCurrency(i.debit) : '-'}</td>
         <td class="p-2 text-right ${i.credit > 0 ? 'text-emerald-700 font-bold' : 'text-slate-300'}">${i.credit > 0 ? formatCurrency(i.credit) : '-'}</td>
       </tr>
@@ -2130,8 +2132,8 @@ async function loadStockSummary() {
     const d = json.data;
     const tbody = document.getElementById('stock-tbody');
     tbody.innerHTML = d.items.map(i => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-2 font-sans font-medium text-slate-800">${i.name}</td>
+      <tr class="hover:bg-slate-50" data-drill="item:${Number(i.id)}">
+        <td class="p-2 font-sans font-medium text-slate-800">${escapeHtml(i.name)}</td>
         <td class="p-2 text-center text-slate-500 font-mono">${i.hsn_code || '-'}</td>
         <td class="p-2 text-center text-slate-600 font-mono">${i.gst_rate}%</td>
         <td class="p-2 text-right text-emerald-700 font-mono">${i.inward_qty}</td>
@@ -2227,7 +2229,7 @@ function renderDaybook() {
     dayDr += dr; dayCr += cr;
     if (v.kind === 'opening') {
       const e = lines[0] || {};
-      html += `<tr data-ob="${e.ledger_id}" class="bg-amber-50/40">
+      html += `<tr data-ob="${e.ledger_id}" data-drill="ledger:${Number(e.ledger_id)}" class="bg-amber-50/40">
         <td class="p-2 text-center font-mono text-slate-600">${formatDateDisplay(v.date)}</td>
         <td class="p-2 font-mono font-bold text-amber-700">${escapeHtml(v.voucher_no)}</td>
         <td class="p-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">Opening Balance</span></td>
@@ -2243,7 +2245,7 @@ function renderDaybook() {
     const isRev = /^Reversal of /.test(v.reference_no || '');
     const actions = canEdit && !isRev ? `<button type="button" class="px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold text-blue-700 hover:bg-blue-50" onclick="event.stopPropagation(); openVoucherForAlter(${v.id})">Alter</button>
       <button type="button" class="px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold text-red-700 hover:bg-red-50" onclick="event.stopPropagation(); cancelVoucher(${v.id}, '${escapeHtml(v.voucher_no).replace(/'/g, '&#39;')}')">Cancel</button>` : (isRev ? '<span class="text-[10px] text-slate-400">reversal</span>' : '');
-    html += `<tr data-vid="${v.id}" class="hover:bg-slate-50 cursor-pointer" onclick="viewVoucherDetail(${v.id})">
+    html += `<tr data-vid="${v.id}" data-drill="voucher:${Number(v.id)}" class="hover:bg-slate-50 cursor-pointer">
         <td class="p-2 text-center font-mono text-slate-600">${formatDateDisplay(v.date)}</td>
         <td class="p-2 font-mono font-bold text-blue-700">${escapeHtml(v.voucher_no)}</td>
         <td class="p-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${getVoucherBadgeColor(v.voucher_type)}">${escapeHtml(v.voucher_type)}</span></td>
@@ -2255,7 +2257,7 @@ function renderDaybook() {
         <td class="p-2 text-center whitespace-nowrap">${actions}</td>
       </tr>`;
     if (detailed) {
-      for (const e of lines) html += `<tr class="db-line text-slate-600"><td colspan="4"></td><td class="px-2 py-1 pl-6">${Number(e.debit_amount) > 0 ? 'Dr' : 'Cr'} &nbsp;${escapeHtml(e.ledger_name)}</td>
+      for (const e of lines) html += `<tr class="db-line text-slate-600" data-drill="voucher:${Number(v.id)}"><td colspan="4"></td><td class="px-2 py-1 pl-6">${Number(e.debit_amount) > 0 ? 'Dr' : 'Cr'} &nbsp;${escapeHtml(e.ledger_name)}</td>
         <td class="px-2 py-1 text-right font-mono">${Number(e.debit_amount) > 0 ? formatCurrency(e.debit_amount) : ''}</td><td class="px-2 py-1 text-right font-mono">${Number(e.credit_amount) > 0 ? formatCurrency(e.credit_amount) : ''}</td><td colspan="2"></td></tr>`;
     }
   }
@@ -2367,6 +2369,7 @@ async function loadRatioAnalysis() {
     document.getElementById('ra-cl').textContent = formatCurrency(d.current_liabilities);
     document.getElementById('ra-wc').textContent = formatCurrency(d.working_capital);
     document.getElementById('ra-sales').textContent = formatCurrency(d.sales);
+    [['ra-ca', 'group:Current Assets'], ['ra-cl', 'group:Current Liabilities'], ['ra-wc', 'report:balance-sheet'], ['ra-sales', 'group:Sales Accounts']].forEach(([k, v]) => { const el = document.getElementById(k); if (el) el.setAttribute('data-drill', v); });
   } catch (err) {
     console.error('Failed to load Ratio Analysis:', err);
   }
@@ -2387,8 +2390,8 @@ async function loadGSTReport() {
 
     const b2bTbody = document.getElementById('gst-b2b-tbody');
     b2bTbody.innerHTML = g1.b2b_invoices.map(i => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-2 font-bold text-blue-700">${i.voucher_no}</td>
+      <tr class="hover:bg-slate-50" data-drill="voucher:${Number(i.voucher_id)}">
+        <td class="p-2 font-bold text-blue-700">${escapeHtml(i.voucher_no)}</td>
         <td class="p-2 text-center text-slate-500">${formatDateDisplay(i.date)}</td>
         <td class="p-2 font-sans font-medium">${i.party_name}</td>
         <td class="p-2 text-center font-mono">${i.party_gstin}</td>
@@ -2403,6 +2406,7 @@ async function loadGSTReport() {
     document.getElementById('gstr3b-outward').textContent = formatCurrency(g3.table_3_1_outward.cgst + g3.table_3_1_outward.sgst + g3.table_3_1_outward.igst);
     document.getElementById('gstr3b-itc').textContent = formatCurrency(g3.table_4_itc.total_itc);
     document.getElementById('gstr3b-net').textContent = formatCurrency(g3.net_payable.total_payable);
+    ['gstr3b-outward', 'gstr3b-itc', 'gstr3b-net'].forEach((k) => { const el = document.getElementById(k); if (el) el.setAttribute('data-drill', 'group:Duties & Taxes'); });
   } catch (err) {
     console.error('Failed to load GST reports:', err);
   }
@@ -2418,13 +2422,15 @@ async function loadOutstandings() {
     const d = json.data;
     document.getElementById('out-total-rec').textContent = `Total Receivables: ${formatCurrency(d.total_receivable)}`;
     document.getElementById('out-total-pay').textContent = `Total Payables: ${formatCurrency(d.total_payable)}`;
+    document.getElementById('out-total-rec').setAttribute('data-drill', 'group:Sundry Debtors');
+    document.getElementById('out-total-pay').setAttribute('data-drill', 'group:Sundry Creditors');
 
     const recTbody = document.getElementById('out-rec-tbody');
     recTbody.innerHTML = (d.receivables || []).map(r => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-2 font-bold text-blue-700">${r.bill_ref}</td>
+      <tr class="hover:bg-slate-50" ${r.voucher_id ? `data-drill="voucher:${Number(r.voucher_id)}"` : `data-drill="ledger:${Number(r.ledger_id)}"`}>
+        <td class="p-2 font-bold text-blue-700">${escapeHtml(r.bill_ref)}</td>
         <td class="p-2 text-center text-slate-500">${formatDateDisplay(r.bill_date)}</td>
-        <td class="p-2 font-sans font-medium">${r.ledger_name}</td>
+        <td class="p-2 font-sans font-medium"><span data-drill="ledger:${Number(r.ledger_id)}">${escapeHtml(r.ledger_name)}</span></td>
         <td class="p-2 text-right">${formatCurrency(r.original_amount)}</td>
         <td class="p-2 text-right text-emerald-700">${formatCurrency(r.cleared_amount)}</td>
         <td class="p-2 text-right font-bold text-red-700">${formatCurrency(r.pending_amount)}</td>
@@ -2433,10 +2439,10 @@ async function loadOutstandings() {
 
     const payTbody = document.getElementById('out-pay-tbody');
     payTbody.innerHTML = (d.payables || []).map(p => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-2 font-bold text-blue-700">${p.bill_ref}</td>
+      <tr class="hover:bg-slate-50" ${p.voucher_id ? `data-drill="voucher:${Number(p.voucher_id)}"` : `data-drill="ledger:${Number(p.ledger_id)}"`}>
+        <td class="p-2 font-bold text-blue-700">${escapeHtml(p.bill_ref)}</td>
         <td class="p-2 text-center text-slate-500">${formatDateDisplay(p.bill_date)}</td>
-        <td class="p-2 font-sans font-medium">${p.ledger_name}</td>
+        <td class="p-2 font-sans font-medium"><span data-drill="ledger:${Number(p.ledger_id)}">${escapeHtml(p.ledger_name)}</span></td>
         <td class="p-2 text-right">${formatCurrency(p.original_amount)}</td>
         <td class="p-2 text-right text-emerald-700">${formatCurrency(p.cleared_amount)}</td>
         <td class="p-2 text-right font-bold text-amber-800">${formatCurrency(p.pending_amount)}</td>
@@ -2461,12 +2467,13 @@ async function loadBankReconciliation() {
     document.getElementById('brs-book-balance').textContent = formatCurrency(d.book_balance);
     document.getElementById('brs-bank-balance').textContent = formatCurrency(d.bank_balance);
     document.getElementById('brs-diff').textContent = formatCurrency(d.difference);
+    document.getElementById('brs-book-balance').setAttribute('data-drill', `ledger:${Number(targetLedgerId)}`);
 
     const tbody = document.getElementById('brs-tbody');
     tbody.innerHTML = d.transactions.map(t => `
-      <tr class="hover:bg-slate-50">
+      <tr class="hover:bg-slate-50" ${t.voucher_id ? `data-drill="voucher:${Number(t.voucher_id)}"` : ''}>
         <td class="p-2 text-center text-slate-500">${formatDateDisplay(t.date)}</td>
-        <td class="p-2 font-sans font-medium text-slate-800">${t.particulars}</td>
+        <td class="p-2 font-sans font-medium text-slate-800">${escapeHtml(t.particulars)}</td>
         <td class="p-2 text-center"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${getVoucherBadgeColor(t.voucher_type)}">${t.voucher_type}</span></td>
         <td class="p-2 text-slate-600">${t.instrument_no || '-'}</td>
         <td class="p-2 text-right ${t.debit_amount > 0 ? 'text-blue-700 font-bold' : 'text-slate-300'}">${t.debit_amount > 0 ? formatCurrency(t.debit_amount) : '-'}</td>

@@ -252,6 +252,7 @@ router.get('/outstandings', async (req, res) => {
 
       if (a.bill_type === 'New Ref') {
         bills[a.bill_ref].original_amount += a.amount;
+        if (!bills[a.bill_ref].voucher_id) bills[a.bill_ref].voucher_id = a.voucher_id; // the voucher that raised the bill
       } else if (a.bill_type === 'Agst Ref') {
         bills[a.bill_ref].cleared_amount += a.amount;
       }
@@ -293,7 +294,7 @@ router.get('/bank-reconciliation/:id', async (req, res) => {
 
     const entries = await all(`
       SELECT e.id as entry_id, e.entry_type, e.debit_amount, e.credit_amount, e.particulars,
-             v.voucher_no, v.date, v.voucher_type,
+             v.id as voucher_id, v.voucher_no, v.date, v.voucher_type,
              r.id as recon_id, r.bank_clearing_date, r.instrument_no, r.status
       FROM ledger_entries e
       JOIN vouchers v ON e.voucher_id = v.id

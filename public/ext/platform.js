@@ -454,9 +454,9 @@
           <div class="text-slate-600">${v.party_name ? 'Party: <strong class="text-slate-900">' + esc(v.party_name) + '</strong> · ' : ''}Amount: <strong class="text-slate-900 font-mono">₹${fmt(v.total_amount)}</strong>${v.reference_no ? ' · Ref: ' + esc(v.reference_no) : ''}</div>
           ${v.narration ? `<div class="text-slate-600">Narration: ${esc(v.narration)}</div>` : ''}
           <table class="w-full border border-slate-300"><thead class="bg-slate-800 text-white"><tr><th class="p-2 text-left">Ledger</th><th class="p-2 text-right">Debit</th><th class="p-2 text-right">Credit</th></tr></thead>
-            <tbody class="divide-y divide-slate-200">${v.entries.map((e) => `<tr><td class="p-2">${esc(e.ledger_name)}</td><td class="p-2 text-right font-mono">${e.debit_amount ? fmt(e.debit_amount) : ''}</td><td class="p-2 text-right font-mono">${e.credit_amount ? fmt(e.credit_amount) : ''}</td></tr>`).join('')}</tbody></table>
+            <tbody class="divide-y divide-slate-200">${v.entries.map((e) => `<tr data-drill="ledger:${Number(e.ledger_id)}"><td class="p-2">${esc(e.ledger_name)}</td><td class="p-2 text-right font-mono">${e.debit_amount ? fmt(e.debit_amount) : ''}</td><td class="p-2 text-right font-mono">${e.credit_amount ? fmt(e.credit_amount) : ''}</td></tr>`).join('')}</tbody></table>
           ${v.inventory && v.inventory.length ? `<table class="w-full border border-slate-300"><thead class="bg-slate-100"><tr><th class="p-2 text-left">Item</th><th class="p-2 text-right">Qty</th><th class="p-2 text-right">Rate</th><th class="p-2 text-right">Amount</th></tr></thead>
-            <tbody class="divide-y divide-slate-200">${v.inventory.map((i) => `<tr><td class="p-2">${esc(i.item_name)}</td><td class="p-2 text-right font-mono">${i.quantity} ${esc(i.uom_symbol)}</td><td class="p-2 text-right font-mono">${fmt(i.rate)}</td><td class="p-2 text-right font-mono">${fmt(i.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
+            <tbody class="divide-y divide-slate-200">${v.inventory.map((i) => `<tr data-drill="item:${Number(i.stock_item_id)}"><td class="p-2">${esc(i.item_name)}</td><td class="p-2 text-right font-mono">${i.quantity} ${esc(i.uom_symbol)}</td><td class="p-2 text-right font-mono">${fmt(i.rate)}</td><td class="p-2 text-right font-mono">${fmt(i.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
           <div class="border border-slate-200 rounded p-2 space-y-1">
             <div class="flex items-center justify-between"><span class="font-bold text-slate-700">Attached documents</span>
               <label class="px-2 py-0.5 bg-slate-200 hover:bg-slate-300 rounded font-bold cursor-pointer">Attach file…<input type="file" id="ext-vd-file" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.txt"></label></div>
@@ -487,6 +487,7 @@
   // ------------------------------------------------------------------ boot
   function boot() {
     if (typeof window.viewVoucherDetail !== 'function') window.viewVoucherDetail = viewVoucherDetailImpl;
+    window.viewVoucherInApp = viewVoucherDetailImpl; // the voucher inside the app (drill-down from any amount)
     ensureNotificationUi();
     hookOmniSearch();
     hookDataMenu();
