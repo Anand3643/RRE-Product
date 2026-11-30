@@ -69,7 +69,10 @@ async function ask(question, { perms = null, as_of } = {}) {
   if (RESTRICTED.has(intent) && perms && !perms.canViewFinancials) {
     return { intent, answer: `Your role (${perms.role}) is not permitted to view financial results, so I can't answer that.`, table: null, assumptions: [], restricted: true };
   }
-  const asOf = await ins.booksDate(as_of);
+  // The reference date is the newest entry in the books (so "this month" still means something when entry is behind), except
+  // for "today" / "yesterday" asked with no date given: those are the calendar days, the same current date the Gateway shows.
+  const now = new Date(), calendarToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const asOf = !as_of && /\b(today|today's|yesterday)\b/.test(q) ? calendarToday : await ins.booksDate(as_of);
   const ageDays = daysBetween(asOf, new Date().toISOString().slice(0, 10));
   const nMatch = /\btop\s*(\d{1,2})\b|\b(\d{1,2})\s+(?:best|top|biggest|largest)\b/.exec(q);
   const topN = Math.min(50, Math.max(1, nMatch ? Number(nMatch[1] || nMatch[2]) : 10));

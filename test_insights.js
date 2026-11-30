@@ -120,6 +120,12 @@ async function main() {
   let a = await ask("What are today's total sales?");
   assert(a.intent === 'sales' && /6,500\.00/.test(a.answer) && a.data.invoices === 2, 'Today\'s sales = ₹6,500 from 2 invoices (₹5,000 + ₹1,500)', a.answer);
   assert(a.table.rows.length === 2 && a.assumptions.length > 0, 'Includes a customer table and assumptions');
+  {
+    // asked with no date: "today" is the calendar day (what the Gateway shows), never the date of the newest voucher
+    const n = new Date(), cal = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    const t = await assistant.ask("What are today's total sales?", {});
+    assert(t.period && t.period.from === cal && t.period.to === cal && t.answer.includes(cal), `With no date given, "today" means the calendar day (${cal})`, t.answer);
+  }
   a = await ask("What is this month's net profit?");
   assert(a.intent === 'profit' && a.data.from === '2026-09-01' && near(a.data.net_profit, sep.net_profit) && a.table.rows.some((r) => r[0] === 'Net profit'), 'Net profit for this month = the engine figure, with a breakdown table', a.answer);
   assert(/loss/.test(a.answer) === (sep.net_profit < 0), 'Wording says "loss" when negative');

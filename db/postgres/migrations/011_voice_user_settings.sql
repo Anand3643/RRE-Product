@@ -3,7 +3,7 @@
 SET search_path = rre;
 
 ALTER TABLE voice_prefs ADD COLUMN IF NOT EXISTS speak_language text COLLATE "C" DEFAULT '';
-ALTER TABLE voice_prefs ADD COLUMN IF NOT EXISTS speech_rate double precision DEFAULT 1;
+ALTER TABLE voice_prefs ADD COLUMN IF NOT EXISTS speech_rate numeric(18,2) DEFAULT 1;
 ALTER TABLE voice_prefs ADD COLUMN IF NOT EXISTS noise_suppression bigint DEFAULT 1;
 ALTER TABLE voice_prefs ADD COLUMN IF NOT EXISTS keep_history bigint DEFAULT 0;
 

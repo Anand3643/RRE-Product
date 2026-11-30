@@ -59,13 +59,15 @@ async function importCompany({ sqliteFile, company, replace = false, log = () =>
           try { await c.query(`INSERT INTO ${t} (${cols.map((x) => '"' + x + '"').join(', ')}) VALUES ${ph.join(', ')}`, vals); }
           catch (e) { throw new Error(`${t} (rows ${i + 1}-${i + chunk.length}): ${e.message}`); }
         }
-        report.push({ table: t, rows: rows.length });
+        report.push({ table: t, rows: rows.length, cols });
       }
       // ---------------------------------------------------------------- verification, still inside the transaction
       for (const r of report) {
         const n = (await c.query(`SELECT count(*)::int n FROM ${r.table}`)).rows[0].n;
         if (n !== r.rows) throw new Error(`${r.table}: ${r.rows} rows in SQLite but ${n} in PostgreSQL`);
-        const numCols = [...pgCols.get(r.table)].filter(([, ty]) => ty === 'numeric').map(([k]) => k);
+        // only columns the SQLite file has: a company file opened before a newer migration lacks its new columns, which
+        // PostgreSQL fills with their defaults (nothing to compare)
+        const numCols = [...pgCols.get(r.table)].filter(([k, ty]) => ty === 'numeric' && r.cols.includes(k)).map(([k]) => k);
         for (const col of numCols) {
           const a = (await sqlAll(src, `SELECT ROUND(COALESCE(SUM(${col}), 0), 2) s FROM ${r.table}`))[0].s;
           const b = Number((await c.query(`SELECT ROUND(COALESCE(SUM("${col}"), 0), 2) s FROM ${r.table}`)).rows[0].s);
