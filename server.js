@@ -706,7 +706,10 @@ app.get('/api/export/tally-xml', async (req, res) => {
 // ========================================================
 app.post('/api/ai/parse-voucher', async (req, res) => {
   try {
-    const result = await parseVoucherPrompt(req.body.prompt);
+    // the person's own choices after a question (which bank, which customer, the amount): plain ids and numbers only
+    const ov = req.body && req.body.overrides && typeof req.body.overrides === 'object' ? req.body.overrides : {};
+    const overrides = Object.fromEntries(Object.entries(ov).filter(([k, v]) => ['party_id', 'money_ledger_id', 'debit_id', 'credit_id', 'amount', 'tax_kind', 'new_party', 'bank_id', 'cash_id'].includes(k) && (typeof v === 'number' || (typeof v === 'string' && v.length <= 120))));
+    const result = await parseVoucherPrompt(req.body && req.body.prompt, { user: req.user, overrides });
     res.json(result);
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
@@ -741,7 +744,7 @@ app.post('/api/ai/parse-document', async (req, res) => {
     // If the text has no usable total it falls through to the original parser, unchanged.
     const smart = await forLegacyParser(req.body && req.body.text);
     if (smart) return res.json(smart);
-    const result = await parseInvoiceDocument(req.body.text);
+    const result = await parseInvoiceDocument(req.body.text, { user: req.user });
     res.json(result);
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });

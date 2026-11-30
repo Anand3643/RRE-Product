@@ -113,6 +113,27 @@ async function main() {
     r = await ask(`find customer browser`, /Browser Customer/); assert(r === true, 'Owner: "find customer" lists the customer', r);
     r = await ask('create sales invoice to Browser Customer for 100', /Confirm/); assert(r === true, 'Owner: an entry is prepared with Confirm & save', r);
   }
+  console.log('\n--- Owner: AI Copilot drafts a voucher, asks, and saves on confirmation ---');
+  {
+    const { get } = require('./core/db');
+    const before = (await get('SELECT COUNT(*) c FROM vouchers')).c;
+    await ev("document.getElementById('vx-close') && !document.getElementById('vx-panel').classList.contains('hidden') && document.getElementById('vx-close').click(); toggleAiCopilot(true); true");
+    await until("!!document.getElementById('copilot-user-input')");
+    await ev("document.getElementById('copilot-user-input').value = 'Paid Office Rent 15000 via Bank'; handleCopilotSubmit(new Event('submit')); true");
+    const asked = await until("[...document.querySelectorAll('#ai-chat-messages .aic-chip[data-i]')].some((b) => /HDFC/.test(b.textContent))", 15000);
+    assert(asked, 'Copilot: "via Bank" with several banks -> it asks which bank (chips)', await ev("document.getElementById('ai-chat-messages').innerText.slice(-300)"));
+    await ev("[...document.querySelectorAll('#ai-chat-messages .aic-chip[data-i]')].find((b) => /HDFC/.test(b.textContent)).click(), true");
+    const drafted = await until("(() => { const t = document.getElementById('ai-chat-messages').innerText; return /Office Rent/.test(t) && /15,000/.test(t) && /Save to books/.test(t); })()", 15000);
+    assert(drafted, 'Copilot: the draft debits Office Rent ₹15,000 from HDFC', await ev("document.getElementById('ai-chat-messages').innerText.slice(-400)"));
+    assert((await get('SELECT COUNT(*) c FROM vouchers')).c === before, 'Copilot: nothing is saved before Save is pressed');
+    await ev("[...document.querySelectorAll('#ai-chat-messages button')].filter((b) => /Save to books/.test(b.textContent)).pop().click(), true");
+    const saved = await until("/Saved as Payment/.test(document.getElementById('ai-chat-messages').innerText)", 15000);
+    assert(saved && (await get('SELECT COUNT(*) c FROM vouchers')).c === before + 1, 'Copilot: Save to books saves exactly one voucher and says so', await ev("document.getElementById('ai-chat-messages').innerText.slice(-200)"));
+    const v = await get("SELECT v.voucher_type, e.debit_amount FROM vouchers v JOIN ledger_entries e ON e.voucher_id = v.id JOIN ledgers l ON l.id = e.ledger_id WHERE l.name = 'Office Rent' ORDER BY v.id DESC LIMIT 1");
+    assert(v && v.voucher_type === 'Payment' && Math.abs(v.debit_amount - 15000) < 0.01, 'Copilot: the saved Payment debits Office Rent ₹15,000', JSON.stringify(v));
+    await ev("toggleAiCopilot(false); true");
+  }
+
   console.log('\n--- Owner, phone (touch) ---');
   if (await session('Owner (phone)', ownerSession, { width: 390, height: 844, mobile: true })) {
     const r = await ask('show trial balance', /Opening/i); assert(r === true, 'Owner on a phone: a typed command works', r);

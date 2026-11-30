@@ -25,187 +25,90 @@ function formatCurrency(val) {
 }
 
 /**
- * 1. Natural Language Voucher Parser
- * Translates conversational prompts into strict double-entry vouchers
+ * 1. Natural Language Voucher Parser — "Paid office rent 15000 via bank", "Sold 5 pumps to ABC at 4500 each plus 18% GST".
+ *
+ * Uses the same engine as voice entries (core/voice: nlu.js understands the sentence, txn.js prepares the voucher): amounts in any
+ * form (15000, 15,000, 1.5 lakh), the party and ledgers matched by name WITHIN their account group, tax only when it is said and a
+ * tax ledger exists. Nothing is guessed: a missing or unclear detail comes back as a question (with choices when there are any),
+ * never as a default ledger or a made-up amount. The draft carries a one-time token; it is saved through the posting engine only when
+ * the person confirms it (POST /api/voice/execute { confirm_token }), with the same role checks and duplicate warning as voice.
+ *
+ * Returns { success: true, interpreted: { voucher_type, entries, total_amount, is_balanced, token, warnings, ... } }
+ *      or { success: false, needs_details: true, error: <first question>, questions: [...] }   (or { success: false, error } when refused)
  */
-async function parseVoucherPrompt(promptText) {
+const QTY_UNIT = '(?:nos|no|pcs|pieces?|units?|sets?|items?|boxes|bags?|kg|kgs|ltrs?|litres?|mtrs?|meters?)';
+async function parseVoucherPrompt(promptText, { user = null, overrides = {} } = {}) {
   if (!promptText || typeof promptText !== 'string' || !promptText.trim()) {
     throw new Error('Please provide a business description or transaction sentence.');
   }
-
   const text = promptText.trim();
-  const lower = text.toLowerCase();
+  if (text.length > 400) throw new Error('Please keep the description under 400 characters.');
+  const { interpret } = require('./voice/nlu');
+  const txn = require('./voice/txn');
+  const { parseMoney } = require('./voice/extract');
+  const who = user || { username: 'admin', role: 'Owner' };
+  const ov = { ...(overrides || {}) };
+  const ask = (question, options = null, field = 'detail') => ({ success: false, needs_details: true, error: question, questions: [{ field, question, options }] });
 
-  // Load active ledgers from SQLite
-  const ledgers = await all("SELECT id, name, group_id, opening_balance FROM ledgers ORDER BY name ASC");
-  const groups = await all("SELECT id, name, nature FROM account_groups");
-  const groupMap = {};
-  groups.forEach(g => { groupMap[g.id] = g; });
+  const n = interpret(text);
+  let intent = n.intent || {};
+  const money = parseMoney(text);
 
-  // 1. Detect Voucher Type
-  let voucherType = 'Payment'; // default safe
-  if (/sold|sales|invoice to|billed to|billing|revenue/i.test(lower)) {
-    voucherType = 'Sales';
-  } else if (/bought|purchase|procured|supplier bill|vendor bill/i.test(lower)) {
-    voucherType = 'Purchase';
-  } else if (/received|collection|collected|paid by customer|receipt from/i.test(lower)) {
-    voucherType = 'Receipt';
-  } else if (/deposited|withdrew|withdraw|transfer(red)? to bank|contra/i.test(lower)) {
-    voucherType = 'Contra';
-  } else if (/paid|payment|disbursed|settled|rent|salary|expenses/i.test(lower)) {
-    voucherType = 'Payment';
-  } else if (/depreciation|adjustment|write off|journal/i.test(lower)) {
-    voucherType = 'Journal';
+  // cash deposited in / withdrawn from the bank: a contra, with the cash and bank ledgers named or the only ones there are
+  const deposit = /\b(deposit|deposited|depositing)\b/i.test(text), withdraw = /\b(withdrew|withdraw|withdrawn|withdrawal|withdrawing)\b/i.test(text);
+  if (intent.kind !== 'create_voucher' && (deposit || withdraw) && money.length) intent = { kind: 'create_voucher', voucherType: 'Contra' };
+  const said = (k) => !!(n.matched && n.matched[k]);
+  if (intent.kind !== 'create_voucher' && !money.length && ['PAYMENT', 'RECEIPT', 'SALES', 'PURCHASE'].some(said)) {
+    return ask('What is the amount? Add it to the sentence, for example "Paid rent 15000 by bank".', null, 'amount');
+  }
+  if (intent.kind !== 'create_voucher') {
+    return ask('I could not tell what kind of entry this is. Say what happened, for example "Paid rent 15000 by bank", "Sold 2 pumps to ABC Traders for 9000 plus 18% GST" or "Received 5000 from XYZ in cash". For a journal, say "Journal debit <ledger> credit <ledger> 2000".', null, 'type');
+  }
+  if (intent.voucherType === 'Contra' && (deposit || withdraw) && !(ov.debit_id && ov.credit_id)) {
+    const L = await all(`SELECT l.id, l.name, g.name AS group_name FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE g.name IN ('Cash-in-hand', 'Bank Accounts', 'Bank OD A/c')`);
+    const cashL = L.filter((l) => l.group_name === 'Cash-in-hand'), bankL = L.filter((l) => l.group_name !== 'Cash-in-hand');
+    // only a distinctive name counts ("HDFC", "State Bank"): the words "cash" and "bank" themselves are in the sentence anyway
+    const distinctive = text.replace(/\b(cash|bank|banks|account|a\/c|in|into|to|from|the|my|our|deposited|deposit|withdrew|withdraw|withdrawn|withdrawal|of|rs|inr)\b/gi, ' ');
+    const named = (pool) => { const m = txn.matchLedgers(distinctive, pool, 0.85); return m.length === 1 || (m.length > 1 && m[0].score - m[1].score >= 0.15) ? m[0] : null; };
+    const cash = (ov.cash_id && cashL.find((l) => l.id === Number(ov.cash_id))) || named(cashL) || (cashL.length === 1 ? cashL[0] : null);
+    const bank = (ov.bank_id && bankL.find((l) => l.id === Number(ov.bank_id))) || named(bankL) || (bankL.length === 1 ? bankL[0] : null);
+    if (!cash) return ask(cashL.length ? 'Which cash account?' : 'There is no cash ledger. Create one under Cash-in-hand first.', cashL.length ? cashL.map((l) => ({ label: l.name, set: { cash_id: l.id } })) : null, 'cash');
+    if (!bank) return ask(bankL.length ? 'Which bank?' : 'There is no bank ledger. Create one under Bank Accounts first.', bankL.length ? bankL.map((l) => ({ label: l.name, set: { bank_id: l.id } })) : null, 'bank');
+    const c = cash;
+    if (deposit) { ov.debit_id = bank.id; ov.credit_id = c.id; } else { ov.debit_id = c.id; ov.credit_id = bank.id; }
   }
 
-  // 2. Extract Amount
-  // Matches e.g. 50000, 50,000, 1500.50, ₹45000
-  let amount = 0;
-  const amtMatch = text.match(/(?:rs\.?|inr|₹)?\s*([0-9]{1,3}(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/i);
-  if (amtMatch) {
-    amount = parseFloat(amtMatch[1].replace(/,/g, ''));
-  }
-
-  // Check for quantity * rate calculation: e.g. "5 compressors at 45000 each"
-  const qtyRateMatch = lower.match(/([0-9]+)\s*(?:nos|pcs|sets|units|items)?\s*(?:at|@)\s*(?:rs\.?|₹)?\s*([0-9,]+)/i);
-  if (qtyRateMatch) {
-    const qty = parseFloat(qtyRateMatch[1]);
-    const rate = parseFloat(qtyRateMatch[2].replace(/,/g, ''));
-    if (qty > 0 && rate > 0) {
-      amount = qty * rate;
-    }
-  }
-
-  if (!amount || amount <= 0) {
-    amount = 5000; // sensible starter fallback
-  }
-
-  // 3. Detect GST Rate
-  let gstRate = 0;
-  if (/18%|18\s*percent/i.test(lower)) gstRate = 0.18;
-  else if (/12%|12\s*percent/i.test(lower)) gstRate = 0.12;
-  else if (/5%|5\s*percent/i.test(lower)) gstRate = 0.05;
-  else if (/28%|28\s*percent/i.test(lower)) gstRate = 0.28;
-  else if (/gst|tax/i.test(lower) && (voucherType === 'Sales' || voucherType === 'Purchase')) {
-    gstRate = 0.18; // standard GST default
-  }
-
-  // 4. Match Ledgers
-  const cashLedger = ledgers.find(l => /cash/i.test(l.name)) || ledgers[0];
-  const bankLedger = ledgers.find(l => /bank|hdfc|sbi|icici/i.test(l.name)) || cashLedger;
-  const salesLedger = ledgers.find(l => /sales/i.test(l.name) && !/debtor/i.test(l.name)) || ledgers[0];
-  const purchaseLedger = ledgers.find(l => /purchase/i.test(l.name) && !/creditor/i.test(l.name)) || ledgers[0];
-  const cgstLedger = ledgers.find(l => /cgst|central gst/i.test(l.name));
-  const sgstLedger = ledgers.find(l => /sgst|state gst/i.test(l.name));
-  const rentLedger = ledgers.find(l => /rent/i.test(l.name));
-  const salaryLedger = ledgers.find(l => /salary|salaries/i.test(l.name));
-  const debtorLedgers = ledgers.filter(l => groupMap[l.group_id]?.name === 'Sundry Debtors');
-  const creditorLedgers = ledgers.filter(l => groupMap[l.group_id]?.name === 'Sundry Creditors');
-
-  let entries = [];
-  let narration = text;
-
-  if (voucherType === 'Sales') {
-    // Determine party or Cash
-    const party = debtorLedgers.find(d => lower.includes(d.name.toLowerCase())) ||
-                  (/cash/i.test(lower) ? cashLedger : (debtorLedgers[0] || cashLedger));
-
-    let baseAmount = amount;
-    let taxAmount = 0;
-    if (gstRate > 0) {
-      if (/inclusive|including gst/i.test(lower)) {
-        baseAmount = Math.round((amount / (1 + gstRate)) * 100) / 100;
-        taxAmount = Math.round((amount - baseAmount) * 100) / 100;
-      } else {
-        baseAmount = amount;
-        taxAmount = Math.round((amount * gstRate) * 100) / 100;
+  // "5 compressors at 45000": 45,000 each or in total? Said ("each", "per piece") -> worked out; not said -> asked
+  if (ov.amount == null) {
+    const qr = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s+(?:${QTY_UNIT}\\s+(?:of\\s+)?)?[\\p{L}][^\\d@\\n]{0,90}?\\s+(?:at|@)\\s*(?:rs\\.?|₹|inr)?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(each|per\\s+\\p{L}+|/-?\\s*each|a\\s+piece|apiece)?`, 'iu').exec(text);
+    if (qr) {
+      const qty = Number(qr[1].replace(/,/g, '')), rate = Number(qr[2].replace(/,/g, ''));
+      if (qty > 0 && rate > 0 && qty !== rate) {
+        const total = Math.round(qty * rate * 100) / 100;
+        if (qr[3]) ov.amount = total;
+        else return ask(`Is ₹${rate.toLocaleString('en-IN')} the price of each one, or the total?`, [
+          { label: `${qty} × ₹${rate.toLocaleString('en-IN')} = ₹${total.toLocaleString('en-IN')}`, set: { amount: total } },
+          { label: `₹${rate.toLocaleString('en-IN')} in total`, set: { amount: rate } }], 'amount');
       }
     }
-    const totalAmount = baseAmount + taxAmount;
-    const halfTax = Math.round((taxAmount / 2) * 100) / 100;
-
-    entries.push({ ledger_id: party.id, ledger_name: party.name, debit_amount: totalAmount, credit_amount: 0 });
-    entries.push({ ledger_id: salesLedger.id, ledger_name: salesLedger.name, debit_amount: 0, credit_amount: baseAmount });
-
-    if (taxAmount > 0 && cgstLedger && sgstLedger) {
-      entries.push({ ledger_id: cgstLedger.id, ledger_name: cgstLedger.name, debit_amount: 0, credit_amount: halfTax });
-      entries.push({ ledger_id: sgstLedger.id, ledger_name: sgstLedger.name, debit_amount: 0, credit_amount: taxAmount - halfTax });
-    }
-  } else if (voucherType === 'Purchase') {
-    const party = creditorLedgers.find(c => lower.includes(c.name.toLowerCase())) ||
-                  (/cash/i.test(lower) ? cashLedger : (creditorLedgers[0] || cashLedger));
-
-    let baseAmount = amount;
-    let taxAmount = 0;
-    if (gstRate > 0) {
-      baseAmount = amount;
-      taxAmount = Math.round((amount * gstRate) * 100) / 100;
-    }
-    const totalAmount = baseAmount + taxAmount;
-    const halfTax = Math.round((taxAmount / 2) * 100) / 100;
-
-    entries.push({ ledger_id: purchaseLedger.id, ledger_name: purchaseLedger.name, debit_amount: baseAmount, credit_amount: 0 });
-    if (taxAmount > 0 && cgstLedger && sgstLedger) {
-      entries.push({ ledger_id: cgstLedger.id, ledger_name: cgstLedger.name, debit_amount: halfTax, credit_amount: 0 });
-      entries.push({ ledger_id: sgstLedger.id, ledger_name: sgstLedger.name, debit_amount: taxAmount - halfTax, credit_amount: 0 });
-    }
-    entries.push({ ledger_id: party.id, ledger_name: party.name, debit_amount: 0, credit_amount: totalAmount });
-  } else if (voucherType === 'Payment') {
-    const paymentMode = /cash/i.test(lower) ? cashLedger : bankLedger;
-    let expenseLedger = null;
-
-    if (/rent/i.test(lower) && rentLedger) expenseLedger = rentLedger;
-    else if (/salary|wages/i.test(lower) && salaryLedger) expenseLedger = salaryLedger;
-    else expenseLedger = creditorLedgers.find(c => lower.includes(c.name.toLowerCase())) ||
-                         ledgers.find(l => groupMap[l.group_id]?.nature === 'Expenses') ||
-                         creditorLedgers[0] || ledgers[0];
-
-    entries.push({ ledger_id: expenseLedger.id, ledger_name: expenseLedger.name, debit_amount: amount, credit_amount: 0 });
-    entries.push({ ledger_id: paymentMode.id, ledger_name: paymentMode.name, debit_amount: 0, credit_amount: amount });
-  } else if (voucherType === 'Receipt') {
-    const receiveMode = /cash/i.test(lower) ? cashLedger : bankLedger;
-    const fromParty = debtorLedgers.find(d => lower.includes(d.name.toLowerCase())) ||
-                      debtorLedgers[0] || ledgers[0];
-
-    entries.push({ ledger_id: receiveMode.id, ledger_name: receiveMode.name, debit_amount: amount, credit_amount: 0 });
-    entries.push({ ledger_id: fromParty.id, ledger_name: fromParty.name, debit_amount: 0, credit_amount: amount });
-  } else if (voucherType === 'Contra') {
-    if (/deposit/i.test(lower)) {
-      entries.push({ ledger_id: bankLedger.id, ledger_name: bankLedger.name, debit_amount: amount, credit_amount: 0 });
-      entries.push({ ledger_id: cashLedger.id, ledger_name: cashLedger.name, debit_amount: 0, credit_amount: amount });
-    } else {
-      // Withdrawal
-      entries.push({ ledger_id: cashLedger.id, ledger_name: cashLedger.name, debit_amount: amount, credit_amount: 0 });
-      entries.push({ ledger_id: bankLedger.id, ledger_name: bankLedger.name, debit_amount: 0, credit_amount: amount });
-    }
-  } else {
-    // Journal
-    const l1 = ledgers[0] || cashLedger;
-    const l2 = ledgers[1] || bankLedger;
-    entries.push({ ledger_id: l1.id, ledger_name: l1.name, debit_amount: amount, credit_amount: 0 });
-    entries.push({ ledger_id: l2.id, ledger_name: l2.name, debit_amount: 0, credit_amount: amount });
   }
 
-  // Double-Entry Balance Check
-  const totalDebit = entries.reduce((s, e) => s + (Number(e.debit_amount) || 0), 0);
-  const totalCredit = entries.reduce((s, e) => s + (Number(e.credit_amount) || 0), 0);
-  const isBalanced = Math.abs(totalDebit - totalCredit) < 0.01;
-
-  const today = new Date().toISOString().split('T')[0];
-  const voucherNo = 'AI-' + Date.now().toString().slice(-5);
-
+  const r = await txn.prepare(text, { ...n, intent }, who, ov);
+  if (r.status === 'denied') return { success: false, denied: true, error: r.message || 'Your role may not create this kind of voucher.' };
+  if (r.status === 'needs_details') return { success: false, needs_details: true, error: r.questions[0].question, questions: r.questions, heard: r.heard || null, warnings: r.warnings || [] };
+  if (r.status !== 'prepared') return { success: false, error: r.message || 'This could not be drafted.' };
+  const pv = r.preview;
+  const entries = pv.lines.map((l) => ({ ledger_id: l.ledger_id, ledger_name: l.name, debit_amount: l.debit || 0, credit_amount: l.credit || 0 }));
+  const dr = entries.reduce((t, e) => t + e.debit_amount, 0), cr = entries.reduce((t, e) => t + e.credit_amount, 0);
   return {
     success: true,
     prompt: text,
     interpreted: {
-      voucher_type: voucherType,
-      voucher_no: voucherNo,
-      date: today,
-      narration: `AI Draft: ${text}`,
-      entries,
-      total_amount: Math.max(totalDebit, totalCredit),
-      is_balanced: isBalanced,
-      confidence_score: 0.96
+      voucher_type: pv.type, voucher_no: null, date: pv.date, narration: `AI Draft: ${text}`.slice(0, 250),
+      party: pv.party || null, new_ledger: pv.new_ledger || null, tax: pv.tax || null, against: pv.against || null,
+      entries, total_amount: pv.total, is_balanced: Math.abs(dr - cr) < 0.01,
+      token: r.token, expires_in_s: r.expires_in_s, warnings: r.warnings || [], duplicate_of: pv.duplicate_of || null,
+      confidence_score: n.confidence
     }
   };
 }
@@ -701,7 +604,7 @@ async function scanFinancialAnomalies() {
  * 4. Document / Invoice Text & OCR Parser
  * Converts pasted bill text or parsed invoice into a ready-to-save voucher draft
  */
-async function parseInvoiceDocument(rawText) {
+async function parseInvoiceDocument(rawText, opts = {}) {
   if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
     throw new Error('Please provide invoice or bill text to parse.');
   }
@@ -730,25 +633,28 @@ async function parseInvoiceDocument(rawText) {
     }
   }
 
-  if (!totalAmount || totalAmount <= 0) totalAmount = 10000;
+  if (!totalAmount || totalAmount <= 0) throw new Error('I could not find the bill total in this text. Paste the part of the bill that shows the total amount.');
 
   // Extract GSTIN if present (15 alphanumeric characters)
   let gstin = '';
   const gstinMatch = text.match(/[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}/);
   if (gstinMatch) gstin = gstinMatch[0];
 
-  // Delegate to parseVoucherPrompt with extracted context
-  const voucherPrompt = `Purchase invoice ${invoiceNo} amount ${totalAmount} with 18% GST ${gstin ? 'GSTIN ' + gstin : ''}`;
-  const parsed = await parseVoucherPrompt(voucherPrompt);
+  // The supplier, the tax and the ledgers are not guessed from loose text: the draft is prepared only when the supplier named on the
+  // bill is a known supplier ledger; otherwise the reply says what was read and asks for the supplier.
+  const gstLine = /\b(18|12|5|28)\s*%/.exec(text);
+  const voucherPrompt = `Purchase from ${text.split(/\n/)[0].slice(0, 80)} amount ${totalAmount}${gstLine ? ` plus ${gstLine[1]}% GST` : ''}`;
+  const parsed = await parseVoucherPrompt(voucherPrompt, opts);
 
   return {
-    success: true,
+    success: !!parsed.success,
+    ...(parsed.success ? {} : { needs_details: true, error: `Read invoice ${invoiceNo} for ${formatCurrency(totalAmount)}. ${parsed.error}` }),
     document_parsed: {
       invoice_no: invoiceNo,
       detected_amount: totalAmount,
       detected_gstin: gstin,
       raw_preview: text.slice(0, 150) + '...',
-      draft_voucher: parsed.interpreted
+      draft_voucher: parsed.success ? parsed.interpreted : null
     }
   };
 }

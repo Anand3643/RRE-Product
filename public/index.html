@@ -42,6 +42,7 @@
   <script src="vendor/lucide.subset.js"></script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="theme/aurora.css">
+  <link rel="stylesheet" href="ext/ai-chat.css">
   <script>/* avoid a flash: set Light/Dark before the page paints (there is one theme, in Light or Dark) */try{var _m=(window.__RRE_SETTINGS||{}).au_mode||localStorage.getItem('au_mode');document.documentElement.setAttribute('data-au',_m==='dark'?'dark':'light');}catch(e){}</script>
   <script>/* avoid a layout jump: the theme is set before the first paint too (there is only the normal theme), so the side-rail spacing is there from the start */try{document.documentElement.setAttribute('data-theme','aurora');}catch(e){}</script>
   <link rel="stylesheet" href="vendor/tailwind.css"><!-- compiled ahead of time: npm run build:css (was compiled in the browser on every load) -->
@@ -361,231 +362,112 @@
       <!-- VIEW 0: AI EXECUTIVE WORKSPACE (AI ARCHITECTURE) -->
       <!-- ============================================== -->
       <template data-lazy="view-ai-workspace"><section id="view-ai-workspace"
-        class="w-full max-w-5xl bg-slate-900 text-slate-100 border border-indigo-500/30 rounded-xl shadow-2xl overflow-hidden hidden fade-in">
-        <!-- AI Header -->
-        <div
-          class="bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 px-6 py-4 border-b border-indigo-500/20 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center space-x-3">
-            <div
-              class="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-indigo-500/30 border border-indigo-400/30">
-              <i data-lucide="sparkles" class="w-5 h-5 text-white"></i>
-            </div>
+        class="aic aic-page w-full max-w-5xl overflow-hidden hidden fade-in">
+        <!-- header -->
+        <div class="aic-hero">
+          <div class="aic-id">
+            <div class="aic-avatar lg"><i data-lucide="sparkles"></i></div>
             <div>
-              <div class="flex items-center space-x-2">
-                <h2 class="text-base font-black tracking-tight text-white">RRE AI Executive Workspace</h2>
-                <span
-                  class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 flex items-center space-x-1">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                  <span>Active 100% Offline</span>
-                </span>
-              </div>
-              <p class="text-xs text-slate-400">Natural Language Double-Entry Drafting • Financial Anomaly Scanner •
-                Automated Audits</p>
+              <h2>AI Workspace</h2>
+              <p>Ask about your business, draft vouchers in plain words, and see what needs attention.</p>
             </div>
           </div>
-
-          <div class="flex items-center space-x-2">
-            <div id="ai-health-badge-top"
-              class="px-3 py-1 bg-emerald-950/80 border border-emerald-500/50 rounded-lg text-xs font-bold text-emerald-300 flex items-center space-x-1.5">
-              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
-              <span>Health Score: <strong id="ai-top-score" class="font-mono">100%</strong></span>
-            </div>
-            <button onclick="toggleAiWorkspaceView()"
-              class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition">
-              <i data-lucide="keyboard" class="w-3.5 h-3.5 text-amber-400"></i>
-              <span>Classic Tally (Esc)</span>
+          <div class="aic-actions" style="gap:8px">
+            <span id="ai-health-badge-top" class="aic-badge ok" title="Books health score">
+              <i data-lucide="shield-check"></i><span>Health <strong id="ai-top-score">100%</strong></span>
+            </span>
+            <button id="btn-toggle-ai-voice-ws" type="button" onclick="toggleAiVoice()" class="aic-iconbtn" aria-pressed="false" aria-label="Read answers aloud" title="Read answers aloud">
+              <i data-lucide="volume-x"></i>
+            </button>
+            <button type="button" onclick="toggleAiWorkspaceView()" class="aic-btn aic-btn-ghost" title="Back to the classic screens (Esc)">
+              <i data-lucide="keyboard"></i><span>Classic view</span>
             </button>
           </div>
         </div>
 
-        <div class="p-6 space-y-5">
-          <!-- 1. AI Natural Language Voucher Drafting Command Center -->
-          <div class="bg-slate-950/70 border border-indigo-500/30 rounded-xl p-4 shadow-inner relative overflow-hidden">
-            <div class="absolute -right-8 -top-8 w-32 h-32 bg-indigo-600/10 rounded-full blur-2xl pointer-events-none">
-            </div>
-            <div class="flex items-center justify-between mb-2">
-              <label class="text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center space-x-1.5">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
-                <span>Universal Financial Q&amp;A Agent &amp; Double-Entry Drafter</span>
-              </label>
-              <div class="flex items-center space-x-2">
-                <button type="button" id="btn-toggle-ai-voice-ws" onclick="toggleAiVoice()"
-                  class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-sm bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
-                  title="Toggle Spoken Voice Output">
-                  <i data-lucide="volume-x" class="w-3.5 h-3.5 text-slate-400"></i>
-                  <span>Voice: OFF</span>
-                </button>
-                <button type="button" onclick="openAiDocParserModal()"
-                  class="text-[11px] text-purple-400 hover:text-purple-300 font-bold hover:underline flex items-center space-x-1">
-                  <i data-lucide="file-text" class="w-3 h-3"></i>
-                  <span>Parse Invoice</span>
-                </button>
-              </div>
-            </div>
-
-          <form id="form-ai-workspace-prompt" onsubmit="handleAiWorkspaceSubmit(event)" class="space-y-2.5">
-            <div class="relative">
-              <input type="text" id="ai-ws-prompt-input"
-                     placeholder="Ask ANY business question (e.g. 'What is our net profit?', 'Total purchases?', 'Stock of Compressors?') or draft a voucher (e.g. 'Paid Rent 15000'). Press Enter..."
-                     class="w-full bg-slate-900 border border-indigo-500/40 rounded-xl px-4 py-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-sans shadow-inner pr-32">
-              <button type="submit" id="btn-ai-ws-submit"
-                      class="absolute right-1.5 top-1.5 bottom-1.5 px-4 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-lg text-xs font-black shadow-md flex items-center space-x-1.5 transition">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i>
-                <span>Run (Enter)</span>
-              </button>
-            </div>
-
-            <!-- Suggestion Chips -->
-            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span class="text-slate-500 font-bold">Ask Database:</span>
-              <button type="button" onclick="fillAndSubmitAiPrompt('What is our net profit and margins?')" class="px-2.5 py-0.5 rounded-full bg-slate-800 hover:bg-indigo-950 border border-indigo-500/40 text-indigo-300 hover:text-indigo-200 transition">
-                📊 Net Profit &amp; Margins
-              </button>
-              <button type="button" onclick="fillAndSubmitAiPrompt('Show total purchases and vendor bills')" class="px-2.5 py-0.5 rounded-full bg-slate-800 hover:bg-indigo-950 border border-indigo-500/40 text-indigo-300 hover:text-indigo-200 transition">
-                🛒 Total Purchases
-              </button>
-              <button type="button" onclick="fillAndSubmitAiPrompt('What is our total stock valuation?')" class="px-2.5 py-0.5 rounded-full bg-slate-800 hover:bg-indigo-950 border border-indigo-500/40 text-indigo-300 hover:text-indigo-200 transition">
-                📦 Stock Valuation
-              </button>
-              <button type="button" onclick="fillAndSubmitAiPrompt('What is our working capital and financial position?')" class="px-2.5 py-0.5 rounded-full bg-slate-800 hover:bg-indigo-950 border border-indigo-500/40 text-indigo-300 hover:text-indigo-200 transition">
-                ⚖️ Working Capital
-              </button>
-              <button type="button" onclick="fillAndSubmitAiPrompt('How much cash and bank balance do we have?')" class="px-2.5 py-0.5 rounded-full bg-slate-800 hover:bg-indigo-950 border border-indigo-500/40 text-indigo-300 hover:text-indigo-200 transition">
-                💰 Cash &amp; Bank
-              </button>
-              <span class="text-slate-600 font-bold ml-1">Draft:</span>
-              <button type="button" onclick="fillAndSubmitAiPrompt('Sold 5 Screw Compressors to Apex Tech at 45000 with 18% GST on credit')" class="px-2 py-0.5 rounded-full bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
-                ✨ Sold 5 Compressors @ 45k
-              </button>
-              <button type="button" onclick="fillAndSubmitAiPrompt('Paid Office Rent 15000 via Bank')" class="px-2 py-0.5 rounded-full bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
-                ✨ Paid Rent ₹15k
-              </button>
-            </div>
-          </form>
-
-          <!-- Interactive Generated Voucher Card Preview (Dynamic) -->
-          <div id="ai-ws-draft-container" class="hidden mt-3 pt-3 border-t border-slate-800 space-y-2">
-            <!-- Dynamically populated via JS -->
-          </div>
-        </div>
-
-          <!-- 2. Live AI Financial Intelligence Metrics Grid -->
+        <div class="aic-body">
+          <!-- 1. conversation: questions and voucher drafts -->
           <div>
-            <div class="flex items-center justify-between mb-2">
-              <h3 class="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center space-x-1.5">
-                <i data-lucide="activity" class="w-3.5 h-3.5 text-emerald-400"></i>
-                <span>Real-Time Financial Intelligence</span>
-              </h3>
-              <span class="text-[10px] text-slate-500 font-mono">SQLite WAL Engine Live</span>
+            <div class="aic-section-title">
+              <h3><i data-lucide="message-square"></i><span>Ask or draft</span></h3>
+              <button type="button" onclick="openAiDocParserModal()" class="aic-linkbtn"><i data-lucide="file-text"></i><span>Read a bill</span></button>
             </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <!-- Liquidity Card -->
-              <div
-                class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 hover:border-indigo-500/40 transition">
-                <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                  <span>Total Cash &amp; Bank</span>
-                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                </div>
-                <div id="ai-metric-liquidity" class="text-lg font-black text-emerald-400 font-mono">₹0.00</div>
-                <div id="ai-metric-cash-sub" class="text-[10px] text-slate-500 mt-1 truncate">Cash: ₹0.00 | Bank: ₹0.00
+            <div class="aic-chatbox">
+              <div id="ai-ws-draft-container" class="aic-thread" role="log" aria-live="polite">
+                <div class="aic-welcome" data-aic-welcome>
+                  <h3>Ask anything about your books</h3>
+                  <p>Questions are answered from this company's data. Transactions become a draft voucher you check before saving.</p>
+                  <div class="aic-chips center" style="margin-top:6px">
+                    <button type="button" class="aic-chip" onclick="fillAndSubmitAiPrompt('What is our net profit and margins?')">📊 Net profit &amp; margins</button>
+                    <button type="button" class="aic-chip" onclick="fillAndSubmitAiPrompt('Show total purchases and vendor bills')">🛒 Purchases</button>
+                    <button type="button" class="aic-chip" onclick="fillAndSubmitAiPrompt('What is our total stock valuation?')">📦 Stock value</button>
+                    <button type="button" class="aic-chip" onclick="fillAndSubmitAiPrompt('What is our working capital and financial position?')">⚖️ Working capital</button>
+                    <button type="button" class="aic-chip" onclick="fillAndSubmitAiPrompt('How much cash and bank balance do we have?')">💰 Cash &amp; bank</button>
+                    <button type="button" class="aic-chip alt" onclick="fillAndSubmitAiPrompt('Sold 5 Screw Compressors to Apex Tech at 45000 with 18% GST on credit')">✨ Draft: sold 5 compressors</button>
+                    <button type="button" class="aic-chip alt" onclick="fillAndSubmitAiPrompt('Paid Office Rent 15000 via Bank')">✨ Draft: paid rent ₹15,000</button>
+                  </div>
                 </div>
               </div>
-
-              <!-- Revenue Card -->
-              <div
-                class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 hover:border-indigo-500/40 transition">
-                <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                  <span>Revenue (Sales)</span>
-                  <i data-lucide="trending-up" class="w-3.5 h-3.5 text-blue-400"></i>
+              <form id="form-ai-workspace-prompt" onsubmit="handleAiWorkspaceSubmit(event)" class="aic-composer">
+                <div class="aic-inputwrap">
+                  <label for="ai-ws-prompt-input" class="sr-only">Question or transaction</label>
+                  <input type="text" id="ai-ws-prompt-input" class="aic-input" autocomplete="off" enterkeyhint="send"
+                    placeholder="e.g. “What is our net profit?” or “Paid rent 15000 by bank”">
+                  <button type="submit" id="btn-ai-ws-submit" class="aic-send" aria-label="Send" title="Send (Enter)">
+                    <i data-lucide="arrow-up"></i>
+                  </button>
                 </div>
-                <div id="ai-metric-sales" class="text-lg font-black text-blue-400 font-mono">₹0.00</div>
-                <div id="ai-metric-sales-sub" class="text-[10px] text-slate-500 mt-1 truncate">Total Vouchers: 0</div>
+              </form>
+            </div>
+          </div>
+
+          <!-- 2. key figures -->
+          <div>
+            <div class="aic-section-title">
+              <h3><i data-lucide="activity"></i><span>Key figures</span></h3>
+              <span class="aic-muted" style="font-size:12px">Live from your books</span>
+            </div>
+            <div class="aic-stats">
+              <div class="aic-stat" style="--c:#10b981">
+                <div class="lbl"><span>Cash &amp; bank</span><i data-lucide="wallet"></i></div>
+                <div id="ai-metric-liquidity" class="val">₹0.00</div>
+                <div id="ai-metric-cash-sub" class="sub">Cash: ₹0.00 | Bank: ₹0.00</div>
               </div>
-
-              <!-- Debtors Receivables Card -->
-              <div
-                class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 hover:border-indigo-500/40 transition">
-                <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                  <span>Trade Receivables</span>
-                  <i data-lucide="users" class="w-3.5 h-3.5 text-amber-400"></i>
-                </div>
-                <div id="ai-metric-debtors" class="text-lg font-black text-amber-400 font-mono">₹0.00</div>
-                <div id="ai-metric-debtors-sub" class="text-[10px] text-slate-500 mt-1 truncate">From Customers</div>
+              <div class="aic-stat" style="--c:#3b82f6">
+                <div class="lbl"><span>Sales</span><i data-lucide="trending-up"></i></div>
+                <div id="ai-metric-sales" class="val">₹0.00</div>
+                <div id="ai-metric-sales-sub" class="sub">Total vouchers: 0</div>
               </div>
-
-              <!-- GST Liability Card -->
-              <div
-                class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 hover:border-indigo-500/40 transition">
-                <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                  <span>Net GST Liability</span>
-                  <i data-lucide="receipt" class="w-3.5 h-3.5 text-purple-400"></i>
-                </div>
-                <div id="ai-metric-gst" class="text-lg font-black text-purple-400 font-mono">₹0.00</div>
-                <div id="ai-metric-gst-sub" class="text-[10px] text-slate-500 mt-1 truncate">Statutory Balance</div>
+              <div class="aic-stat" style="--c:#f59e0b">
+                <div class="lbl"><span>Receivables</span><i data-lucide="users"></i></div>
+                <div id="ai-metric-debtors" class="val">₹0.00</div>
+                <div id="ai-metric-debtors-sub" class="sub">From customers</div>
+              </div>
+              <div class="aic-stat" style="--c:#8b5cf6">
+                <div class="lbl"><span>Net GST payable</span><i data-lucide="receipt"></i></div>
+                <div id="ai-metric-gst" class="val">₹0.00</div>
+                <div id="ai-metric-gst-sub" class="sub">Statutory balance</div>
               </div>
             </div>
           </div>
 
-          <!-- 3. AI Anomaly Scanner & Audit Feed -->
-          <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
-            <div class="flex items-center justify-between mb-3 border-b border-slate-800 pb-2">
-              <div class="flex items-center space-x-2">
-                <i data-lucide="shield-alert" class="w-4 h-4 text-indigo-400"></i>
-                <h3 class="text-xs font-black uppercase tracking-wider text-slate-200">Autonomous Anomaly Scanner &amp;
-                  Diagnostic Audit</h3>
-              </div>
-              <button onclick="refreshAiInsights()"
-                class="text-[11px] text-indigo-400 hover:text-indigo-300 font-bold hover:underline flex items-center space-x-1">
-                <i data-lucide="refresh-cw" class="w-3 h-3"></i>
-                <span>Re-scan Audit</span>
-              </button>
+          <!-- 3. what needs attention -->
+          <div>
+            <div class="aic-section-title">
+              <h3><i data-lucide="shield-alert"></i><span>Needs attention</span></h3>
+              <button type="button" onclick="refreshAiInsights()" class="aic-linkbtn"><i data-lucide="refresh-cw"></i><span>Check again</span></button>
             </div>
-
-            <div id="ai-anomaly-feed" class="space-y-2 text-xs">
-              <!-- Populated via JS -->
-              <div
-                class="p-3 bg-slate-900/60 border border-slate-800 rounded-lg flex items-center space-x-2 text-slate-400">
-                <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-400"></i>
-                <span>Running automated mathematical double-entry audit...</span>
-              </div>
+            <div id="ai-anomaly-feed" class="aic-alerts">
+              <div class="aic-alert"><div><div class="aic-typing"><span></span><span></span><span></span><em>Checking your books…</em></div></div></div>
             </div>
           </div>
 
-          <!-- 4. Quick Execution Hub -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs">
-            <button onclick="openReport('balance-sheet')"
-              class="p-2.5 bg-slate-950 border border-slate-800 hover:border-indigo-500/50 rounded-lg text-left transition flex items-center space-x-2">
-              <i data-lucide="scale" class="w-4 h-4 text-blue-400"></i>
-              <div>
-                <div class="font-bold text-slate-200">Balance Sheet</div>
-                <div class="text-[10px] text-slate-500">Schedule III</div>
-              </div>
-            </button>
-            <button onclick="openReport('profit-loss')"
-              class="p-2.5 bg-slate-950 border border-slate-800 hover:border-indigo-500/50 rounded-lg text-left transition flex items-center space-x-2">
-              <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-400"></i>
-              <div>
-                <div class="font-bold text-slate-200">Profit &amp; Loss</div>
-                <div class="text-[10px] text-slate-500">Trading Statement</div>
-              </div>
-            </button>
-            <button onclick="openReport('trial-balance')"
-              class="p-2.5 bg-slate-950 border border-slate-800 hover:border-indigo-500/50 rounded-lg text-left transition flex items-center space-x-2">
-              <i data-lucide="check-circle" class="w-4 h-4 text-amber-400"></i>
-              <div>
-                <div class="font-bold text-slate-200">Trial Balance</div>
-                <div class="text-[10px] text-slate-500">Double-Entry Proof</div>
-              </div>
-            </button>
-            <button onclick="openVoucherScreen('Sales')"
-              class="p-2.5 bg-slate-950 border border-slate-800 hover:border-indigo-500/50 rounded-lg text-left transition flex items-center space-x-2">
-              <i data-lucide="file-plus" class="w-4 h-4 text-purple-400"></i>
-              <div>
-                <div class="font-bold text-slate-200">Voucher Entry</div>
-                <div class="text-[10px] text-slate-500">F4 through F9</div>
-              </div>
-            </button>
+          <!-- 4. shortcuts -->
+          <div class="aic-tiles">
+            <button type="button" onclick="openReport('balance-sheet')" class="aic-tile" style="--c:#3b82f6"><span class="ic"><i data-lucide="scale"></i></span><span><span class="t">Balance Sheet</span><br><span class="d">Schedule III</span></span></button>
+            <button type="button" onclick="openReport('profit-loss')" class="aic-tile" style="--c:#10b981"><span class="ic"><i data-lucide="pie-chart"></i></span><span><span class="t">Profit &amp; Loss</span><br><span class="d">Trading statement</span></span></button>
+            <button type="button" onclick="openReport('trial-balance')" class="aic-tile" style="--c:#f59e0b"><span class="ic"><i data-lucide="check-circle"></i></span><span><span class="t">Trial Balance</span><br><span class="d">Debits = credits</span></span></button>
+            <button type="button" onclick="openVoucherScreen('Sales')" class="aic-tile" style="--c:#8b5cf6"><span class="ic"><i data-lucide="file-plus"></i></span><span><span class="t">Voucher entry</span><br><span class="d">F4 to F9</span></span></button>
           </div>
         </div>
       </section></template>
@@ -3759,108 +3641,65 @@
   <!-- ============================================== -->
   <!-- AI COPILOT SLIDE-OUT DRAWER (AI SIDECAR)       -->
   <!-- ============================================== -->
-  <template data-lazy="ai-copilot-drawer"><aside id="ai-copilot-drawer"
-    class="fixed right-0 top-0 bottom-0 w-96 max-w-[90vw] z-50 bg-[#0b1329] text-slate-100 shadow-2xl border-l border-indigo-500/30 flex flex-col hidden fade-in font-sans">
-    <!-- Copilot Header -->
-    <div
-      class="p-3.5 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 border-b border-indigo-500/30 flex items-center justify-between">
-      <div class="flex items-center space-x-2">
-        <div
-          class="w-7 h-7 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center shadow-md">
-          <i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
-        </div>
-        <div>
-          <div class="flex items-center space-x-1.5">
-            <span class="font-black text-xs text-white">RRE AI Copilot</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          </div>
-          <div class="text-[10px] text-slate-400">Offline Accounting Assistant</div>
+  <template data-lazy="ai-copilot-drawer"><aside id="ai-copilot-drawer" role="dialog" aria-label="AI Copilot"
+    class="aic aic-drawer fixed right-0 top-0 bottom-0 w-[26rem] max-w-full z-50 hidden fade-in">
+    <!-- header -->
+    <div class="aic-head">
+      <div class="aic-id">
+        <div class="aic-avatar"><i data-lucide="sparkles"></i></div>
+        <div class="min-w-0">
+          <div class="aic-title">RRE AI Copilot</div>
+          <div class="aic-sub"><span class="aic-dot"></span><span>Answers from your books, on this computer</span></div>
         </div>
       </div>
-      <div class="flex items-center space-x-1.5">
-        <button id="btn-toggle-ai-voice-copilot" onclick="toggleAiVoice()" title="Toggle Voice Output"
-          class="px-2 py-1 rounded text-[10px] font-bold bg-slate-800 border border-slate-700 text-slate-400 hover:text-white transition flex items-center space-x-1">
-          <i data-lucide="volume-x" class="w-3 h-3 text-slate-400"></i>
-          <span>Voice: OFF</span>
+      <div class="aic-actions">
+        <button id="btn-toggle-ai-voice-copilot" type="button" onclick="toggleAiVoice()" class="aic-iconbtn" aria-pressed="false" aria-label="Read answers aloud" title="Read answers aloud">
+          <i data-lucide="volume-x"></i>
         </button>
-        <button onclick="clearAiChat()" title="Clear Chat"
-          class="p-1 hover:bg-slate-800 rounded text-slate-400 hover:text-white transition">
-          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+        <button type="button" onclick="clearAiChat()" class="aic-iconbtn" aria-label="New conversation" title="New conversation">
+          <i data-lucide="rotate-ccw"></i>
         </button>
-        <button onclick="toggleAiCopilot()" title="Close (Esc)"
-          class="p-1 hover:bg-slate-800 rounded text-slate-400 hover:text-white transition">
-          <i data-lucide="x" class="w-4 h-4"></i>
+        <button type="button" onclick="toggleAiCopilot()" class="aic-iconbtn" aria-label="Close (Esc)" title="Close (Esc)">
+          <i data-lucide="x"></i>
         </button>
       </div>
     </div>
 
-    <!-- Copilot Prompt Quick Chips -->
-    <div
-      class="p-2 bg-slate-950/80 border-b border-slate-800 flex items-center space-x-1.5 overflow-x-auto text-[10px] whitespace-nowrap scrollbar-none">
-      <button onclick="sendCopilotQuick('What is our net profit and margins?')"
-        class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-indigo-950 text-indigo-300 border border-indigo-500/40 transition">
-        📊 Net Profit
-      </button>
-      <button onclick="sendCopilotQuick('Show total purchases')"
-        class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-indigo-950 text-indigo-300 border border-indigo-500/40 transition">
-        🛒 Purchases
-      </button>
-      <button onclick="sendCopilotQuick('What is our total stock valuation?')"
-        class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-indigo-950 text-indigo-300 border border-indigo-500/40 transition">
-        📦 Stock Value
-      </button>
-      <button onclick="sendCopilotQuick('What is our working capital?')"
-        class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-indigo-950 text-indigo-300 border border-indigo-500/40 transition">
-        ⚖️ Working Capital
-      </button>
-      <button onclick="sendCopilotQuick('How much cash do we have?')"
-        class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-indigo-950 text-indigo-300 border border-indigo-500/40 transition">
-        💰 Cash Balance
-      </button>
-      <button onclick="sendCopilotQuick('Who owes us money?')"
-        class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-indigo-950 text-indigo-300 border border-indigo-500/40 transition">
-        👥 Debtors
-      </button>
-      <button onclick="sendCopilotQuick('Audit company finances')"
-        class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-indigo-950 text-indigo-300 border border-indigo-500/40 transition">
-        🛡️ Health Audit
-      </button>
-      <button onclick="openAiDocParserModal()"
-        class="px-2 py-0.5 rounded-full bg-slate-900 hover:bg-purple-950 text-purple-300 border border-purple-500/40 transition">
-        🧾 Parse Bill
-      </button>
+    <!-- suggestions -->
+    <div class="aic-chips scroll" role="list" aria-label="Suggestions">
+      <button type="button" class="aic-chip" onclick="sendCopilotQuick('What is our net profit and margins?')">📊 Net profit</button>
+      <button type="button" class="aic-chip" onclick="sendCopilotQuick('Show total purchases')">🛒 Purchases</button>
+      <button type="button" class="aic-chip" onclick="sendCopilotQuick('What is our total stock valuation?')">📦 Stock value</button>
+      <button type="button" class="aic-chip" onclick="sendCopilotQuick('What is our working capital?')">⚖️ Working capital</button>
+      <button type="button" class="aic-chip" onclick="sendCopilotQuick('How much cash do we have?')">💰 Cash</button>
+      <button type="button" class="aic-chip" onclick="sendCopilotQuick('Who owes us money?')">👥 Debtors</button>
+      <button type="button" class="aic-chip" onclick="sendCopilotQuick('Audit company finances')">🛡️ Health check</button>
+      <button type="button" class="aic-chip alt" onclick="openAiDocParserModal()">🧾 Read a bill</button>
     </div>
 
-    <!-- Message Stream -->
-    <div id="ai-chat-messages" class="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
-      <!-- Welcome message -->
-      <div class="flex items-start space-x-2">
-        <div class="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
-          <i data-lucide="bot" class="w-3.5 h-3.5 text-white"></i>
-        </div>
-        <div
-          class="bg-slate-900 border border-indigo-500/30 rounded-xl p-3 text-slate-200 space-y-1.5 max-w-[85%] shadow-sm">
-          <p class="font-bold text-indigo-300">Welcome to RRE AI Copilot!</p>
-          <p class="text-[11px] text-slate-300 leading-relaxed">
-            I can answer financial queries, scan your books for anomalies, or draft vouchers automatically from natural
-            language.
-          </p>
-          <div class="pt-1 text-[10px] text-slate-400 font-mono">
-            Try typing: <em>"Sold 5 compressors to Apex Tech for 45000"</em>
-          </div>
-        </div>
+    <!-- conversation -->
+    <div id="ai-chat-messages" class="aic-thread flex-1" role="log" aria-live="polite">
+      <div class="aic-welcome">
+        <div class="aic-avatar lg"><i data-lucide="sparkles"></i></div>
+        <h3>How can I help?</h3>
+        <p>Ask about your business, or describe a transaction and I will draft the voucher for you to check.</p>
+      </div>
+      <div class="aic-msg">
+        <div class="aic-avatar sm"><i data-lucide="bot"></i></div>
+        <div class="aic-bubble">Try <em>“What is our net profit?”</em> or <em>“Sold 5 compressors to Apex Tech for 45000”</em>.</div>
       </div>
     </div>
 
-    <!-- Bottom Input Form -->
-    <form id="form-copilot-input" onsubmit="handleCopilotSubmit(event)"
-      class="p-2.5 bg-slate-950 border-t border-slate-800 flex items-center space-x-1.5">
-      <input type="text" id="copilot-user-input" placeholder="Ask a question or describe a transaction..."
-        class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
-      <button type="submit" id="btn-copilot-send"
-        class="p-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition shadow-sm">
-        <i data-lucide="send" class="w-3.5 h-3.5"></i>
-      </button>
+    <!-- composer -->
+    <form id="form-copilot-input" onsubmit="handleCopilotSubmit(event)" class="aic-composer">
+      <div class="aic-inputwrap">
+        <label for="copilot-user-input" class="sr-only">Message</label>
+        <input type="text" id="copilot-user-input" class="aic-input" autocomplete="off" enterkeyhint="send" placeholder="Ask a question or describe a transaction…">
+        <button type="submit" id="btn-copilot-send" class="aic-send" aria-label="Send" title="Send (Enter)">
+          <i data-lucide="arrow-up"></i>
+        </button>
+      </div>
+      <div class="aic-hint">Drafts are saved only when you press <b>Save to books</b>.</div>
     </form>
   </aside></template>
 
@@ -3948,15 +3787,11 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <!-- ============================================== -->
   <!-- FLOATING AI ASSISTANT QUICK TRIGGER BUBBLE     -->
   <!-- ============================================== -->
-  <button id="floating-ai-assistant-btn" onclick="toggleAiCopilot()" title="AI Assistant (Alt+A)"
-    class="fixed bottom-10 right-6 z-40 px-3.5 py-2.5 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-full shadow-2xl border border-indigo-400/50 flex items-center space-x-2 transition-all transform hover:scale-105 active:scale-95 group cursor-pointer">
-    <div class="relative flex items-center justify-center">
-      <i data-lucide="sparkles" class="w-4 h-4 text-amber-300 animate-pulse"></i>
-      <span class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400"></span>
-    </div>
-    <span class="font-extrabold text-xs tracking-wide">AI Assistant</span>
-    <span
-      class="px-1.5 py-0.2 rounded text-[9px] font-mono bg-black/40 border border-white/20 text-slate-200">Alt+A</span>
+  <button id="floating-ai-assistant-btn" type="button" onclick="toggleAiCopilot()" title="AI Assistant (Alt+A)" aria-label="Open the AI Assistant (Alt+A)"
+    class="aic-fab fixed bottom-10 right-6 z-40">
+    <i data-lucide="sparkles" class="w-4 h-4"></i>
+    <span>Ask AI</span>
+    <kbd>Alt+A</kbd>
   </button>
 
   <!-- ============================================== -->

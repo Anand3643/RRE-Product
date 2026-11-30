@@ -55,9 +55,18 @@
   function log(kind, html) {
     const box = $('vx-log'); if (!box) return;
     const d = document.createElement('div');
-    d.className = kind === 'you' ? 'text-right' : '';
-    d.innerHTML = `<span class="inline-block max-w-[92%] rounded px-2 py-1 ${kind === 'you' ? 'bg-slate-200' : 'bg-indigo-50 border border-indigo-100'}">${html}</span>`;
-    box.appendChild(d); box.scrollTop = box.scrollHeight;
+    d.className = kind === 'you' ? 'aic-msg me' : 'aic-msg';
+    d.innerHTML = kind === 'you' ? `<div class="aic-bubble">${html}</div>` : `<div class="aic-avatar sm" aria-hidden="true">🎙</div><div class="aic-bubble">${html}</div>`;
+    box.appendChild(d);
+    const w = $('vx-welcome'); if (w && kind === 'you') w.classList.add('hidden'); // the conversation has started
+    const t = $('vx-thread'); if (t) t.scrollTop = t.scrollHeight;
+  }
+  /** a short typing indicator while the server works */
+  function thinking(on) {
+    const old = $('vx-thinking'); if (old) old.remove();
+    if (!on) return;
+    log('bot', '<div class="aic-typing"><span></span><span></span><span></span><em>Working…</em></div>');
+    const box = $('vx-log'); if (box && box.lastElementChild) box.lastElementChild.id = 'vx-thinking';
   }
 
   let lastText = '', asrConfidence = null, busy = false;
@@ -70,16 +79,17 @@
     if (!extra.overrides && !extra.confirm_token) pendingOverrides = {}; // a new command starts with no earlier answers
     if (text && !confirmed && !extra.overrides) log('you', esc(text));
     if (text) lastText = text;
-    say('Working…'); busy = true;
+    say(''); thinking(true); busy = true;
     try {
       const body = { text, context, confirmed: !!confirmed, ...(extra.overrides ? { overrides: extra.overrides } : {}), ...(extra.confirm_token ? { confirm_token: extra.confirm_token, allow_duplicate: !!extra.allow_duplicate } : {}), ...(asrConfidence != null && !extra.confirm_token ? { asr_confidence: asrConfidence } : {}) };
       const r = await call('/execute', { method: 'POST', body: JSON.stringify(body) });
+      thinking(false);
       context = r.context || context;
       const lang = r.language || {};
-      $('vx-lang').innerHTML = lang.detected ? `Heard: <b>${esc(lang.detected_name)}</b>${lang.mixed ? ' (mixed languages)' : ''} · replying in <b>${esc((caps.understands.find((l) => l.code === lang.reply) || {}).name || lang.reply)}</b>` : '';
+      if (lang.detected) $('vx-lang').innerHTML = `Heard ${esc(lang.detected_name)}${lang.mixed ? ' (mixed)' : ''} · replying in ${esc((caps.understands.find((l) => l.code === lang.reply) || {}).name || lang.reply)}`;
       pending = null; $('vx-confirm').classList.add('hidden');
       const corr = (r.interpretation && r.interpretation.corrections) || [];
-      if (corr.length) log('bot', `<span class="text-[10px] text-slate-600">I took ${corr.map((c) => `“${esc(c.heard)}” as <b>${esc(c.meant)}</b>`).join(', ')}. If that is wrong, correct the text and run it again.</span>`);
+      if (corr.length) log('bot', `<span class="aic-muted" style="font-size:12px">I took ${corr.map((c) => `“${esc(c.heard)}” as <b>${esc(c.meant)}</b>`).join(', ')}. If that is wrong, correct the text and run it again.</span>`);
       if (r.status === 'needs_confirmation') {
         pending = text; $('vx-confirm').classList.remove('hidden');
         log('bot', `${esc(r.reply)}<div class="text-[10px] text-slate-500 mt-0.5">Understood as: ${esc(r.interpretation.intent.title || r.interpretation.intent.query || r.interpretation.intent.kind)}. Correct the text above if it is wrong, then press Confirm.</div>`);
@@ -91,7 +101,7 @@
         bindPreview(r.action);
       } else if (r.status === 'needs_details' && r.action && r.action.questions) {
         const q = r.action.questions[0];
-        log('bot', esc(r.reply) + (q.options && q.options.length ? `<div class="flex flex-wrap gap-1 mt-1">${q.options.map((o, i) => `<button type="button" class="vx-opt px-1.5 py-0.5 rounded border border-indigo-300 bg-white hover:bg-indigo-50 text-[11px] font-semibold" data-i="${i}">${esc(o.label)}</button>`).join('')}</div>` : '<div class="text-[10px] text-slate-500 mt-0.5">Add it to the command and run it again.</div>'));
+        log('bot', esc(r.reply) + (q.options && q.options.length ? `<div class="aic-chips" style="margin-top:8px">${q.options.map((o, i) => `<button type="button" class="vx-opt aic-chip" data-i="${i}">${esc(o.label)}</button>`).join('')}</div>` : '<div class="text-[10px] text-slate-500 mt-0.5">Add it to the command and run it again.</div>'));
         const box = $('vx-log').lastElementChild, keepOverrides = { ...((r.action.overrides) || {}) };
         box.querySelectorAll('.vx-opt').forEach((b) => b.addEventListener('click', () => { const o = q.options[+b.dataset.i]; pendingOverrides = { ...pendingOverrides, ...keepOverrides, ...o.set }; run(lastText, false, { overrides: pendingOverrides }); }));
       } else if (r.status === 'low_confidence') {
@@ -99,7 +109,7 @@
         asrConfidence = null; // the person checked / corrected the text: their Run is what counts
       } else if (r.status === 'saved' && r.action) {
         const v = r.action.voucher;
-        log('bot', `<b class="text-emerald-700">${esc(r.reply)}</b>` + (v ? ` <button type="button" class="vx-open-v underline text-indigo-700" data-id="${v.id}">Open it</button>` : ''));
+        log('bot', `<span class="aic-badge ok">✓ ${esc(r.reply)}</span>` + (v ? `<div class="aic-bubble-actions"><button type="button" class="vx-open-v aic-linkbtn" data-id="${v.id}">Open the voucher</button></div>` : ''));
         const ob = $('vx-log').lastElementChild.querySelector('.vx-open-v'); if (ob) ob.addEventListener('click', () => { if (typeof viewVoucherDetail === 'function') viewVoucherDetail(+ob.dataset.id); });
         pendingOverrides = {};
         if (typeof loadMasters === 'function') loadMasters();
@@ -123,8 +133,8 @@
       say('');
       if (r.status !== 'needs_details') asrConfidence = null;
       speak(r.reply, (caps.understands.find((l) => l.code === lang.reply) || {}).tts_locale || 'en-IN');
-    } catch (e) { say(esc(e.message), 'text-red-700'); log('bot', `<span class="text-red-700">${esc(e.message)}</span>`); }
-    finally { busy = false; }
+    } catch (e) { thinking(false); say(''); log('bot', `<span class="aic-err">${esc(e.message)}</span>`); }
+    finally { busy = false; thinking(false); }
   }
   let pendingOverrides = {};
 
@@ -132,16 +142,20 @@
   const money = (n) => '₹' + (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function previewHtml(a) {
     const p = a.preview;
-    if (p.kind === 'ledger') return `<div class="mt-1 border border-slate-300 rounded bg-white p-1.5 text-[11px]"><div><b>New ledger:</b> ${esc(p.name)} <span class="text-slate-500">(${esc(p.group)})</span></div>${(a.warnings || []).map((w) => `<div class="text-amber-700">${esc(w)}</div>`).join('')}<div class="flex gap-2 mt-1.5"><button type="button" class="vx-save px-2 py-1 rounded bg-emerald-600 text-white font-bold">Confirm &amp; create</button><button type="button" class="vx-cancel px-2 py-1 rounded border border-slate-300">Cancel</button></div></div>`;
-    return `<div class="mt-1 border border-slate-300 rounded bg-white p-1.5 text-[11px]">
-      <div class="flex flex-wrap gap-x-3"><b>${esc(p.type)}</b><span>Date ${esc(p.date)}${p.date_said ? '' : ' (today)'}</span>${p.party ? `<span>Party <b>${esc(p.party)}</b>${p.new_ledger ? ' <span class="text-indigo-700">(new ' + esc(p.new_ledger.group === 'Sundry Creditors' ? 'supplier' : 'customer') + ')</span>' : ''}</span>` : ''}</div>
-      <table class="w-full mt-1"><thead><tr class="text-slate-500"><th class="text-left font-normal">Ledger</th><th class="text-right font-normal">Debit</th><th class="text-right font-normal">Credit</th></tr></thead><tbody>
-      ${p.lines.map((l) => `<tr class="border-t border-slate-100"><td>${esc(l.name)}</td><td class="text-right font-mono">${l.debit ? money(l.debit) : ''}</td><td class="text-right font-mono">${l.credit ? money(l.credit) : ''}</td></tr>`).join('')}
-      </tbody><tfoot><tr class="border-t border-slate-300 font-bold"><td>Total</td><td class="text-right font-mono">${money(p.total)}</td><td class="text-right font-mono">${money(p.total)}</td></tr></tfoot></table>
-      ${p.tax ? `<div class="text-slate-600">Tax: ${esc(p.tax.kind)} ${esc(p.tax.rate)}% ${p.tax.inclusive ? 'included in' : 'added to'} the amount = ${money(p.tax.amount)}</div>` : ''}
-      ${(a.warnings || []).map((w) => `<div class="text-amber-700">${esc(w)}</div>`).join('')}
-      ${p.duplicate_of ? `<label class="flex items-center gap-1 text-red-700 font-semibold"><input type="checkbox" class="vx-dup"> This is a separate transaction (not ${esc(p.duplicate_of)})</label>` : ''}
-      <div class="flex gap-2 mt-1.5"><button type="button" class="vx-save px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold" ${p.duplicate_of ? 'disabled' : ''}>Confirm &amp; save</button><button type="button" class="vx-cancel px-2 py-1 rounded border border-slate-300">Cancel</button><span class="text-[10px] text-slate-500 self-center">Nothing is saved until you confirm.</span></div></div>`;
+    const warn = (a.warnings || []).map((w) => `<div class="aic-badge warn" style="display:flex;margin-top:6px;white-space:normal">${esc(w)}</div>`).join('');
+    const buttons = (label) => `<div class="aic-row" style="margin-top:10px"><span class="aic-muted" style="font-size:12px">Nothing is saved until you confirm.</span><span style="display:flex;gap:6px"><button type="button" class="vx-cancel aic-btn aic-btn-ghost">Cancel</button><button type="button" class="vx-save aic-btn aic-btn-success" ${p.duplicate_of ? 'disabled' : ''}>${label}</button></span></div>`;
+    if (p.kind === 'ledger') return `<div class="aic-card"><div class="aic-row"><span><b>New ledger:</b> ${esc(p.name)}</span><span class="aic-badge">${esc(p.group)}</span></div>${warn}${buttons('Confirm &amp; create')}</div>`;
+    return `<div class="aic-card">
+      <div class="aic-row"><span class="aic-badge info">${esc(p.type)}</span><span class="aic-muted" style="font-size:12px">${esc(p.date)}${p.date_said ? '' : ' (today)'}</span></div>
+      ${p.party ? `<div style="margin-top:6px;font-size:13px">Party <b>${esc(p.party)}</b>${p.new_ledger ? ` <span class="aic-badge info">new ${esc(p.new_ledger.group === 'Sundry Creditors' ? 'supplier' : 'customer')}</span>` : ''}</div>` : ''}
+      <table class="aic-table" style="margin-top:6px"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+      ${p.lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${l.debit ? money(l.debit) : ''}</td><td class="num">${l.credit ? money(l.credit) : ''}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td>Total</td><td class="num">${money(p.total)}</td><td class="num">${money(p.total)}</td></tr></tfoot></table>
+      ${p.tax ? `<div class="aic-muted" style="font-size:12px;margin-top:4px">Tax: ${esc(p.tax.kind)} ${esc(p.tax.rate)}% ${p.tax.inclusive ? 'included in' : 'added to'} the amount = ${money(p.tax.amount)}</div>` : ''}
+      ${p.against ? `<div class="aic-muted" style="font-size:12px">Against bill ${esc(p.against)}</div>` : ''}
+      ${warn}
+      ${p.duplicate_of ? `<label class="aic-toggle aic-err" style="margin-top:6px;font-weight:600">This is a separate transaction (not ${esc(p.duplicate_of)}) <input type="checkbox" class="vx-dup"></label>` : ''}
+      ${buttons('Confirm &amp; save')}</div>`;
   }
   function bindPreview(a) {
     const box = $('vx-log').lastElementChild;
@@ -154,7 +168,7 @@
   // ------------------------------------------------------------------ listening
   let recognising = false; // a recording is being turned into text: the mic waits, so one command is never sent twice
   function stopListening() { try { if (localRec) localRec.stop(); } catch (e) { /* ignore */ } try { if (recorder && recorder.state === 'recording') recorder.stop(); } catch (e) { /* ignore */ } try { if (recog) recog.stop(); } catch (e) { /* ignore */ } }
-  const micState = (s) => { const b = $('vx-mic'); if (!b) return; b.classList.toggle('bg-red-600', s === 'listening'); b.classList.toggle('animate-pulse', s === 'listening' || s === 'working'); b.classList.toggle('bg-amber-600', s === 'working'); b.title = s === 'listening' ? 'Listening — press to stop' : s === 'working' ? 'Recognising…' : 'Speak'; };
+  const micState = (s) => { const b = $('vx-mic'); if (!b) return; b.classList.toggle('is-listening', s === 'listening'); b.classList.toggle('is-working', s === 'working'); b.title = s === 'listening' ? 'Listening — tap to stop' : s === 'working' ? 'Recognising…' : 'Tap and speak'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', s === 'listening' ? 'true' : 'false'); const h = $('vx-mic-hint'); if (h) h.textContent = s === 'listening' ? 'Listening… pause when you finish' : s === 'working' ? 'Recognising…' : 'Tap the mic and speak, or type'; };
 
   /** the language the person said they will speak ('' = detect automatically); remembered on this device */
   const speakLang = () => { const el = $('vx-speak-lang'); return el ? el.value : ''; };
@@ -173,7 +187,7 @@
     const el = $('vx-mic-dev'); if (!el || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
     try {
       const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
-      el.innerHTML = '<option value="">Microphone: system default</option>' + devs.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => `<option value="${esc(d.deviceId)}">Microphone: ${esc(d.label || 'Microphone ' + (i + 1))}</option>`).join('');
+      el.innerHTML = '<option value="">System default</option>' + devs.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Microphone ' + (i + 1))}</option>`).join('');
       el.value = devs.some((d) => d.deviceId === chosenMic()) ? chosenMic() : '';
     } catch (e) { /* the list is a convenience */ }
   }
@@ -315,7 +329,7 @@
   }
 
   function toggleMic() {
-    if (localRec || (recorder && recorder.state === 'recording') || (recog && $('vx-mic').classList.contains('bg-red-600'))) { stopListening(); return; }
+    if (localRec || (recorder && recorder.state === 'recording') || (recog && $('vx-mic').classList.contains('is-listening'))) { stopListening(); return; }
     if (recognising || busy) { say('Still working on the last command…'); return; }
     const local = caps.providers.find((p) => p.id === 'local'), cloud = caps.providers.find((p) => p.id === 'cloud');
     // the accurate recognisers first; the browser's own recognition only when neither is set up AND the person opted in to it
@@ -331,8 +345,11 @@
   /** what THIS person can ask (from the server: their role, modules, or customer account); a tap puts it in the box */
   function renderCommands() {
     const el = $('vx-cmds'); if (!el || !caps.commands) return;
-    el.innerHTML = `<summary class="cursor-pointer font-bold py-1">What can I say?</summary>` + caps.commands.map((g) => `<div class="mt-1"><div class="text-[10px] text-slate-500">${esc(g.group)}</div><div class="flex flex-wrap gap-1 mt-0.5">${g.examples.map((x) => `<button type="button" class="vx-ex px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] min-h-[32px]">${esc(x)}</button>`).join('')}</div></div>`).join('');
-    el.querySelectorAll('.vx-ex').forEach((b) => b.addEventListener('click', () => { const t = b.textContent; $('vx-text').value = t; const i = t.indexOf('<'); $('vx-text').focus(); if (i >= 0) $('vx-text').setSelectionRange(i, t.indexOf('>', i) + 1); }));
+    el.innerHTML = caps.commands.map((g) => `<div style="margin-top:10px;width:100%"><div class="aic-chip-label" style="text-align:left;margin-bottom:6px">${esc(g.group)}</div><div class="aic-chips">${g.examples.map((x) => `<button type="button" class="vx-ex aic-chip">${esc(x)}</button>`).join('')}</div></div>`).join('');
+    el.querySelectorAll('.vx-ex').forEach((b) => b.addEventListener('click', () => {
+      const t = b.textContent; $('vx-text').value = t; const i = t.indexOf('<'); $('vx-text').focus();
+      if (i >= 0) $('vx-text').setSelectionRange(i, t.indexOf('>', i) + 1); else run(t, false); // a complete command runs at once; one with <blanks> waits for them
+    }));
   }
 
   /** this person's own recent commands (only when they switched history on) */
@@ -341,9 +358,9 @@
     try {
       const h = await call('/history');
       $('vx-hist-clear').classList.toggle('hidden', !h.enabled || !h.items.length);
-      el.innerHTML = !h.enabled ? `<div class="text-[10px] text-slate-500">Off. When on, your last ${h.max} commands are kept for ${h.retention_days} days, only for you.</div>`
-        : !h.items.length ? '<div class="text-[10px] text-slate-500">No commands yet.</div>'
-        : h.items.slice(0, 15).map((x) => `<button type="button" class="vx-h block w-full text-left truncate px-1 py-1 rounded hover:bg-slate-100 text-[11px]" title="${esc(x.created_at)}">${esc(x.text)}</button>`).join('');
+      el.innerHTML = !h.enabled ? `<div class="aic-muted" style="font-size:12px">Off. When on, your last ${h.max} commands are kept for ${h.retention_days} days, only for you.</div>`
+        : !h.items.length ? '<div class="aic-muted" style="font-size:12px">No commands yet.</div>'
+        : `<div class="aic-chips">${h.items.slice(0, 15).map((x) => `<button type="button" class="vx-h aic-chip alt" title="${esc(x.created_at)}">${esc(x.text)}</button>`).join('')}</div>`;
       el.querySelectorAll('.vx-h').forEach((b) => b.addEventListener('click', () => { $('vx-text').value = b.textContent; $('vx-text').focus(); }));
     } catch (e) { el.innerHTML = ''; }
   }
@@ -401,13 +418,14 @@
     sessionUser = u; caps = null; prefs = null; context = null; pending = null; pendingOverrides = {}; lastText = ''; asrConfidence = null;
     if ($('vx-log')) $('vx-log').innerHTML = '';
     if ($('vx-text')) $('vx-text').value = '';
-    if ($('vx-lang')) $('vx-lang').innerHTML = '';
+    if ($('vx-lang')) $('vx-lang').textContent = 'Speak or type in your language';
+    if ($('vx-welcome')) $('vx-welcome').classList.remove('hidden');
     if ($('vx-confirm')) $('vx-confirm').classList.add('hidden');
   }
 
   async function open() {
     const panel = $('vx-panel'); if (!panel) return;
-    panel.classList.toggle('hidden');
+    panel.classList.toggle('hidden'); panel.classList.toggle('flex', !panel.classList.contains('hidden'));
     $('vx-btn').setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
     if (panel.classList.contains('hidden')) { stopListening(); if (window.speechSynthesis) window.speechSynthesis.cancel(); $('vx-btn').focus(); return; }
     const u = currentUser();
@@ -419,8 +437,8 @@
       prefs = caps.prefs;
       if (!sessionUser && caps.user) sessionUser = { username: caps.user.username, role: caps.user.role };
       $('vx-title').textContent = portalMode ? 'Voice Assistant — your account' : 'Voice Assistant';
-      $('vx-reply-lang').innerHTML = '<option value="auto">Reply in the language I speak</option>' + caps.reply_languages.map((c) => `<option value="${c}">Reply in ${esc((caps.understands.find((l) => l.code === c) || {}).name || c)} — ${esc((caps.understands.find((l) => l.code === c) || {}).native || '')}</option>`).join('');
-      $('vx-speak-lang').innerHTML = '<option value="">I will speak: detect the language automatically</option>' + caps.understands.map((l) => `<option value="${esc(l.code)}">I will speak: ${esc(l.name)} — ${esc(l.native)}</option>`).join('');
+      $('vx-reply-lang').innerHTML = '<option value="auto">The language I speak</option>' + caps.reply_languages.map((c) => `<option value="${c}">${esc((caps.understands.find((l) => l.code === c) || {}).name || c)} — ${esc((caps.understands.find((l) => l.code === c) || {}).native || '')}</option>`).join('');
+      $('vx-speak-lang').innerHTML = '<option value="">Detect automatically</option>' + caps.understands.map((l) => `<option value="${esc(l.code)}">${esc(l.name)} — ${esc(l.native)}</option>`).join('');
       $('vx-speak-lang').value = caps.understands.some((l) => l.code === prefs.speak_language) ? prefs.speak_language : '';
       $('vx-rate').value = String(prefs.speech_rate || 1); $('vx-ns').checked = prefs.noise_suppression !== false; $('vx-hist-on').checked = !!prefs.keep_history;
       $('vx-reply-lang').value = prefs.reply_language; $('vx-speak').checked = prefs.speak_replies; $('vx-confirm-all').checked = prefs.confirm_all;
@@ -445,48 +463,74 @@
     btn.id = 'vx-btn'; btn.type = 'button'; btn.title = 'Voice Assistant (Alt+Shift+V)';
     btn.setAttribute('aria-label', 'Open the voice assistant'); btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'vx-panel');
     // z-[120]: above the customer portal and the Inventory workspace (z 90-100), so the assistant is reachable on every screen
-    btn.className = 'fixed left-3 bottom-3 z-[120] w-11 h-11 rounded-full bg-indigo-700 hover:bg-indigo-800 focus:outline-none focus:ring-4 focus:ring-indigo-300 text-white shadow-lg flex items-center justify-center text-lg print:hidden';
+    btn.className = 'fixed left-3 bottom-3 z-[120] w-11 h-11 rounded-full aic-orb flex items-center justify-center text-lg print:hidden';
     btn.textContent = '🎙';
     btn.addEventListener('click', open);
     const panel = document.createElement('div');
     panel.id = 'vx-panel';
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Voice assistant');
-    panel.className = 'hidden fixed left-2 right-2 sm:left-3 sm:right-auto bottom-16 z-[120] sm:w-[26rem] max-h-[80vh] overflow-y-auto overscroll-contain bg-white border border-slate-300 rounded-lg shadow-2xl text-xs print:hidden';
+    panel.className = 'aic aic-panel hidden fixed left-2 right-2 sm:left-3 sm:right-auto bottom-16 z-[120] sm:w-[26rem] max-h-[80vh] flex-col overflow-hidden print:hidden';
     panel.innerHTML = `
-      <div class="bg-indigo-800 text-white font-bold p-2 flex items-center justify-between rounded-t-lg sticky top-0"><span id="vx-title">Voice Assistant</span><button type="button" id="vx-close" aria-label="Close the voice assistant" class="w-9 h-9 hover:bg-indigo-600 rounded">✕</button></div>
-      <div class="p-3 space-y-2">
-        <div id="vx-log" role="log" aria-live="polite" class="space-y-1 max-h-56 sm:max-h-44 overflow-y-auto text-[11px]"></div>
-        <div id="vx-lang" class="text-[10px] text-slate-600"></div>
-        <div class="flex items-center gap-1">
-          <label for="vx-text" class="sr-only">Command</label>
-          <input id="vx-text" maxlength="400" autocomplete="off" enterkeyhint="send" placeholder="Say or type a command in any supported language…" class="flex-1 min-w-0 border border-slate-300 rounded p-2 bg-white text-base sm:text-xs">
-          <button type="button" id="vx-mic" title="Speak" aria-label="Speak a command" class="w-11 h-11 sm:w-9 sm:h-9 rounded bg-slate-700 text-white font-bold">🎙</button>
-          <button type="button" id="vx-run" class="h-11 sm:h-9 px-3 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Run</button>
+      <div class="aic-head">
+        <div class="aic-id">
+          <div class="aic-avatar" aria-hidden="true">🎙</div>
+          <div class="min-w-0"><div class="aic-title" id="vx-title">Voice Assistant</div><div class="aic-sub"><span class="aic-dot"></span><span id="vx-lang">Speak or type in your language</span></div></div>
         </div>
-        <div id="vx-confirm" class="hidden bg-amber-50 border border-amber-200 rounded p-1.5 flex items-center gap-2"><span class="flex-1 text-[11px]">Check the text above, then:</span><button type="button" id="vx-confirm-btn" class="px-3 py-2 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold">Confirm &amp; run</button></div>
-        <div id="vx-msg" role="status" aria-live="polite" class="text-[10px] text-slate-500"></div>
-        <details id="vx-cmds" class="border-t border-slate-200 pt-1"></details>
-        <details class="border-t border-slate-200 pt-1">
-          <summary class="cursor-pointer font-bold py-1">My settings <span class="font-normal text-slate-500">(saved for your account)</span></summary>
-          <div class="space-y-1.5 mt-1">
-            <select id="vx-speak-lang" aria-label="The language I will speak" class="w-full border border-slate-300 rounded p-1.5 bg-white"></select>
-            <select id="vx-reply-lang" aria-label="The language of replies" class="w-full border border-slate-300 rounded p-1.5 bg-white"></select>
-            <label id="vx-speak-row" class="flex items-center gap-2 min-h-[28px]"><input type="checkbox" id="vx-speak"> Speak replies aloud</label>
-            <label class="flex items-center gap-2">Voice speed <input type="range" id="vx-rate" min="0.6" max="1.6" step="0.1" class="flex-1" aria-label="Voice speed"></label>
-            <select id="vx-mic-dev" aria-label="Microphone" class="w-full border border-slate-300 rounded p-1.5 bg-white"><option value="">Microphone: system default</option></select>
-            <label class="flex items-center gap-2 min-h-[28px]"><input type="checkbox" id="vx-ns"> Reduce background noise</label>
-            <label id="vx-confirm-all-row" class="flex items-center gap-2 min-h-[28px]"><input type="checkbox" id="vx-confirm-all"> Always ask me to confirm before running</label>
-            <label class="flex items-center gap-2 min-h-[28px]"><input type="checkbox" id="vx-hist-on"> Keep my recent commands</label>
-            <div class="flex items-center justify-between"><span class="text-[10px] font-bold text-slate-600">My recent commands</span><button type="button" id="vx-hist-clear" class="hidden text-[10px] underline text-red-700">Delete my history</button></div>
-            <div id="vx-hist" class="max-h-28 overflow-y-auto"></div>
+        <div class="aic-actions">
+          <button type="button" id="vx-gear" class="aic-iconbtn" aria-label="My settings" aria-expanded="false" aria-controls="vx-settings" title="My settings">⚙</button>
+          <button type="button" id="vx-close" class="aic-iconbtn" aria-label="Close the voice assistant" title="Close (Esc)">✕</button>
+        </div>
+      </div>
+      <div id="vx-main" class="flex flex-col min-h-0 flex-1">
+        <div id="vx-thread" class="aic-thread flex-1 min-h-[180px]">
+          <div id="vx-welcome" class="aic-welcome">
+            <div class="aic-avatar lg" aria-hidden="true">🎙</div>
+            <h3>What would you like to do?</h3>
+            <p>Tap the mic and speak, or type. Try one of these:</p>
+            <div id="vx-cmds" style="width:100%"></div>
           </div>
-        </details>
-        <details class="border-t border-slate-200 pt-1"><summary class="cursor-pointer font-bold py-1">Speech recognition</summary><div id="vx-providers" class="pt-1"></div></details>
-        <div id="vx-langs" class="text-[10px] text-slate-500 border-t border-slate-200 pt-2"></div>
-        <div id="vx-foot" class="text-[10px] text-slate-500"></div>
+          <div id="vx-log" role="log" aria-live="polite" class="flex flex-col gap-3"></div>
+        </div>
+        <div id="vx-confirm" class="hidden aic-row" style="padding:8px 12px;background:var(--aic-warn-soft)"><span style="font-size:13px">Check the words above, then:</span><button type="button" id="vx-confirm-btn" class="aic-btn aic-btn-primary">Confirm &amp; run</button></div>
+        <div class="aic-composer">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="aic-inputwrap" style="flex:1">
+              <label for="vx-text" class="sr-only">Command</label>
+              <input id="vx-text" maxlength="400" autocomplete="off" enterkeyhint="send" placeholder="Type a command…" class="aic-input">
+              <button type="button" id="vx-run" class="aic-send" aria-label="Run the command" title="Run (Enter)">➤</button>
+            </div>
+            <button type="button" id="vx-mic" title="Tap and speak" aria-label="Tap and speak" aria-pressed="false" class="aic-mic">🎙</button>
+          </div>
+          <div id="vx-mic-hint" class="aic-hint">Tap the mic and speak, or type</div>
+          <div id="vx-msg" role="status" aria-live="polite" class="aic-status" style="text-align:center"></div>
+        </div>
+      </div>
+      <div id="vx-settings" class="hidden aic-sheet overflow-y-auto">
+        <div class="aic-row"><span class="aic-title">My settings</span><span class="aic-muted" style="font-size:12px">Saved for your account</span></div>
+        <div class="aic-sheet-title">Language</div>
+        <label class="aic-field">I will speak<select id="vx-speak-lang" class="aic-select"></select></label>
+        <label class="aic-field">Replies<select id="vx-reply-lang" class="aic-select"></select></label>
+        <div class="aic-sheet-title">Voice</div>
+        <label id="vx-speak-row" class="aic-toggle">Speak replies aloud<input type="checkbox" id="vx-speak"></label>
+        <label class="aic-field">Voice speed<input type="range" id="vx-rate" min="0.6" max="1.6" step="0.1"></label>
+        <div class="aic-sheet-title">Microphone</div>
+        <label class="aic-field">Microphone<select id="vx-mic-dev" class="aic-select"><option value="">System default</option></select></label>
+        <label class="aic-toggle">Reduce background noise<input type="checkbox" id="vx-ns"></label>
+        <div class="aic-sheet-title">Privacy</div>
+        <label id="vx-confirm-all-row" class="aic-toggle">Always ask me before running<input type="checkbox" id="vx-confirm-all"></label>
+        <label class="aic-toggle">Keep my recent commands<input type="checkbox" id="vx-hist-on"></label>
+        <div class="aic-row"><span class="aic-muted" style="font-size:12px">My recent commands</span><button type="button" id="vx-hist-clear" class="hidden aic-linkbtn aic-err">Delete my history</button></div>
+        <div id="vx-hist"></div>
+        <details class="aic-group"><summary>Speech recognition</summary><div id="vx-providers"></div></details>
+        <div id="vx-langs" class="aic-muted" style="font-size:12px"></div>
+        <div id="vx-foot" class="aic-muted" style="font-size:12px"></div>
+        <button type="button" id="vx-back" class="aic-btn aic-btn-primary">Done</button>
       </div>`;
     document.body.appendChild(btn); document.body.appendChild(panel);
     $('vx-close').addEventListener('click', open);
+    const showSettings = (on) => { $('vx-settings').classList.toggle('hidden', !on); $('vx-main').classList.toggle('hidden', on); $('vx-gear').setAttribute('aria-expanded', String(on)); $('vx-gear').setAttribute('aria-pressed', String(on)); (on ? $('vx-speak-lang') : $('vx-text')).focus(); };
+    $('vx-gear').addEventListener('click', () => showSettings($('vx-settings').classList.contains('hidden')));
+    $('vx-back').addEventListener('click', () => showSettings(false));
     $('vx-run').addEventListener('click', () => run($('vx-text').value, false));
     $('vx-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run($('vx-text').value, false); } });
     // Escape closes the panel. Registered on window in the capture phase, because other screens handle Escape that way too and would

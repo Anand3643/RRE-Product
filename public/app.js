@@ -3311,16 +3311,11 @@ function clearAiChat() {
   const container = document.getElementById('ai-chat-messages');
   if (!container) return;
   container.innerHTML = `
-    <div class="flex items-start space-x-2">
-      <div class="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
-        <i data-lucide="bot" class="w-3.5 h-3.5 text-white"></i>
-      </div>
-      <div class="bg-slate-900 border border-indigo-500/30 rounded-xl p-3 text-slate-200 space-y-1.5 max-w-[85%] shadow-sm">
-        <p class="font-bold text-indigo-300">Chat reset. Ready for your prompt!</p>
-        <p class="text-[11px] text-slate-300">Ask any financial question or type a transaction to draft a voucher.</p>
-      </div>
-    </div>
-  `;
+    <div class="aic-welcome">
+      <div class="aic-avatar lg"><i data-lucide="sparkles"></i></div>
+      <h3>New conversation</h3>
+      <p>Ask any financial question, or describe a transaction to draft a voucher.</p>
+    </div>`;
   if (window.lucide) window.lucide.createIcons();
 }
 
@@ -3346,18 +3341,12 @@ function toggleAiVoice() {
 }
 
 function updateAiVoiceUi() {
-  const wsBtn = document.getElementById('btn-toggle-ai-voice-ws');
-  const copilotBtn = document.getElementById('btn-toggle-ai-voice-copilot');
-  [wsBtn, copilotBtn].forEach(b => {
-    if (b) {
-      if (aiVoiceEnabled) {
-        b.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400';
-        b.innerHTML = '<i data-lucide="volume-2" class="w-3.5 h-3.5 text-white"></i><span>Voice: ON</span>';
-      } else {
-        b.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-sm bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700';
-        b.innerHTML = '<i data-lucide="volume-x" class="w-3.5 h-3.5 text-slate-400"></i><span>Voice: OFF</span>';
-      }
-    }
+  ['btn-toggle-ai-voice-ws', 'btn-toggle-ai-voice-copilot'].forEach((id) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.setAttribute('aria-pressed', aiVoiceEnabled ? 'true' : 'false');
+    b.title = aiVoiceEnabled ? 'Reading answers aloud — click to stop' : 'Read answers aloud';
+    b.innerHTML = `<i data-lucide="${aiVoiceEnabled ? 'volume-2' : 'volume-x'}"></i>`;
   });
   if (window.lucide) window.lucide.createIcons();
 }
@@ -3393,78 +3382,59 @@ function isFinancialQuestion(query) {
 }
 
 function getActionReportButton(action) {
-  if (action === 'view-profit-loss') {
-    return `<button type="button" onclick="showReport('view-profit-loss')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold text-xs flex items-center space-x-1"><i data-lucide="pie-chart" class="w-3.5 h-3.5"></i><span>Open P&amp;L Statement</span></button>`;
-  } else if (action === 'view-balance-sheet') {
-    return `<button type="button" onclick="showReport('view-balance-sheet')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold text-xs flex items-center space-x-1"><i data-lucide="scale" class="w-3.5 h-3.5"></i><span>Open Balance Sheet</span></button>`;
-  } else if (action === 'view-stock' || action === 'view-stock-summary') {
-    return `<button type="button" onclick="showReport('view-stock-summary')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold text-xs flex items-center space-x-1"><i data-lucide="boxes" class="w-3.5 h-3.5"></i><span>Open Stock Summary</span></button>`;
-  } else if (action === 'view-daybook') {
-    return `<button type="button" onclick="showReport('view-daybook')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold text-xs flex items-center space-x-1"><i data-lucide="book-open" class="w-3.5 h-3.5"></i><span>Open Day Book</span></button>`;
-  } else if (action === 'view-ledger' || action === 'view-chart-accounts') {
-    return `<button type="button" onclick="openReport('chart-accounts')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold text-xs flex items-center space-x-1"><i data-lucide="list" class="w-3.5 h-3.5"></i><span>Chart of Accounts</span></button>`;
-  } else if (action === 'view-sales') {
-    return `<button type="button" onclick="openVoucherScreen('Sales')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold text-xs flex items-center space-x-1"><i data-lucide="plus-circle" class="w-3.5 h-3.5"></i><span>New Sales Voucher</span></button>`;
-  } else if (action === 'view-purchases') {
-    return `<button type="button" onclick="openVoucherScreen('Purchase')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold text-xs flex items-center space-x-1"><i data-lucide="plus-circle" class="w-3.5 h-3.5"></i><span>New Purchase Voucher</span></button>`;
-  }
-  return '';
+  const go = {
+    'view-profit-loss': ["showReport('view-profit-loss')", 'pie-chart', 'Open Profit & Loss'],
+    'view-balance-sheet': ["showReport('view-balance-sheet')", 'scale', 'Open Balance Sheet'],
+    'view-stock': ["showReport('view-stock-summary')", 'boxes', 'Open Stock Summary'],
+    'view-stock-summary': ["showReport('view-stock-summary')", 'boxes', 'Open Stock Summary'],
+    'view-daybook': ["showReport('view-daybook')", 'book-open', 'Open Day Book'],
+    'view-ledger': ["openReport('chart-accounts')", 'list', 'Chart of Accounts'],
+    'view-chart-accounts': ["openReport('chart-accounts')", 'list', 'Chart of Accounts'],
+    'view-sales': ["openVoucherScreen('Sales')", 'plus-circle', 'New sales voucher'],
+    'view-purchases': ["openVoucherScreen('Purchase')", 'plus-circle', 'New purchase voucher']
+  }[action];
+  return go ? `<button type="button" onclick="${go[0]}" class="aic-linkbtn"><i data-lucide="${go[1]}"></i><span>${go[2]}</span></button>` : '';
 }
+
+/** the shared answer bubble content: the answer, then "read aloud" and the matching report */
+function aiAnswerHtml(answer, action = '') {
+  const encodedAnswer = encodeURIComponent(answer);
+  return `<div>${formatCopilotAnswer(escapeHtml(answer))}</div>
+    <div class="aic-bubble-actions">
+      <button type="button" onclick="speakAiText(decodeURIComponent('${encodedAnswer}'))" class="aic-linkbtn"><i data-lucide="volume-2"></i><span>Read aloud</span></button>
+      ${getActionReportButton(action)}
+    </div>`;
+}
+const AI_TYPING = (label) => `<div class="aic-typing" aria-label="${label}"><span></span><span></span><span></span><em>${label}</em></div>`;
 
 async function handleCopilotSubmit(e) {
   if (e) e.preventDefault();
   const input = document.getElementById('copilot-user-input');
   const query = (input?.value || '').trim();
   if (!query) return;
+  const send = document.getElementById('btn-copilot-send');
+  if (send && send.disabled) return; // one question at a time
+  if (send) send.disabled = true;
 
   input.value = '';
   appendChatMessage('user', query);
-
-  const loadingId = 'loading-' + Date.now();
-  appendChatMessage('assistant', `<div id="${loadingId}" class="flex items-center space-x-2 text-indigo-300 font-mono text-[11px]"><i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Analyzing business prompt...</span></div>`);
+  const bubble = appendChatMessage('assistant', AI_TYPING('Thinking…'));
 
   try {
-    const isQuestion = isFinancialQuestion(query);
-
-    if (!isQuestion) {
-      const res = await fetchApi('/ai/parse-voucher', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: query })
-      });
-      const data = await res.json();
-      const el = document.getElementById(loadingId);
-      if (el) el.parentElement.innerHTML = formatCopilotVoucherDraft(data.interpreted);
+    if (!isFinancialQuestion(query)) {
+      await aiDraftInto(bubble, query);
     } else {
-      const res = await fetchApi('/ai/query', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query })
-      });
+      const res = await fetchApi('/ai/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) });
       const data = await res.json();
-      const el = document.getElementById(loadingId);
       const answer = data.data?.answer || 'Query processed.';
-      const encodedAnswer = encodeURIComponent(answer);
-      if (el) {
-        el.parentElement.innerHTML = `
-          <div class="space-y-2">
-            <div>${formatCopilotAnswer(answer)}</div>
-            <div class="pt-1.5 flex items-center justify-between border-t border-slate-800">
-              <button type="button" onclick="speakAiText(decodeURIComponent('${encodedAnswer}'))" class="text-[10px] text-indigo-300 hover:text-white flex items-center space-x-1 transition">
-                <i data-lucide="volume-2" class="w-3 h-3 text-amber-300"></i>
-                <span>🔊 Say Answer</span>
-              </button>
-            </div>
-          </div>
-        `;
-      }
-      if (aiVoiceEnabled) {
-        speakAiText(answer);
-      }
+      if (bubble) bubble.innerHTML = aiAnswerHtml(answer, data.data?.action || '');
+      if (aiVoiceEnabled) speakAiText(answer);
     }
   } catch (err) {
-    const el = document.getElementById(loadingId);
-    if (el) el.parentElement.innerHTML = `<span class="text-rose-400">Error processing query: ${err.message}</span>`;
+    if (bubble) { bubble.classList.add('bad'); bubble.textContent = `Sorry, that did not work: ${err.message}`; }
+  } finally {
+    if (send) send.disabled = false;
+    if (input) input.focus();
   }
 
   const container = document.getElementById('ai-chat-messages');
@@ -3472,108 +3442,125 @@ async function handleCopilotSubmit(e) {
   if (window.lucide) window.lucide.createIcons();
 }
 
+/** adds one message to the Copilot conversation and returns its bubble (so a "thinking" bubble can be filled in later) */
 function appendChatMessage(sender, htmlContent) {
   const container = document.getElementById('ai-chat-messages');
-  if (!container) return;
-
-  const msgDiv = document.createElement('div');
-  msgDiv.className = sender === 'user'
-    ? 'flex items-start justify-end space-x-2'
-    : 'flex items-start space-x-2';
-
-  if (sender === 'user') {
-    msgDiv.innerHTML = `
-      <div class="bg-indigo-600 text-white rounded-xl px-3 py-2 text-[11px] max-w-[80%] shadow-sm">
-        ${escapeHtml(htmlContent)}
-      </div>
-      <div class="w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold">
-        👤
-      </div>
-    `;
-  } else {
-    msgDiv.innerHTML = `
-      <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center shrink-0 mt-0.5">
-        <i data-lucide="bot" class="w-3.5 h-3.5 text-white"></i>
-      </div>
-      <div class="bg-slate-900 border border-indigo-500/30 rounded-xl p-3 text-slate-200 text-[11px] leading-relaxed max-w-[85%] shadow-sm space-y-1.5">
-        ${htmlContent}
-      </div>
-    `;
-  }
-
-  container.appendChild(msgDiv);
+  if (!container) return null;
+  const msg = document.createElement('div');
+  msg.className = sender === 'user' ? 'aic-msg me' : 'aic-msg';
+  msg.innerHTML = sender === 'user'
+    ? `<div class="aic-bubble">${escapeHtml(htmlContent)}</div>`
+    : `<div class="aic-avatar sm"><i data-lucide="bot"></i></div><div class="aic-bubble">${htmlContent}</div>`;
+  container.appendChild(msg);
   container.scrollTop = container.scrollHeight;
   if (window.lucide) window.lucide.createIcons();
+  return msg.querySelector('.aic-bubble');
 }
 
 function formatCopilotAnswer(text) {
   return text
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    .replace(/• (.*?)(?=\n|$)/g, '<li class="ml-3 list-disc">$1</li>')
+    .replace(/• (.*?)(?=\n|$)/g, '<li>$1</li>')
+    .replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, '<ul>$1</ul>')
     .replace(/\n\n/g, '<br><br>')
-    .replace(/\n/g, '<br>');
+    .replace(/\n/g, '<br>')
+    .replace(/<\/li><br>/g, '</li>');
+}
+
+/** a voucher drafted from plain words: every line, balanced or not, and a Save button (nothing is saved until it is pressed) */
+function aiVoucherCard(v, { saveId = '', big = false } = {}) {
+  const jsonStr = encodeURIComponent(JSON.stringify(v));
+  const rows = (v.entries || []).map((e) => `<tr><td>${escapeHtml(e.ledger_name)}</td><td class="num">${e.debit_amount > 0 ? formatCurrency(e.debit_amount) : ''}</td><td class="num">${e.credit_amount > 0 ? formatCurrency(e.credit_amount) : ''}</td></tr>`).join('');
+  const notes = [...(v.warnings || [])].map((w) => `<div class="aic-badge warn" style="display:flex;margin-top:6px;white-space:normal">${escapeHtml(w)}</div>`).join('');
+  return `
+    <div class="aic-row">
+      <span class="aic-badge info"><i data-lucide="sparkles"></i>${escapeHtml(v.voucher_type)} voucher${v.voucher_no ? ' · ' + escapeHtml(v.voucher_no) : ''}${v.date ? ' · ' + escapeHtml(v.date) : ''}</span>
+      <span class="aic-badge ${v.is_balanced ? 'ok' : 'bad'}">${v.is_balanced ? '✓ Balanced' : '⚠ Not balanced'}</span>
+    </div>
+    ${v.party ? `<div style="margin-top:6px;font-size:13px">Party <b>${escapeHtml(v.party)}</b>${v.new_ledger ? ' <span class="aic-badge info">new</span>' : ''}</div>` : ''}
+    <div class="aic-card">
+      <table class="aic-table">
+        <thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr><td>Total</td><td class="num">${formatCurrency(v.total_amount)}</td><td class="num">${formatCurrency(v.total_amount)}</td></tr></tfoot>
+      </table>
+    </div>
+    ${notes}
+    ${v.duplicate_of ? `<div class="aic-badge bad" style="display:flex;margin-top:6px;white-space:normal">Looks like ${escapeHtml(v.duplicate_of)}, already in the books. Saving will ask you to confirm it is a separate transaction.</div>` : ''}
+    <div class="aic-row" style="margin-top:8px">
+      <span class="aic-muted" style="font-size:12px">Check the lines, then save.</span>
+      <button type="button" ${saveId ? `id="${saveId}"` : ''} onclick="saveAiDraftFromChat('${jsonStr}', this)" class="aic-btn aic-btn-success" ${v.is_balanced ? '' : 'disabled'}><i data-lucide="check"></i><span>Save to books${big ? ' (Enter)' : ''}</span></button>
+    </div>`;
+}
+
+/**
+ * Draft a voucher from plain words into a chat bubble. A missing or unclear detail comes back as a question; its choices are
+ * buttons, and a choice drafts again with that answer (answers add up, so a second question can follow). Nothing is guessed.
+ */
+async function aiDraftInto(bubble, prompt, overrides = {}, opts = {}) {
+  if (!bubble) return null;
+  bubble.classList.remove('warn', 'bad', 'wide');
+  bubble.innerHTML = AI_TYPING('Drafting…');
+  let data;
+  try {
+    const res = await fetchApi('/ai/parse-voucher', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, overrides }) });
+    data = await res.json();
+  } catch (err) { bubble.classList.add('bad'); bubble.textContent = `Sorry, that did not work: ${err.message}`; return null; }
+  if (data.success && data.interpreted) {
+    if (opts.saveId) document.querySelectorAll('#' + opts.saveId).forEach((b) => b.removeAttribute('id')); // only the newest draft answers to Enter
+    bubble.classList.add('wide');
+    bubble.innerHTML = aiVoucherCard(data.interpreted, opts);
+    if (window.lucide) window.lucide.createIcons();
+    if (opts.saveId) setTimeout(() => { const b = document.getElementById(opts.saveId); if (b) b.focus(); }, 80);
+    return data.interpreted;
+  }
+  // a question (or a refusal): said plainly, with its choices as buttons
+  const q = (data.questions || [])[0];
+  bubble.classList.add(data.denied ? 'bad' : 'warn');
+  bubble.innerHTML = `<div>${escapeHtml(data.error || 'Please add a few more details: the amount, the party and what it was for.')}</div>` +
+    (q && q.options && q.options.length
+      ? `<div class="aic-chips" style="margin-top:8px">${q.options.map((o, i) => `<button type="button" class="aic-chip" data-i="${i}">${escapeHtml(o.label)}</button>`).join('')}</div>`
+      : (data.denied ? '' : '<div class="aic-meta">Add it to your message and send it again.</div>'));
+  bubble.querySelectorAll('.aic-chip[data-i]').forEach((b) => b.addEventListener('click', () => aiDraftInto(bubble, prompt, { ...overrides, ...q.options[+b.dataset.i].set }, opts)));
+  return null;
 }
 
 function formatCopilotVoucherDraft(v) {
-  if (!v) return '<span class="text-rose-400">Could not interpret voucher details.</span>';
-
-  const entryRows = v.entries.map(e => `
-    <div class="flex justify-between items-center text-[10px] font-mono border-b border-slate-800 py-1">
-      <span class="text-slate-300 truncate max-w-[140px]">${e.ledger_name}</span>
-      <span class="font-bold ${e.debit_amount > 0 ? 'text-amber-300' : 'text-emerald-400'}">
-        ${e.debit_amount > 0 ? 'Dr ' + formatCurrency(e.debit_amount) : 'Cr ' + formatCurrency(e.credit_amount)}
-      </span>
-    </div>
-  `).join('');
-
-  const jsonStr = encodeURIComponent(JSON.stringify(v));
-
-  return `
-    <div class="space-y-2">
-      <div class="flex items-center justify-between">
-        <span class="px-2 py-0.5 rounded text-[10px] font-black bg-indigo-950 text-indigo-300 border border-indigo-500/40">
-          ✨ Drafted ${v.voucher_type} Voucher
-        </span>
-        <span class="text-[10px] text-emerald-400 font-mono font-bold">${v.is_balanced ? '✓ Balanced' : '⚠️ Unbalanced'}</span>
-      </div>
-      <div class="bg-slate-950/70 p-2 rounded border border-slate-800">
-        ${entryRows}
-      </div>
-      <div class="flex items-center justify-between text-[10px]">
-        <span class="text-slate-400">Total: <strong>${formatCurrency(v.total_amount)}</strong></span>
-        <button onclick="saveAiDraftFromChat('${jsonStr}')" class="px-2.5 py-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded shadow flex items-center space-x-1">
-          <i data-lucide="check" class="w-3 h-3"></i>
-          <span>Save to Books</span>
-        </button>
-      </div>
-    </div>
-  `;
+  if (!v) return '<span class="aic-err">I could not work out the voucher. Say the amount, the party and what it was for.</span>';
+  return aiVoucherCard(v);
 }
 
-async function saveAiDraftFromChat(encodedJson) {
+async function saveAiDraftFromChat(encodedJson, btn = null, allowDuplicate = false) {
+  const done = (html, cls) => {
+    if (btn && btn.parentElement) { const s = document.createElement('span'); s.className = `aic-badge ${cls}`; s.innerHTML = html; btn.replaceWith(s); }
+    else alert(html.replace(/<[^>]+>/g, ''));
+  };
   try {
     const voucher = JSON.parse(decodeURIComponent(encodedJson));
-    const res = await fetchApi('/vouchers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        voucher_type: voucher.voucher_type,
-        voucher_no: voucher.voucher_no,
-        date: voucher.date,
-        narration: voucher.narration,
-        entries: voucher.entries
-      })
-    });
-    const data = await res.json();
-    if (data.success) {
-      alert(`Success! Voucher ${voucher.voucher_no} (${voucher.voucher_type}) saved into company database.`);
-      loadGatewayInfo();
-      refreshAiInsights();
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span>Saving…</span>'; }
+    let data;
+    if (voucher.token) {
+      const res = await fetchApi('/voice/execute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm_token: voucher.token, allow_duplicate: !!allowDuplicate }) });
+      data = await res.json();
+      if (res.status === 409 && /duplicate/i.test(data.error || '') && !allowDuplicate) {
+        if (confirm(`${data.error}\n\nSave it anyway as a separate transaction?`)) return saveAiDraftFromChat(encodedJson, btn, true);
+        if (btn) { btn.disabled = false; btn.innerHTML = '<span>Save to books</span>'; }
+        return;
+      }
+      if (data.success && data.data && data.data.status === 'saved') {
+        const v = data.data.action && data.data.action.voucher;
+        done(`✓ Saved as ${escapeHtml(voucher.voucher_type)} ${escapeHtml((v && v.voucher_no) || '')}`, 'ok');
+      } else { done(`Not saved: ${escapeHtml(data.error || 'please try again')}`, 'bad'); return; }
     } else {
-      alert(`Failed to save voucher: ${data.error}`);
+      const res = await fetchApi('/vouchers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voucher_type: voucher.voucher_type, voucher_no: voucher.voucher_no, date: voucher.date, narration: voucher.narration, entries: voucher.entries }) });
+      data = await res.json();
+      if (data.success) done(`✓ Saved as ${escapeHtml(voucher.voucher_type)} ${escapeHtml(voucher.voucher_no || '')}`, 'ok');
+      else { done(`Not saved: ${escapeHtml(data.error || 'please try again')}`, 'bad'); return; }
     }
+    loadGatewayInfo();
+    refreshAiInsights();
   } catch (err) {
-    alert(`Save error: ${err.message}`);
+    done(`Not saved: ${escapeHtml(err.message)}`, 'bad');
   }
 }
 
@@ -3650,27 +3637,22 @@ async function loadAiWorkspaceData() {
     const feed = document.getElementById('ai-anomaly-feed');
     if (feed) {
       if (data.issues && data.issues.length > 0) {
-        feed.innerHTML = data.issues.map(iss => `
-          <div class="p-3 bg-slate-900 border ${iss.severity === 'CRITICAL' ? 'border-rose-500/50 bg-rose-950/20' : 'border-amber-500/50 bg-amber-950/20'} rounded-lg flex items-start justify-between">
-            <div class="flex items-start space-x-2">
-              <i data-lucide="${iss.severity === 'CRITICAL' ? 'alert-triangle' : 'alert-circle'}" class="w-4 h-4 ${iss.severity === 'CRITICAL' ? 'text-rose-400' : 'text-amber-400'} shrink-0 mt-0.5"></i>
-              <div>
-                <div class="font-bold text-slate-200">${iss.title}</div>
-                <div class="text-[11px] text-slate-400 mt-0.5">${iss.description}</div>
-              </div>
+        feed.innerHTML = data.issues.map((iss) => {
+          const crit = iss.severity === 'CRITICAL';
+          return `
+          <div class="aic-alert" style="--c:${crit ? '#f43f5e' : '#f59e0b'}">
+            <div>
+              <i data-lucide="${crit ? 'alert-triangle' : 'alert-circle'}"></i>
+              <div><div class="t">${escapeHtml(iss.title)}</div><div class="d">${escapeHtml(iss.description)}</div></div>
             </div>
-            <button onclick="handleResolveAnomaly('${iss.type}')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[10px] font-bold shrink-0 ml-3 transition">
-              Resolve
-            </button>
-          </div>
-        `).join('');
+            <button type="button" onclick="handleResolveAnomaly('${escapeHtml(iss.type)}')" class="aic-btn aic-btn-ghost">Fix</button>
+          </div>`;
+        }).join('');
       } else {
         feed.innerHTML = `
-          <div class="p-3 bg-emerald-950/30 border border-emerald-500/40 rounded-lg flex items-center space-x-2 text-emerald-300">
-            <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-            <span>No financial anomalies detected! Your books, vouchers, and cash accounts are 100% compliant.</span>
-          </div>
-        `;
+          <div class="aic-alert" style="--c:#10b981">
+            <div><i data-lucide="check-circle"></i><div><div class="t">All clear</div><div class="d">No problems found in your vouchers, cash or stock.</div></div></div>
+          </div>`;
       }
     }
   } catch (err) {
@@ -3704,6 +3686,23 @@ function fillAndSubmitAiPrompt(promptText) {
   }
 }
 
+/** adds one message to the Workspace conversation and returns its bubble */
+function aiWsAppend(sender, html) {
+  const thread = document.getElementById('ai-ws-draft-container');
+  if (!thread) return null;
+  thread.classList.remove('hidden');
+  const welcome = thread.querySelector('[data-aic-welcome]'); if (welcome) welcome.remove();
+  const msg = document.createElement('div');
+  msg.className = sender === 'user' ? 'aic-msg me' : 'aic-msg';
+  msg.innerHTML = sender === 'user'
+    ? `<div class="aic-bubble">${escapeHtml(html)}</div>`
+    : `<div class="aic-avatar sm"><i data-lucide="bot"></i></div><div class="aic-bubble">${html}</div>`;
+  thread.appendChild(msg);
+  thread.scrollTop = thread.scrollHeight;
+  if (window.lucide) window.lucide.createIcons();
+  return msg.querySelector('.aic-bubble');
+}
+
 async function handleAiWorkspaceSubmit(e) {
   if (e) e.preventDefault();
   const input = document.getElementById('ai-ws-prompt-input');
@@ -3711,156 +3710,30 @@ async function handleAiWorkspaceSubmit(e) {
   if (!prompt) return;
 
   const btn = document.getElementById('btn-ai-ws-submit');
-  const container = document.getElementById('ai-ws-draft-container');
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Analyzing...</span>';
-  }
+  if (btn && btn.disabled) return; // one at a time
+  if (btn) btn.disabled = true;
+  input.value = '';
+  aiWsAppend('user', prompt);
+  const bubble = aiWsAppend('assistant', AI_TYPING('Thinking…'));
 
   try {
-    const isQuestion = isFinancialQuestion(prompt);
-
-    if (isQuestion) {
-      // 1. Universal Database Financial Query
-      const res = await fetchApi('/ai/query', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: prompt })
-      });
+    if (isFinancialQuestion(prompt)) {
+      // a question: answered from this company's books
+      const res = await fetchApi('/ai/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: prompt }) });
       const data = await res.json();
-
-      if (!data.success) {
-        alert(`AI query notice: ${data.error || 'Could not process database question.'}`);
-        return;
-      }
-
-      const answer = data.data?.answer || 'No answer returned from financial agent.';
-      const action = data.data?.action || '';
-      const encodedAnswer = encodeURIComponent(answer);
-
-      if (container) {
-        container.classList.remove('hidden');
-        container.innerHTML = `
-          <div class="p-4 bg-slate-900 border border-indigo-500/50 rounded-xl space-y-3 shadow-lg">
-            <div class="flex items-center justify-between border-b border-indigo-500/20 pb-2">
-              <div class="flex items-center space-x-2">
-                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-gradient-to-r from-purple-600 to-indigo-600 text-white flex items-center space-x-1">
-                  <i data-lucide="bot" class="w-3 h-3 text-amber-300"></i>
-                  <span>AI Database Insight</span>
-                </span>
-                <span class="text-xs text-slate-400 font-mono">100% Offline SQLite</span>
-              </div>
-              <div class="flex items-center space-x-2">
-                <button type="button" onclick="speakAiText(decodeURIComponent('${encodedAnswer}'))" class="px-2.5 py-1 bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/40 text-indigo-200 rounded text-xs font-bold flex items-center space-x-1 shadow-sm transition" title="Speak Answer Aloud">
-                  <i data-lucide="volume-2" class="w-3.5 h-3.5 text-amber-300"></i>
-                  <span>🔊 Say Answer</span>
-                </button>
-                <button type="button" onclick="document.getElementById('ai-ws-draft-container').classList.add('hidden')" class="text-slate-400 hover:text-white p-1 rounded">
-                  <i data-lucide="x" class="w-4 h-4"></i>
-                </button>
-              </div>
-            </div>
-
-            <div class="bg-slate-950/80 rounded-lg p-3.5 border border-slate-800 text-slate-200 text-xs leading-relaxed font-sans space-y-2">
-              ${formatCopilotAnswer(answer)}
-            </div>
-
-            <div class="flex items-center justify-between pt-1">
-              <div class="text-[11px] text-slate-400 flex items-center space-x-1.5">
-                <i data-lucide="check-circle" class="w-3.5 h-3.5 text-emerald-400"></i>
-                <span>Directly queried from active company database</span>
-              </div>
-              <div class="space-x-2 flex items-center">
-                ${getActionReportButton(action)}
-                <button type="button" onclick="document.getElementById('ai-ws-draft-container').classList.add('hidden')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded font-bold text-xs transition">
-                  Dismiss
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-
-        if (aiVoiceEnabled) {
-          speakAiText(answer);
-        }
-      }
+      if (!data.success) { bubble.classList.add('warn'); bubble.textContent = data.error || 'I could not answer that from your books. Try asking it another way.'; return; }
+      const answer = data.data?.answer || 'No answer was returned.';
+      bubble.innerHTML = aiAnswerHtml(answer, data.data?.action || '');
+      if (aiVoiceEnabled) speakAiText(answer);
     } else {
-      // 2. Voucher Parsing & Auto-Drafting
-      const res = await fetchApi('/ai/parse-voucher', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt })
-      });
-      const data = await res.json();
-
-      if (!data.success) {
-        alert(`AI parsing note: ${data.error || 'Please provide more details.'}`);
-        return;
-      }
-
-      const v = data.interpreted;
-      const jsonStr = encodeURIComponent(JSON.stringify(v));
-
-      if (container) {
-        container.classList.remove('hidden');
-        container.innerHTML = `
-          <div id="ai-ws-draft-card" class="p-3.5 bg-slate-900 border border-indigo-500/40 rounded-xl space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center space-x-2">
-                <span class="px-2 py-0.5 rounded text-[11px] font-black bg-indigo-600 text-white">${v.voucher_type} Voucher</span>
-                <span class="text-xs text-slate-300 font-mono">${v.voucher_no} (${v.date})</span>
-              </div>
-              <span class="text-xs font-bold ${v.is_balanced ? 'text-emerald-400' : 'text-rose-400'}">${v.is_balanced ? '✓ Double-Entry Verified' : '⚠️ Unbalanced'}</span>
-            </div>
-
-            <div class="bg-slate-950 rounded-lg p-2.5 border border-slate-800">
-              <table class="w-full text-xs font-mono">
-                <thead>
-                  <tr class="text-slate-500 border-b border-slate-800">
-                    <th class="text-left pb-1 font-sans">Ledger Account</th>
-                    <th class="text-right pb-1 font-sans">Debit (Dr)</th>
-                    <th class="text-right pb-1 font-sans">Credit (Cr)</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/60">
-                  ${v.entries.map(e => `
-                    <tr>
-                      <td class="py-1 text-slate-300">${e.ledger_name}</td>
-                      <td class="py-1 text-right text-amber-300">${e.debit_amount > 0 ? formatCurrency(e.debit_amount) : '-'}</td>
-                      <td class="py-1 text-right text-emerald-400">${e.credit_amount > 0 ? formatCurrency(e.credit_amount) : '-'}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-
-            <div class="flex items-center justify-between pt-1">
-              <div class="text-[11px] text-slate-400">Total: <strong class="text-white">${formatCurrency(v.total_amount)}</strong></div>
-              <div class="space-x-2 flex items-center">
-                <button type="button" onclick="document.getElementById('ai-ws-draft-container').classList.add('hidden')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded font-bold text-xs">Dismiss</button>
-                <button type="button" id="btn-save-ai-ws-draft" onclick="saveAiDraftFromChat('${jsonStr}')" class="px-4 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg font-black text-xs shadow-md transition flex items-center space-x-1.5 focus:ring-2 focus:ring-emerald-400 focus:outline-none">
-                  <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                  <span>💾 Confirm &amp; Save Voucher (Enter)</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-
-        // Auto-focus the Confirm & Save button so hitting Enter again immediately saves!
-        setTimeout(() => {
-          const saveBtn = document.getElementById('btn-save-ai-ws-draft');
-          if (saveBtn) saveBtn.focus();
-        }, 80);
-      }
+      // a transaction: drafted, shown line by line, saved only when the person presses Save (Enter saves the newest draft)
+      await aiDraftInto(bubble, prompt, {}, { saveId: 'btn-save-ai-ws-draft', big: true });
     }
   } catch (err) {
-    alert(`AI analysis error: ${err.message}`);
+    if (bubble) { bubble.classList.add('bad'); bubble.textContent = `Sorry, that did not work: ${err.message}`; }
   } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = '<i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i><span>Draft (Enter)</span>';
-    }
+    if (btn) btn.disabled = false;
+    const thread = document.getElementById('ai-ws-draft-container'); if (thread) thread.scrollTop = thread.scrollHeight;
     if (window.lucide) window.lucide.createIcons();
   }
 }

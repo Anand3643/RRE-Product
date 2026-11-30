@@ -368,20 +368,31 @@ async function runTests() {
   console.log('\n--- 8. AI Copilot & NLP Double-Entry Accounting Verification ---');
   try {
     // 8a: Natural language Sales Voucher parser with 18% GST
+    const debtor = await get("SELECT l.name FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE g.name = 'Sundry Debtors' ORDER BY l.id LIMIT 1");
     const aiSales = await httpPost('/api/ai/parse-voucher', {
-      prompt: 'Sold 5 Compressors to Apex Tech at 45000 each with 18% GST on credit'
+      prompt: `Sold 5 Compressors to ${debtor.name} at 45000 each with 18% GST on credit`
     });
-    assert(aiSales.statusCode === 200 && aiSales.data.interpreted?.voucher_type === 'Sales', 'AI drafts Sales voucher from plain English prompt');
+    assert(aiSales.statusCode === 200 && aiSales.data.interpreted?.voucher_type === 'Sales', 'AI drafts Sales voucher from plain English prompt', JSON.stringify(aiSales.data).slice(0, 200));
     assert(aiSales.data.interpreted?.entries && aiSales.data.interpreted.entries.length >= 2, 'AI drafts balanced double-entry ledger allocations');
     const totalDr = aiSales.data.interpreted.entries.reduce((sum, e) => sum + (e.debit_amount || 0), 0);
     const totalCr = aiSales.data.interpreted.entries.reduce((sum, e) => sum + (e.credit_amount || 0), 0);
     assert(Math.abs(totalDr - totalCr) < 0.01, `AI ensures mathematical double-entry balance: Debit ₹${totalDr} == Credit ₹${totalCr}`);
+    assert(Math.abs(aiSales.data.interpreted.total_amount - 265500) < 0.01 && aiSales.data.interpreted.entries.some((e) => e.ledger_name === debtor.name && Math.abs(e.debit_amount - 265500) < 0.01), '5 × ₹45,000 + 18% GST = ₹2,65,500 charged to the customer that was named');
+    const aiUnknown = await httpPost('/api/ai/parse-voucher', { prompt: 'Sold 5 Compressors to Apex Tech at 45000 each with 18% GST on credit' });
+    assert(aiUnknown.data.success === false && aiUnknown.data.needs_details && /Apex Tech/.test(aiUnknown.data.error), 'An unknown customer is asked about, never replaced by another customer');
+    const aiEach = await httpPost('/api/ai/parse-voucher', { prompt: `Sold 5 Compressors to ${debtor.name} at 45000` });
+    assert(aiEach.data.needs_details && aiEach.data.questions[0].options.length === 2, '"5 at 45000" without "each": asks whether it is the price of each or the total');
 
-    // 8b: Natural language Payment Voucher parser
+    // 8b: Natural language Payment Voucher parser: 15000 is read as 15000, rent goes to the rent ledger, the bank is never assumed
     const aiPayment = await httpPost('/api/ai/parse-voucher', {
       prompt: 'Paid Office Rent 15000 via Bank'
     });
-    assert(aiPayment.statusCode === 200 && aiPayment.data.interpreted?.voucher_type === 'Payment', 'AI drafts Payment voucher for rent expense');
+    const payQ = aiPayment.data.questions && aiPayment.data.questions[0];
+    const aiPay2 = payQ && payQ.options ? await httpPost('/api/ai/parse-voucher', { prompt: 'Paid Office Rent 15000 via Bank', overrides: payQ.options.find((o) => /hdfc|bank/i.test(o.label)).set }) : aiPayment;
+    assert(aiPay2.statusCode === 200 && aiPay2.data.interpreted?.voucher_type === 'Payment', 'AI drafts Payment voucher for rent expense', JSON.stringify(aiPay2.data).slice(0, 200));
+    assert(aiPay2.data.interpreted.entries.some((e) => e.ledger_name === 'Office Rent' && Math.abs(e.debit_amount - 15000) < 0.01), 'Office Rent is debited ₹15,000 (not ₹150, not a bank ledger)');
+    const aiNoAmt = await httpPost('/api/ai/parse-voucher', { prompt: 'Paid rent' });
+    assert(aiNoAmt.data.success === false && /amount/i.test(aiNoAmt.data.error), 'No amount said: it asks for the amount (no ₹5,000 default)');
 
     // 8c: Financial Q&A Agent Query
     const aiQuery = await httpPost('/api/ai/query', {

@@ -114,7 +114,9 @@ async function prepare(text, nlu, user, overrides = {}) {
   const ask = (field, question, options) => questions.push({ field, question, options: options || null });
 
   // amount: exactly one, never guessed
-  if (!money.length) ask('amount', 'What is the amount?');
+  // (an amount the person already chose on the screen settles it: never asked again)
+  if (overrides.amount != null) { /* chosen */ }
+  else if (!money.length) ask('amount', 'What is the amount?');
   else if (new Set(money.map((m) => m.value)).size > 1 && !['Sales', 'Purchase'].includes(type)) ask('amount', `I heard more than one amount (${money.map((m) => m.raw).join(', ')}). Which is it?`, money.map((m) => ({ label: `₹${m.value}`, set: { amount: m.value } })));
   else if (new Set(money.map((m) => m.value)).size > 1) ask('amount', `I heard more than one amount (${money.map((m) => m.raw).join(', ')}). Say the invoice amount once.`);
   const amount = overrides.amount != null ? r2(overrides.amount) : money.length && !questions.some((q) => q.field === 'amount') ? money[0].value : null;
