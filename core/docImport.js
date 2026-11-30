@@ -42,7 +42,8 @@ const CATEGORIES = {
   balance_sheet: { label: 'Balance sheet (report: compared, not posted)', kind: 'report' },
   profit_loss: { label: 'Profit & loss (report: compared, not posted)', kind: 'report' },
   ledger_report: { label: 'Ledger report (report: compared, not posted)', kind: 'report' },
-  gst_report: { label: 'GST report (report: compared, not posted)', kind: 'report' }
+  gst_report: { label: 'GST return summary - GSTR-1 / GSTR-3B (compared with the GST in your books, not posted)', kind: 'report' },
+  gstr2b: { label: 'GSTR-2B / GSTR-2A (reconciled with your purchases in the GST Portal)', kind: 'gst2b' }
 };
 
 // column names people use, per field (lower case, punctuation removed by norm())
@@ -51,14 +52,15 @@ const FIELDS = {
   voucher_no: ['voucher no', 'vch no', 'voucher number', 'voucher', 'entry no', 'journal no', 'voucher ref', 'vch number', 'jv no'],
   invoice_no: ['invoice no', 'invoice number', 'inv no', 'bill no', 'bill number', 'invoice', 'document no', 'doc no', 'supplier invoice no', 'invoice ref'],
   voucher_type: ['voucher type', 'vch type', 'type', 'transaction type', 'entry type'],
-  party: ['party', 'party name', 'customer', 'customer name', 'supplier', 'supplier name', 'vendor', 'vendor name', 'name of party', 'buyer', 'buyer name', 'seller', 'paid to', 'received from', 'name', 'billed to', 'party account'],
+  party: ['party', 'party name', 'customer', 'customer name', 'supplier', 'supplier name', 'vendor', 'vendor name', 'name of party', 'trade legal name', 'trade name', 'legal name', 'trade name of supplier', 'buyer', 'buyer name', 'seller', 'paid to', 'received from', 'name', 'billed to', 'party account'],
   ledger: ['ledger', 'ledger name', 'account', 'account head', 'particulars', 'head of account', 'gl account', 'account name', 'ledger account'],
   debit: ['debit', 'dr', 'debit amount', 'dr amount', 'withdrawal', 'withdrawals', 'withdrawal amt', 'withdrawal amount', 'paid out', 'debit rs', 'debits'],
   credit: ['credit', 'cr', 'credit amount', 'cr amount', 'deposit', 'deposits', 'deposit amt', 'deposit amount', 'paid in', 'credit rs', 'credits'],
   amount: ['amount', 'net amount', 'amt', 'amount rs', 'paid amount', 'received amount', 'payment amount', 'receipt amount'],
   taxable: ['taxable', 'taxable value', 'taxable amount', 'assessable value', 'basic amount', 'sub total', 'subtotal', 'net value', 'value before tax'],
   cgst: ['cgst', 'cgst amount', 'central tax', 'cgst amt'],
-  sgst: ['sgst', 'sgst amount', 'state tax', 'sgst amt', 'utgst', 'sgst utgst'],
+  sgst: ['sgst', 'sgst amount', 'state tax', 'sgst amt', 'utgst', 'sgst utgst', 'state ut tax', 'state tax ut tax', 'state ut tax rs'],
+  cess: ['cess', 'cess amount', 'cess rs'],
   igst: ['igst', 'igst amount', 'integrated tax', 'igst amt'],
   gst_rate: ['gst rate', 'gst %', 'tax rate', 'rate of tax', 'gst', 'tax %', 'gst rate %'],
   total: ['total', 'invoice total', 'invoice value', 'grand total', 'total amount', 'bill amount', 'net payable', 'total value', 'invoice amount'],
@@ -128,7 +130,8 @@ function toDate(v) {
 // ------------------------------------------------------------------------------------------------ classification
 const KEYWORDS = [
   ['trial_balance', /\btrial balance\b/], ['balance_sheet', /\bbalance sheet\b/], ['profit_loss', /\bprofit\s*(&|and)\s*loss\b|\bincome statement\b|\bp\s*&\s*l\b/],
-  ['gst_report', /\bgstr[- ]?(1|2a|2b|3b|9)\b|\bgst (summary|report|return)\b/], ['bank_statement', /\b(bank statement|statement of account|account statement)\b|\bifsc\b/],
+  ['gstr2b', /\bgstr[- ]?2\s?[ab]\b/],
+  ['gst_report', /\bgstr[- ]?(1|3b|9)\b|\bgst (summary|report|return)\b/], ['bank_statement', /\b(bank statement|statement of account|account statement)\b|\bifsc\b/],
   ['transactions', /\bday ?book\b|\bjournal (register|book)\b|\bvoucher register\b/], ['ledger_report', /\bledger (account|statement|report)\b|\bledger:/],
   ['stock_statement', /\bstock (summary|statement|report|register)\b|\binventory (statement|report|summary)\b|\bclosing stock\b/],
   ['party_list', /\b(customer|supplier|vendor|party|debtor|creditor)s? (list|master|details|directory)\b/],
@@ -349,6 +352,25 @@ function buildRecords(doc, category, mapping) {
       let rate = r.rate != null && r.rate !== '' ? amount(r.rate) : null; const value = r.value != null && r.value !== '' ? amount(r.value) : r.amount != null ? amount(r.amount) : null;
       if (rate == null && value != null && qty) rate = r2(value / qty);
       push(r, { name, qty: qty != null && !Number.isNaN(qty) ? qty : null, unit: r.unit ? String(r.unit).trim() : '', rate: rate != null && !Number.isNaN(rate) ? rate : null, value, hsn: r.hsn ? String(r.hsn).trim() : '', gst_rate: r.gst_rate != null ? amount(r.gst_rate) : null }, p);
+    }
+  } else if (category === 'gstr2b') {
+    for (const r of rows) {
+      if (isTotalRow(r)) continue;
+      const p = [];
+      const date = r.date != null && r.date !== '' ? toDate(r.date) : null; if (r.date && !date) p.push(`Invalid date "${r.date}"`);
+      const num = (k) => numOrNull(r[k]);
+      const vals = { taxable: num('taxable'), igst: num('igst'), cgst: num('cgst'), sgst: num('sgst'), cess: num('cess'), total: num('total') };
+      for (const [k, v] of Object.entries(vals)) if (Number.isNaN(v)) p.push(`${k} is not a number ("${r[k]}")`);
+      if (!r.gstin && !r.invoice_no && vals.taxable == null) continue; // a heading or an empty line
+      push(r, { gstin: r.gstin ? String(r.gstin).trim().toUpperCase() : '', party: r.party ? String(r.party).trim() : '', invoice_no: r.invoice_no != null ? String(r.invoice_no).trim() : '', date,
+        taxable: vals.taxable, igst: vals.igst || 0, cgst: vals.cgst || 0, sgst: vals.sgst || 0, cess: vals.cess || 0, total: vals.total }, p);
+    }
+  } else if (category === 'gst_report') {
+    for (const r of rows) {
+      const name = String(r.ledger || r.party || r.narration || r._cells.find((c) => typeof c === 'string' && c && !/^\d/.test(c)) || '').trim();
+      if (!name) continue;
+      const n = (k) => { const v = numOrNull(r[k]); return v == null || Number.isNaN(v) ? 0 : r2(v); };
+      push(r, { name, taxable: n('taxable'), igst: n('igst'), cgst: n('cgst'), sgst: n('sgst'), cess: n('cess'), total_row: isTotalRow(r) }, []);
     }
   } else if (CATEGORIES[category] && CATEGORIES[category].kind === 'report') {
     for (const r of rows) {
@@ -656,6 +678,14 @@ async function evaluate(docRow, extraction, settings = {}) {
       rec.master = d;
     } else if (category === 'bank_statement') {
       checkDate(d.date);
+    } else if (category === 'gstr2b') {
+      // a supplier's invoice as the GST portal shows it: matched with your purchase vouchers (see the summary), never posted
+      if (d.date) checkDate(d.date);
+      if (!d.gstin) errors.push('Supplier GSTIN is missing');
+      if (!d.invoice_no) errors.push('Invoice number is missing');
+      if (d.taxable == null) errors.push('Taxable value is missing');
+    } else if (category === 'gst_report') {
+      // compared as a whole with the GST in the books for the same month (summary.gst_compare)
     } else if (CATEGORIES[category].kind === 'report') {
       // compared with the books (closing balance of the ledger of the same name), never posted
       const l = idx.find(d.name);
@@ -689,6 +719,14 @@ async function evaluate(docRow, extraction, settings = {}) {
     report_credit: kind === 'report' ? r2(out.filter((r) => !r.data.total_row).reduce((t, r) => t + (r.data.credit || 0), 0)) : undefined,
     differences: kind === 'report' ? out.filter((r) => r.compare && r.compare.difference && Math.abs(r.compare.difference) >= 0.01).length : undefined
   };
+  if (category === 'gstr2b') {
+    const g = await gstr2bRun(out.filter((r) => r.status === 'ok'), settings.period);
+    summary.gst2b = g ? { period: g.period, ...g.result.summary } : null;
+  }
+  if (category === 'gst_report') {
+    summary.gst_compare = await gstCompare(out, extraction.doc, settings.period);
+    summary.differences = summary.gst_compare.sides.reduce((t, s) => t + Object.values(s.difference).filter((x) => Math.abs(x) >= 1).length, 0);
+  }
   if (kind === 'bank_statement' || category === 'bank_statement') { summary.withdrawals = r2(out.reduce((t, r) => t + (r.data.withdrawal || 0), 0)); summary.deposits = r2(out.reduce((t, r) => t + (r.data.deposit || 0), 0)); }
   return {
     category, category_label: CATEGORIES[category].label, kind, summary, records: out,
@@ -700,14 +738,101 @@ async function evaluate(docRow, extraction, settings = {}) {
   };
 }
 
+// ------------------------------------------------------------------------------------------------ GST files go to GST
+/** the month a set of invoice dates belongs to, when they are all in one month */
+const oneMonth = (dates) => { const m = [...new Set(dates.filter(Boolean).map((x) => String(x).slice(0, 7)))]; return m.length === 1 ? m[0] : null; };
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+/** "GSTR-1 Summary April 2026", "Return period: 04-2026", "042026" -> 2026-04 */
+function periodFromText(text) {
+  const t = String(text || '').slice(0, 1500).toLowerCase();
+  let m = new RegExp(`\\b(${MONTH_NAMES.map((x) => x.slice(0, 3)).join('|')})[a-z]*[\\s,'-]*(20\\d\\d)\\b`).exec(t);
+  if (m) return `${m[2]}-${String(MONTH_NAMES.findIndex((x) => x.startsWith(m[1])) + 1).padStart(2, '0')}`;
+  m = /\b(?:period|month)[^0-9]{0,20}(0[1-9]|1[0-2])[-/ ]?(20\d\d)\b/.exec(t);
+  return m ? `${m[2]}-${m[1]}` : null;
+}
+/** GSTR-2B lines -> the GST Portal's reconciliation with the purchase vouchers (reads only) */
+async function gstr2bRun(records, period) {
+  if (!records.length) return null;
+  const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+  const csv = ['gstin,invoice_no,date,supplier,taxable,igst,cgst,sgst,cess']
+    .concat(records.map((r) => [r.data.gstin, r.data.invoice_no, r.data.date || '', r.data.party || '', r.data.taxable || 0, r.data.igst || 0, r.data.cgst || 0, r.data.sgst || 0, r.data.cess || 0].map(q).join(','))).join('\n');
+  const per = period || oneMonth(records.map((r) => r.data.date));
+  const result = await require('./gstTools').reconcileGstr2b(csv, 'csv', { period: per || undefined });
+  return { period: per, result };
+}
+async function commitGstr2b(d, p, settings, user) {
+  const take = p.records.filter((r) => r.status === 'ok');
+  if (!take.length) throw bad(400, 'Nothing to reconcile: no valid invoice line in this file.', { preview: p });
+  const g = await gstr2bRun(take, settings.period);
+  const saved = await run('INSERT INTO gst_recon_runs (created_by, period, source_name, summary, result) VALUES (?, ?, ?, ?, ?)',
+    [userName(user), g.period || null, d.file_name.slice(0, 120), JSON.stringify(g.result.summary), JSON.stringify(g.result)]);
+  await require('./auth').logActivity({ user, action: 'GSTR2B_RECONCILE', entity: 'gst', entityId: saved.lastID, details: { ...g.result.summary, from_import: d.id } });
+  const ex = JSON.parse(d.extraction);
+  const rejected = p.records.filter((r) => r.status !== 'ok').map((r) => ({ n: r.n, row: r.row, status: r.status, reason: r.errors.concat(r.warnings).join('; ') || r.status }));
+  const result = { id: d.id, file_name: d.file_name, file_info: fileInfo(d, ex), category: p.category, category_label: p.category_label, kind: p.kind,
+    records: p.records.length, valid: take.length, duplicates: 0, imported: take.length, imported_ns: take.map((r) => String(r.n)), rejected: rejected.length, rejected_records: rejected,
+    created: { gst_run: { id: saved.lastID, period: g.period, summary: g.result.summary } }, totals: { debit: 0, credit: 0, gst: r2(take.reduce((t, r) => t + (r.data.igst || 0) + (r.data.cgst || 0) + (r.data.sgst || 0), 0)) }, summary: p.summary };
+  await run('UPDATE import_documents SET status = ?, imported = ?, rejected = ?, result = ?, imported_by = ?, imported_at = CURRENT_TIMESTAMP, error = NULL WHERE id = ?',
+    ['imported', take.length, rejected.length, JSON.stringify(result), userName(user), d.id]);
+  return result;
+}
+/** a GSTR-1 / GSTR-3B summary against the GST in the books for the same month: outward supplies and input tax credit */
+async function gstCompare(records, doc, period) {
+  const per = period || periodFromText(`${doc.sheets.map((s) => s.name).join(' ')}\n${doc.text}`);
+  const { taxKind } = require('./gstTools');
+  const blank = () => ({ taxable: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 });
+  const file = { outward: blank(), input: blank() }, seen = { outward: false, input: false };
+  for (const r of records) {
+    const d = r.data; if (!d || d.total_row) continue;
+    const side = /\b(itc|input|inward|purchases?|eligible|2b|2a|reverse charge|rcm)\b/i.test(d.name) ? 'input' : 'outward';
+    seen[side] = true;
+    for (const k of Object.keys(file[side])) file[side][k] = r2(file[side][k] + (d[k] || 0));
+  }
+  const where = per ? ' AND substr(v.date, 1, 7) = ?' : '', args = per ? [per] : [];
+  const books = { outward: blank(), input: blank() };
+  for (const x of await all(`SELECT l.name, SUM(e.credit_amount - e.debit_amount) s FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id JOIN ledgers l ON l.id = e.ledger_id
+      JOIN account_groups g ON g.id = l.group_id WHERE g.name = 'Duties & Taxes'${where} GROUP BY l.name`, args)) {
+    const k = taxKind(x.name); if (!k) continue;
+    if (/^output/i.test(x.name)) books.outward[k] = r2(books.outward[k] + Number(x.s || 0));
+    else if (/^input/i.test(x.name)) books.input[k] = r2(books.input[k] - Number(x.s || 0));
+  }
+  const taxable = async (group, sign) => r2(Number((await get(`SELECT COALESCE(SUM(e.credit_amount - e.debit_amount), 0) s FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id JOIN ledgers l ON l.id = e.ledger_id
+      JOIN account_groups g ON g.id = l.group_id WHERE g.name = ?${where}`, [group, ...args])).s) * sign);
+  books.outward.taxable = await taxable('Sales Accounts', 1);
+  books.input.taxable = await taxable('Purchase Accounts', -1);
+  const LABEL = { outward: 'Outward supplies (GSTR-1 / GSTR-3B table 3.1)', input: 'Input tax credit (GSTR-3B table 4)' };
+  const sides = ['outward', 'input'].filter((s) => seen[s]).map((s) => ({ side: s, label: LABEL[s], in_file: file[s], in_books: books[s],
+    difference: Object.fromEntries(Object.keys(file[s]).map((k) => [k, r2(file[s][k] - books[s][k])])) }));
+  return { period: per, sides, note: per ? null : 'The return period was not found in the file: compared with all dates in the books. Choose the month to compare one month.' };
+}
+
 // ------------------------------------------------------------------------------------------------ storage, preview, commit
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const userName = (u) => (u && (u.username || u.full_name)) || 'unknown';
 
+/**
+ * A GSTR-2B / 2A JSON downloaded from the GST portal, laid out as the same table as its Excel version (so it is read, previewed and
+ * reconciled the same way). Any other JSON file is refused with a clear reason. Not JSON -> null (the normal reader takes it).
+ */
+function portalJson(buffer, name) {
+  const looksJson = /\.json$/i.test(name) || buffer[0] === 0x7b;
+  if (!looksJson) return null;
+  let j;
+  try { j = JSON.parse(buffer.toString('utf8').replace(/^﻿/, '')); } catch (e) { if (/\.json$/i.test(name)) throw bad(415, 'This JSON file could not be read.'); return null; }
+  let parsed;
+  try { parsed = require('./gstTools').parseGstr2b(j, 'json'); } catch (e) { throw bad(415, `Only a GSTR-2B / GSTR-2A JSON downloaded from the GST portal can be imported as JSON (${e.message}).`); }
+  const header = ['GSTIN of supplier', 'Trade/Legal name', 'Invoice number', 'Invoice date', 'Taxable value', 'Integrated tax', 'Central tax', 'State/UT tax', 'Cess'];
+  const rows = parsed.rows.map((r) => [r.gstin, r.supplier || '', r.invoice_no, r.date || '', r.taxable, r.igst, r.cgst, r.sgst, r.cess]);
+  const period = (j && (j.data && j.data.rtnprd || j.rtnprd)) || '';
+  return { kind: 'json', sheets: [{ name: 'GSTR-2B (GST portal JSON)', rows: [header, ...rows] }], text: `GSTR-2B downloaded from the GST portal${period ? ' for return period ' + period : ''}`,
+    pages: 1, needs_ocr: false, truncated: false, ocr_confidence: null,
+    warnings: parsed.skipped && parsed.skipped.cdnr ? [`${parsed.skipped.cdnr} supplier(s) with credit / debit notes in the file: only invoices are reconciled.`] : [] };
+}
+
 async function upload({ buffer, fileName, mime }, user) {
   if (!buffer || !buffer.length) throw bad(400, 'The file is empty.');
   const name = String(fileName || 'document').replace(/[\\/\x00-\x1f]/g, '_').slice(0, 180);
-  const doc = await readDocument(buffer, name); // throws a readable error for an unsupported / damaged file
+  const doc = portalJson(buffer, name) || await readDocument(buffer, name); // throws a readable error for an unsupported / damaged file
   const company = (await get('SELECT gstin FROM company_info LIMIT 1')) || {};
   const classification = classify(doc, company);
   const hash = sha256(buffer);
@@ -787,6 +912,7 @@ async function commitOnce(id, settings = {}, user) {
   const p = await preview(id, settings);
   if (!p.category) throw bad(400, 'Choose what kind of document this is.');
   if (p.kind === 'report') throw bad(400, `A ${p.category_label.split(' (')[0].toLowerCase()} is a report: it is compared with the books and never turned into vouchers.`);
+  if (p.kind === 'gst2b') return commitGstr2b(d, p, settings, user);
   const only = Array.isArray(settings.only) ? new Set(settings.only.map(String)) : null; // the records the person kept (default: every valid one)
   const take = p.records.filter((r) => r.status === 'ok' && !done.has(String(r.n)) && (!only || only.has(String(r.n))));
   const rejected = p.records.filter((r) => !take.includes(r) && !done.has(String(r.n))).map((r) => ({ n: r.n, row: r.row, status: r.status, reason: r.errors.concat(r.warnings).join('; ') || (only && !only.has(String(r.n)) ? 'left out by you' : '') }));

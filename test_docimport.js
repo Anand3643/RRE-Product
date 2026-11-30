@@ -144,6 +144,48 @@ async function main() {
   const vg = await vcount();
   assert((await commit(u6.json.data.id)).status === 400 && await vcount() === vg, 'a GST report is compared, never posted');
 
+  console.log('\n--- 5b. GST files go to GST: GSTR-2B reconciled in the GST Portal, GSTR-1 compared with the books ---');
+  const XYZ = gstin('27', 'AAJCX9999Z');
+  const b2bXlsx = F.workbook({ B2B: [
+    ['GSTR-2B June 2026'],
+    ['GSTIN of supplier', 'Trade/Legal name', 'Invoice number', 'Invoice Date', 'Invoice Value', 'Taxable Value', 'Integrated Tax', 'Central Tax', 'State/UT Tax'],
+    [ELGI, 'Elgi Equipments Ltd', 'EL/771', '02-06-2026', 23600, 20000, 3600, 0, 0],
+    [ELGI, 'Elgi Equipments Ltd', 'EL/772', '04-06-2026', 1298, 1100, 198, 0, 0],
+    [XYZ, 'Xyz Castings', 'XC-9', '05-06-2026', 11800, 10000, 1800, 0, 0]] });
+  const v0 = await vcount(), runs0 = Number((await get('SELECT COUNT(*) n FROM gst_recon_runs')).n);
+  const u2b = await upload(b2bXlsx, 'gstr2b-june.xlsx');
+  assert(u2b.json.data.classification.category === 'gstr2b', 'An Excel GSTR-2B is recognised as GSTR-2B', JSON.stringify(u2b.json.data.classification));
+  const p2bx = (await preview(u2b.json.data.id)).json.data;
+  const g2 = p2bx.summary.gst2b || {};
+  assert(p2bx.records.length === 3 && p2bx.records.every((r) => r.status === 'ok'), 'its 3 supplier invoices are read');
+  assert(g2.period === '2026-06' && g2.matched === 1 && g2.mismatched === 1 && g2.in_2b_not_in_books === 1 && g2.in_books_not_in_2b === 1,
+    'the preview reconciles it with June purchases: EL/771 matched, EL/772 amount differs, XC-9 missing from the books, NS-12 in the books but not in 2B', JSON.stringify(g2));
+  const c2bx = await commit(u2b.json.data.id);
+  const run2b = c2bx.json && c2bx.json.data && c2bx.json.data.created && c2bx.json.data.created.gst_run;
+  assert(c2bx.status === 200 && run2b && run2b.id && Number((await get('SELECT COUNT(*) n FROM gst_recon_runs')).n) === runs0 + 1, 'saving it creates a GSTR-2B reconciliation run in the GST Portal', JSON.stringify(c2bx.json).slice(0, 200));
+  const saved = (await call('GET', `/api/gst/gstr2b/history/${run2b.id}`)).json.data;
+  assert(saved && saved.result && saved.result.summary.matched === 1 && saved.source_name === 'gstr2b-june.xlsx', 'the GST Portal shows that run (same result, named after the file)');
+  assert((await vcount()) === v0, 'no voucher is posted from a GSTR-2B');
+  const again2b = await commit(u2b.json.data.id);
+  assert(again2b.json.data.replayed && Number((await get('SELECT COUNT(*) n FROM gst_recon_runs')).n) === runs0 + 1, 'pressing save again does not save a second run');
+  const portalJson = Buffer.from(JSON.stringify({ data: { rtnprd: '062026', docdata: { b2b: [{ ctin: ELGI, trdnm: 'Elgi Equipments Ltd', inv: [{ inum: 'EL/771', dt: '02-06-2026', val: 23600, txval: 20000, igst: 3600, cgst: 0, sgst: 0, cess: 0 }] }] } } }));
+  const uj = await upload(portalJson, 'returns_R2B_062026.json');
+  assert(uj.status === 200 && uj.json.data.classification.category === 'gstr2b', 'the GSTR-2B JSON downloaded from the GST portal is accepted and recognised', JSON.stringify(uj.json).slice(0, 200));
+  assert(((await preview(uj.json.data.id)).json.data.summary.gst2b || {}).matched === 1, 'and reconciled the same way');
+  const ujBad = await upload(Buffer.from('{"hello":"world"}'), 'notes.json');
+  assert(ujBad.status === 415 && /GSTR-2B/.test(ujBad.json.error), 'any other JSON file is refused with a clear reason', JSON.stringify(ujBad.json));
+  // GSTR-1 summary for June next to the output GST the books hold for June
+  const jun = await get(`SELECT COALESCE(SUM(CASE WHEN l.name LIKE 'Output CGST%' THEN e.credit_amount - e.debit_amount END), 0) c, COALESCE(SUM(CASE WHEN l.name LIKE 'Output IGST%' THEN e.credit_amount - e.debit_amount END), 0) i
+    FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id JOIN ledgers l ON l.id = e.ledger_id WHERE substr(v.date, 1, 7) = '2026-06'`);
+  const g1Pdf = F.tablePdf({ title: ['GSTR-1 Summary June 2026'], columns: ['Particulars', 'Taxable', 'IGST', 'CGST', 'SGST'], colX: [40, 220, 300, 380, 460], rows: [['B2B Invoices', '50000.00', '0.00', '4500.00', '4500.00']] });
+  const ug1 = await upload(g1Pdf, 'gstr1-june.pdf');
+  const pg1 = (await preview(ug1.json.data.id)).json.data;
+  const gc = pg1.summary.gst_compare || {}, out1 = (gc.sides || [])[0] || {};
+  assert(ug1.json.data.classification.category === 'gst_report' && gc.period === '2026-06' && out1.side === 'outward', 'a GSTR-1 summary is compared with the books for its month (June 2026), outward supplies', JSON.stringify(gc).slice(0, 300));
+  assert(out1.in_books && Math.abs(out1.in_books.cgst - r2(jun.c)) < 0.01 && Math.abs(out1.difference.cgst - r2(4500 - jun.c)) < 0.01 && Math.abs(out1.in_books.igst - r2(jun.i)) < 0.01,
+    `CGST in the file ₹4,500 vs the books ₹${r2(jun.c)}: the difference is shown`, JSON.stringify(out1));
+  assert((await commit(ug1.json.data.id)).status === 400 && (await vcount()) === v0, 'a GSTR-1 summary is never posted');
+
   console.log('\n--- 6. Large multi-page PDF (120 invoices) ---');
   const rows = []; for (let i = 1; i <= 120; i++) { const t = 1000 + i; rows.push([`${String(1 + (i % 28)).padStart(2, '0')}-06-2026`, `SR-${1000 + i}`, i % 2 ? 'Apex Tech Pvt Ltd' : 'Walk-in Customer', t.toFixed(2), (t * 0.09).toFixed(2), (t * 0.09).toFixed(2), (t * 1.18).toFixed(2)]); }
   const big = F.tablePdf({ title: ['Sales Register June 2026'], columns: ['Date', 'Invoice No', 'Party', 'Taxable', 'CGST', 'SGST', 'Total'], colX: [40, 110, 190, 330, 400, 460, 520], rows, perPage: 45 });

@@ -86,6 +86,7 @@
     entry.stages.validating = !p.category ? 'todo' : 'done';
     entry.status = !p.category ? 'Choose what kind of document this is'
       : p.kind === 'report' ? `Report compared with the books (${s.differences || 0} difference(s))`
+      : p.kind === 'gst2b' ? (s.gst2b ? `GSTR-2B: ${s.gst2b.matched} matched, ${s.gst2b.in_2b_not_in_books} not in your books — review and save to the GST Portal` : `${s.valid || 0} valid invoice line(s) — review`)
       : s.valid ? `${s.valid} valid of ${s.records} — review and Import` : `${s.records || 0} record(s), none valid yet — correct them`;
     if (p.category && p.kind !== 'report') entry.stages.saving = 'wait';
     if (p.kind === 'report') { entry.stages.saving = 'skip'; entry.stages.updating = 'skip'; entry.stages.completed = 'done'; } // a report is never saved as vouchers
@@ -122,7 +123,9 @@
     party_list: [['name', 'Name'], ['gstin', 'GSTIN'], ['phone', 'Phone'], ['email', 'E-mail'], ['city', 'City']],
     stock_statement: [['name', 'Item'], ['qty', 'Qty', 1], ['unit', 'Unit'], ['rate', 'Rate', 1], ['value', 'Value', 1]],
     report: [['name', 'Name'], ['debit', 'Debit', 1], ['credit', 'Credit', 1]],
-    quotation: [['date', 'Date'], ['quote_no', 'Quotation'], ['party', 'Customer'], ['status', 'Status'], ['expiry', 'Valid till'], ['total', 'Total', 1]]
+    quotation: [['date', 'Date'], ['quote_no', 'Quotation'], ['party', 'Customer'], ['status', 'Status'], ['expiry', 'Valid till'], ['total', 'Total', 1]],
+    gstr2b: [['gstin', 'Supplier GSTIN'], ['party', 'Supplier'], ['invoice_no', 'Invoice'], ['date', 'Date'], ['taxable', 'Taxable', 1], ['igst', 'IGST', 1], ['cgst', 'CGST', 1], ['sgst', 'SGST', 1]],
+    gst_report: [['name', 'Particulars'], ['taxable', 'Taxable', 1], ['igst', 'IGST', 1], ['cgst', 'CGST', 1], ['sgst', 'SGST', 1]]
   };
   const colsFor = (p) => (p.category === 'quotation' ? COLS.quotation : /_register$|_invoice$/.test(p.category) ? COLS.register : ['payments', 'receipts'].includes(p.category) ? COLS.payments : COLS[p.category] || (p.kind === 'report' ? COLS.report : []));
 
@@ -151,7 +154,9 @@
         ${(p.warnings || []).map((w) => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-slate-700 text-xs">${esc(w)}</div>`).join('')}
         ${p.kind === 'quotation' ? '<div class="p-2 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs">Quotations are saved to the Quotations register with their status. They are not sales: nothing is posted to the ledgers until a quotation is accepted and converted into a sales invoice (Quotations > Convert to Invoice).</div>' : ''}
         ${p.unknown_items && p.unknown_items.length ? `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-slate-700 text-xs"><b>New stock items</b> (created in "Imported Items" when you import): ${p.unknown_items.slice(0, 12).map((u) => esc(u.name)).join(', ')}${p.unknown_items.length > 12 ? '…' : ''}</div>` : ''}
-        ${p.kind === 'report' ? '<div class="p-2 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs">A report is compared with your books line by line. It is never turned into vouchers (that would duplicate the entries it summarises).</div>' : ''}
+        ${p.kind === 'report' && p.category !== 'gst_report' ? '<div class="p-2 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs">A report is compared with your books line by line. It is never turned into vouchers (that would duplicate the entries it summarises).</div>' : ''}
+        ${p.category === 'gst_report' ? gstCompareHtml(s.gst_compare) : ''}
+        ${p.kind === 'gst2b' ? gstr2bHtml(s.gst2b) : ''}
         ${settingsHtml(f)}
         ${p.unknown_ledgers && p.unknown_ledgers.length ? unknownHtml(f) : ''}
         <div id="di-summary" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded p-2">
@@ -160,13 +165,13 @@
           ${s.sales_total ? `<span>Sales <b class="font-mono">${money(s.sales_total)}</b></span>` : ''}${s.purchase_total ? `<span>Purchases <b class="font-mono">${money(s.purchase_total)}</b></span>` : ''}${s.quotation_total ? `<span>Quoted <b class="font-mono">${money(s.quotation_total)}</b> (not revenue)</span>` : ''}${s.item_lines ? `<span><b>${s.item_lines}</b> item line(s) → stock</span>` : ''}${s.payments_to_record ? `<span><b>${s.payments_to_record}</b> payment(s) recorded with the invoices</span>` : ''}
           ${s.gst ? `<span>GST <b class="font-mono">${money(s.gst)}</b></span>` : ''}${s.invoice_total ? `<span>Invoice total <b class="font-mono">${money(s.invoice_total)}</b></span>` : ''}
           ${s.withdrawals != null ? `<span>Withdrawals <b class="font-mono">${money(s.withdrawals)}</b></span><span>Deposits <b class="font-mono">${money(s.deposits)}</b></span>` : ''}
-          ${p.kind === 'report' ? `<span>File Dr <b class="font-mono">${money(s.report_debit)}</b> · Cr <b class="font-mono">${money(s.report_credit)}</b></span><span><b>${s.differences || 0}</b> difference(s) with the books</span>` : ''}
+          ${p.kind === 'report' && p.category !== 'gst_report' ? `<span>File Dr <b class="font-mono">${money(s.report_debit)}</b> · Cr <b class="font-mono">${money(s.report_credit)}</b></span><span><b>${s.differences || 0}</b> difference(s) with the books</span>` : ''}
           ${s.missing_fields && s.missing_fields.length ? `<span class="text-red-700">Missing: ${esc(s.missing_fields.join(', '))}</span>` : ''}
         </div>
         <div class="border border-slate-300 rounded-lg overflow-auto max-h-[52vh] text-xs">
           <table class="w-full min-w-[720px]"><thead class="bg-slate-800 text-white sticky top-0"><tr>
             <th class="p-2 w-8">${canImport ? '<input type="checkbox" id="di-all" checked title="Import every valid record">' : ''}</th><th class="p-2 text-left w-16">Row</th><th class="p-2 w-20">Status</th>
-            ${cols.map((c) => `<th class="p-2 ${c[2] ? 'text-right' : 'text-left'}">${c[1]}</th>`).join('')}${p.category === 'transactions' ? '<th class="p-2 text-left">Ledger lines</th>' : ''}${p.kind === 'report' ? '<th class="p-2 text-right">In books</th><th class="p-2 text-right">Difference</th>' : ''}
+            ${cols.map((c) => `<th class="p-2 ${c[2] ? 'text-right' : 'text-left'}">${c[1]}</th>`).join('')}${p.category === 'transactions' ? '<th class="p-2 text-left">Ledger lines</th>' : ''}${p.kind === 'report' && p.category !== 'gst_report' ? '<th class="p-2 text-right">In books</th><th class="p-2 text-right">Difference</th>' : ''}
             <th class="p-2 text-left">Notes</th></tr></thead>
           <tbody>${p.records.map((r) => `<tr class="border-t border-slate-200 ${r.status === 'error' ? 'bg-red-50/60' : r.status === 'duplicate' ? 'bg-amber-50/60' : ''}" data-n="${r.n}">
             <td class="p-1.5 text-center">${r.status === 'ok' && canImport ? `<input type="checkbox" class="di-take" value="${r.n}" ${only.has(String(r.n)) ? 'checked' : ''}>` : ''}</td>
@@ -174,14 +179,15 @@
             <td class="p-1.5 text-center"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${STATUS_CLASS[r.status] || ''}">${STATUS_LABEL[r.status] || r.status}</span>${r.edited ? '<div class="text-[9px] text-indigo-700">corrected</div>' : ''}</td>
             ${cols.map(([k, , num]) => `<td class="p-1 ${num ? 'text-right font-mono' : ''}"><span ${p.kind !== 'report' ? `contenteditable="true" class="di-cell block min-w-[3rem] px-1 rounded hover:bg-white focus:bg-white focus:outline focus:outline-1 focus:outline-indigo-400" data-k="${k}"` : ''}>${esc(r.data[k] == null ? '' : r.data[k])}</span></td>`).join('')}
             ${p.category === 'transactions' ? `<td class="p-1.5 text-[11px] text-slate-600">${(r.data.lines || []).map((l) => `${l.debit ? 'Dr' : 'Cr'} ${esc(l.ledger)} ${money(l.debit || l.credit)}`).join('<br>')}</td>` : ''}
-            ${p.kind === 'report' ? `<td class="p-1.5 text-right font-mono">${r.compare && r.compare.in_books != null ? money(r.compare.in_books) : '—'}</td><td class="p-1.5 text-right font-mono ${r.compare && r.compare.difference ? 'text-red-700 font-bold' : 'text-emerald-700'}">${r.compare && r.compare.difference != null ? money(r.compare.difference) : esc(r.compare && r.compare.note || '')}</td>` : ''}
+            ${p.kind === 'report' && p.category !== 'gst_report' ? `<td class="p-1.5 text-right font-mono">${r.compare && r.compare.in_books != null ? money(r.compare.in_books) : '—'}</td><td class="p-1.5 text-right font-mono ${r.compare && r.compare.difference ? 'text-red-700 font-bold' : 'text-emerald-700'}">${r.compare && r.compare.difference != null ? money(r.compare.difference) : esc(r.compare && r.compare.note || '')}</td>` : ''}
             <td class="p-1.5 text-[11px]">${r.errors.map((e) => `<div class="text-red-700">${esc(e)}</div>`).join('')}${r.warnings.map((w) => `<div class="text-amber-700">${esc(w)}</div>`).join('')}${(r.voucher && r.voucher.inventory) || (r.quotation && r.quotation.items) ? `<div class="text-slate-600">${((r.voucher && r.voucher.inventory) || r.quotation.items).length} item line(s): ${((r.voucher && r.voucher.inventory) || r.quotation.items).slice(0, 4).map((i) => `${esc(i.item || i.item_name)} × ${i.quantity}${i.create ? ' <span class="text-indigo-700">(new item)</span>' : ''}`).join(', ')}${((r.voucher && r.voucher.inventory) || r.quotation.items).length > 4 ? '…' : ''}</div>` : ''}${r.data && r.data.payment_status ? `<div class="${r.data.payment_status === 'paid' ? 'text-emerald-700' : 'text-slate-600'}">Payment status: ${esc(r.data.payment_status)}${r.voucher && r.voucher.payment ? ` — a ${r.voucher.payment.voucher_type} through ${esc(r.voucher.payment.ledger)} is recorded with it` : ''}</div>` : ''}${r.quotation ? `<div class="text-slate-500">Saved to Quotations: taxable ${money(r.quotation.taxable)} + GST ${money(r.quotation.gst)} = ${money(r.quotation.total)}</div>` : ''}${r.voucher ? `<div class="text-slate-500">${esc(r.voucher.voucher_type)}: ${r.voucher.lines.map((l) => (l.debit ? 'Dr ' : 'Cr ') + esc(l.ledger)).join(', ')}</div>` : ''}</td>
           </tr>`).join('') || `<tr><td colspan="9" class="p-4 text-center text-slate-400">${p.category ? 'No records found in this document for that type.' : 'Choose what kind of document this is.'}</td></tr>`}</tbody></table>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" id="di-recheck" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100 text-xs">Re-check</button>
-          <button type="button" id="di-import" ${canImport ? '' : 'disabled'} class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs">Import ${p.kind === 'report' ? '' : `<span id="di-count">${only.size}</span> record(s)`}</button>
-          <span class="text-[11px] text-slate-500">${p.kind === 'report' ? 'Reports are compared, not imported.' : 'Only valid records are imported, all together or none. Click a value to correct it, then Re-check.'}</span>
+          <button type="button" id="di-import" ${canImport ? '' : 'disabled'} class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs">${p.kind === 'gst2b' ? `Save reconciliation to the GST Portal (<span id="di-count">${only.size}</span> invoice(s))` : `Import ${p.kind === 'report' ? '' : `<span id="di-count">${only.size}</span> record(s)`}`}</button>
+          ${p.category === 'gst_report' || p.kind === 'gst2b' ? '<button type="button" id="di-open-gst" class="px-3 py-1.5 rounded border border-indigo-300 bg-white font-bold text-indigo-700 hover:bg-indigo-50 text-xs">Open the GST Portal</button>' : ''}
+          <span class="text-[11px] text-slate-500">${p.category === 'gst_report' ? 'A GST return summary is compared with the GST in your books; nothing is posted.' : p.kind === 'gst2b' ? 'Your supplier invoices as the GST portal shows them are matched with your purchase vouchers. Nothing is posted.' : p.kind === 'report' ? 'Reports are compared, not imported.' : 'Only valid records are imported, all together or none. Click a value to correct it, then Re-check.'}</span>
           <span id="di-busy" class="text-[11px] text-indigo-700 font-semibold"></span>
         </div>
       </div>`;
@@ -255,6 +261,7 @@
   }
   function bindReview(f) {
     const box = $('#di-review');
+    const og = $('#di-open-gst', box); if (og) og.addEventListener('click', () => openReport('gst'));
     const cat = $('#di-cat', box); if (cat) cat.addEventListener('change', () => { delete f.settings.only; delete f.settings.edits; delete f.settings.excluded; recheck(f); });
     box.querySelectorAll('.di-set, .di-map').forEach((el) => el.addEventListener('change', () => recheck(f)));
     box.querySelectorAll('.di-cell').forEach((el) => el.addEventListener('blur', () => {
@@ -318,9 +325,10 @@
       ${c.quotations && c.quotations.length ? `<div><div class="font-bold text-slate-700 mb-1">Saved to Quotations (not revenue until converted to an invoice)</div><div class="flex flex-wrap gap-1.5">${c.quotations.map((q) => `<span class="px-2 py-0.5 rounded border border-slate-300 bg-white font-mono">${esc(q.quote_no)} · ${esc(q.customer)} · ${esc(q.status)} · ${money(q.total)}</span>`).join('')}</div><button type="button" id="di-quotes" class="mt-1.5 px-3 py-1 rounded border border-slate-300 bg-white font-bold">Open Quotations</button></div>` : ''}
       ${c.payments && c.payments.length ? `<div>Payments recorded with the invoices marked Paid: ${c.payments.map((x) => `${esc(x.voucher_type)} ${esc(x.voucher_no)} (against ${esc(x.against)}) ${money(x.total)}`).join(', ')}</div>` : ''}
       ${c.items && c.items.length ? `<div>Stock items created: ${c.items.map((x) => esc(x.name)).join(', ')}</div>` : ''}
+      ${c.gst_run ? `<div class="p-2 rounded border border-indigo-200 bg-indigo-50 text-indigo-900">Saved in the GST Portal as GSTR-2B reconciliation #${c.gst_run.id}${c.gst_run.period ? ' for ' + esc(c.gst_run.period) : ''}: <b>${c.gst_run.summary.matched}</b> matched, <b>${c.gst_run.summary.mismatched}</b> with different amounts, <b>${c.gst_run.summary.in_2b_not_in_books}</b> in 2B but not in your books, <b>${c.gst_run.summary.in_books_not_in_2b}</b> in your books but not in 2B (input credit at risk ${money(c.gst_run.summary.tax_in_books_not_in_2b_itc_at_risk)}). <button type="button" id="di-gst-run" data-id="${c.gst_run.id}" class="ml-1 underline font-bold">Open it in the GST Portal</button></div>` : ''}
       ${c.bank_import ? `<div class="p-2 rounded border border-indigo-200 bg-indigo-50 text-indigo-900">${c.bank_import.rows} statement line(s) are in Bank Reconciliation.${c.bank_matching && !c.bank_matching.error ? ` <b>${c.bank_matching.suggested}</b> match vouchers already in your books (${c.bank_matching.high_confidence} with high confidence) — confirm them; <b>${c.bank_matching.new_lines}</b> are not in your books — record them as new vouchers there. Balances change only for what you confirm or record.` : ''}<div><button type="button" id="di-bank" class="mt-1.5 px-3 py-1 rounded bg-indigo-600 text-white font-bold" data-ledger="${c.bank_matching ? c.bank_matching.bank_ledger_id : ''}" data-import="${c.bank_import.import_id}">Match &amp; reconcile in Banking</button></div></div>` : ''}
       ${r.rejected_records && r.rejected_records.length ? `<div><div class="font-bold text-slate-700 mb-1">Not imported</div>${r.rejected_records.map((x) => `<div>${x.row ? 'Row ' + x.row : '#' + x.n}: <span class="text-red-700">${esc(x.reason || x.status)}</span></div>`).join('')}</div>` : ''}
-      <div class="flex flex-wrap gap-2">${r.rejected && f.id ? '<button type="button" id="di-fix" class="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold">Correct the rejected rows</button>' : ''}<button type="button" id="di-daybook" class="px-3 py-1.5 rounded bg-indigo-600 text-white font-bold">Open the Day Book</button><button type="button" id="di-history-btn" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold">Import History</button></div></div>`;
+      <div class="flex flex-wrap gap-2">${r.rejected && f.id ? '<button type="button" id="di-fix" class="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold">Correct the rejected rows</button>' : ''}${goButtons(r)}<button type="button" id="di-daybook" class="px-3 py-1.5 rounded bg-indigo-600 text-white font-bold">Open the Day Book</button><button type="button" id="di-history-btn" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold">Import History</button></div></div>`;
   }
   function bindResult(f) {
     const box = $('#di-review');
@@ -338,6 +346,32 @@
     const qb = $('#di-quotes', box); if (qb) qb.addEventListener('click', () => { if (typeof openQuotations === 'function') openQuotations(); });
     const bb = $('#di-bank', box); if (bb) bb.addEventListener('click', () => { if (window.RREBank && window.RREBank.openImport) window.RREBank.openImport(parseInt(bb.dataset.ledger, 10), parseInt(bb.dataset.import, 10)); else openReport('bank-recon'); });
     const h = $('#di-history-btn', box); if (h) h.addEventListener('click', () => tab('history'));
+    const gr = $('#di-gst-run', box); if (gr) gr.addEventListener('click', () => { if (window.RREGst) window.RREGst.showRun(parseInt(gr.dataset.id, 10)); else openReport('gst'); });
+    const go = (sel, fn) => { const b = $(sel, box); if (b) b.addEventListener('click', fn); };
+    go('#di-go-gst', () => openReport('gst')); go('#di-go-stock', () => openReport('stock-summary')); go('#di-go-parties', () => openReport('chart-accounts'));
+  }
+  /** where an import's records went: GST (when they carry GST), stock, customers / suppliers */
+  function goButtons(r) {
+    const c = r.created || {}, t = r.totals || {}, b = (id, label) => `<button type="button" id="${id}" class="px-3 py-1.5 rounded border border-indigo-300 bg-white font-bold text-indigo-700 hover:bg-indigo-50">${label}</button>`;
+    return [t.gst > 0 && !c.gst_run ? b('di-go-gst', 'Open the GST Portal (GSTR-1 / 3B include these)') : '', c.items && c.items.length ? b('di-go-stock', 'Open the Stock Summary') : '', (c.parties && c.parties.length) || (c.ledgers && c.ledgers.length) ? b('di-go-parties', 'Open the Chart of Accounts') : ''].join('');
+  }
+  /** a GSTR-2B's reconciliation with the purchase vouchers, before it is saved */
+  function gstr2bHtml(g) {
+    if (!g) return '<div class="p-2 rounded bg-slate-50 border border-slate-200 text-slate-700 text-xs">No valid invoice line to reconcile yet: correct the rows below.</div>';
+    const tile = (label, n, cls) => `<div class="border rounded p-2 ${cls}"><div class="text-[10px] uppercase tracking-wide">${label}</div><div class="font-bold text-sm">${n}</div></div>`;
+    return `<div class="p-2 rounded bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs space-y-2"><div><b>GSTR-2B goes to the GST Portal.</b> Its invoices are matched with your purchase vouchers${g.period ? ' of ' + esc(g.period) : ''}; saving keeps this reconciliation in the GST Portal. Nothing is posted.</div>
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">${tile('Matched', g.matched, 'bg-emerald-50 border-emerald-200 text-emerald-800')}${tile('Different amounts', g.mismatched, 'bg-amber-50 border-amber-200 text-amber-800')}${tile('Probable', g.probable, 'bg-blue-50 border-blue-200 text-blue-800')}${tile('In 2B, not in your books', g.in_2b_not_in_books, 'bg-red-50 border-red-200 text-red-800')}${tile('In your books, not in 2B', g.in_books_not_in_2b, 'bg-red-50 border-red-200 text-red-800')}</div>
+      <div>Tax matched ${money(g.tax_matched)} · tax in 2B missing from your books ${money(g.tax_in_2b_not_in_books)} · input credit at risk ${money(g.tax_in_books_not_in_2b_itc_at_risk)}</div></div>`;
+  }
+  /** a GSTR-1 / 3B summary next to the GST in the books for the same month */
+  function gstCompareHtml(c) {
+    if (!c || !c.sides || !c.sides.length) return '<div class="p-2 rounded bg-slate-50 border border-slate-200 text-slate-700 text-xs">No GST amounts (taxable, IGST, CGST, SGST) were found in this file to compare.</div>';
+    const K = [['taxable', 'Taxable'], ['igst', 'IGST'], ['cgst', 'CGST'], ['sgst', 'SGST'], ['cess', 'Cess']];
+    return `<div class="p-2 rounded bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs space-y-2"><div><b>GST return compared with your books${c.period ? ' for ' + esc(c.period) : ''}.</b> ${c.note ? esc(c.note) : 'Nothing is posted: the return summarises entries that are already vouchers.'}</div>
+      ${c.sides.map((sd) => `<table class="w-full bg-white border border-indigo-200 rounded"><thead><tr class="text-slate-600"><th class="p-1.5 text-left">${esc(sd.label)}</th>${K.map(([, l]) => `<th class="p-1.5 text-right">${l}</th>`).join('')}</tr></thead><tbody>
+        <tr><td class="p-1.5">In the file</td>${K.map(([k]) => `<td class="p-1.5 text-right font-mono">${money(sd.in_file[k])}</td>`).join('')}</tr>
+        <tr><td class="p-1.5">In your books</td>${K.map(([k]) => `<td class="p-1.5 text-right font-mono">${money(sd.in_books[k])}</td>`).join('')}</tr>
+        <tr class="font-bold"><td class="p-1.5">Difference</td>${K.map(([k]) => `<td class="p-1.5 text-right font-mono ${Math.abs(sd.difference[k]) >= 1 ? 'text-red-700' : 'text-emerald-700'}">${money(sd.difference[k])}</td>`).join('')}</tr></tbody></table>`).join('')}</div>`;
   }
 
   // ---------------------------------------------------------------------------------------------------------------- history
@@ -390,7 +424,7 @@
       <div id="di-tab-import" class="p-4 grid grid-cols-1 lg:grid-cols-[17rem_1fr] gap-4">
         <div class="space-y-2">
           <label id="di-drop" class="block border-2 border-dashed border-slate-300 rounded-lg p-4 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40">
-            <input type="file" id="di-input" class="hidden" multiple accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg">
+            <input type="file" id="di-input" class="hidden" multiple accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.json">
             <div class="font-bold text-slate-700 text-sm">Drop files here or click to choose</div>
             <div class="text-[11px] text-slate-500 mt-1">Invoices, registers, payments, receipts, Day Book, bank statements, customer / supplier lists, stock statements, trial balance, GST reports. Up to 25 MB each.</div>
           </label>
@@ -428,6 +462,13 @@
     await addFiles(arr, opts);
   }
   window.openDocImport = openDocImport;
+  window.openImportModal = () => openDocImport(); // the top bar's Import button (Alt+O)
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey && !e.ctrlKey && !e.shiftKey && (e.key === 'o' || e.key === 'O')) {
+      const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault(); openDocImport();
+    }
+  });
   window.RREDocImport = { open: openDocImport, importFiles, _files: files };
 
   // AI Invoice / Bill Document Parser (Parse Invoice button, Alt+I): it only took pasted text; give it a real file upload
@@ -439,7 +480,7 @@
     const block = document.createElement('label');
     block.id = 'di-parser-upload';
     block.className = 'flex items-center gap-3 border border-indigo-200 rounded-lg p-3 bg-indigo-50/40 cursor-pointer hover:border-indigo-400 transition-colors';
-    block.innerHTML = `<input id="di-parser-file" type="file" class="hidden" multiple accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg">
+    block.innerHTML = `<input id="di-parser-file" type="file" class="hidden" multiple accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.json">
       <span class="shrink-0 w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center" aria-hidden="true">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
       <span class="flex-1 min-w-0">

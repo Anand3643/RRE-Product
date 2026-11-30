@@ -155,7 +155,7 @@
           <button type="button" id="gst-2b-btn" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold">Reconcile with purchases</button>
           <select id="gst-2b-history" class="border border-slate-300 rounded p-1 bg-white max-w-xs"></select>
         </div>
-        <div class="text-[10px] text-slate-500">Download the GSTR-2B JSON from the GST portal and upload it here. This tool only compares and reports; it does not file returns or contact any government system. A GSTIN that passes validation is structurally valid, not confirmed active.</div>
+        <div class="text-[10px] text-slate-500">An Excel or PDF GSTR-2B can be uploaded with Import Documents (top bar → Import): it is reconciled here the same way. Download the GSTR-2B JSON from the GST portal and upload it here. This tool only compares and reports; it does not file returns or contact any government system. A GSTIN that passes validation is structurally valid, not confirmed active.</div>
         <div id="gst-tools-out" class="space-y-2"></div>
       </div>`;
     host.appendChild(card);
@@ -167,6 +167,21 @@
     card.querySelector('#gst-2b-history').addEventListener('change', openHistory);
     loadHistory();
   }
+
+  // Import Documents hands a GSTR-2B it reconciled to this screen: open the GST Portal on that saved run
+  window.RREGst = {
+    async showRun(id) {
+      if (typeof openReport === 'function') openReport('gst');
+      inject();
+      await loadHistory();
+      const sel = document.getElementById('gst-2b-history'); if (sel) sel.value = String(id);
+      busy('Loading the GSTR-2B reconciliation…');
+      try {
+        renderRecon((await call('/gstr2b/history/' + id)).data.result, id);
+        const card = document.getElementById('gst-tools-card'); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (e) { fail(e); }
+    }
+  };
 
   function boot() {
     inject();

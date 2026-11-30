@@ -361,4 +361,4 @@ async function reconcileGstr2b(content, format, { period } = {}) {
   return result;
 }
 
-module.exports = { validateGstin, validateHsn, auditMasters, validateTaxes, parseGstr2b, reconcileGstr2b, gstinCheckChar, STATE_NAMES };
+module.exports = { validateGstin, validateHsn, auditMasters, validateTaxes, parseGstr2b, reconcileGstr2b, gstinCheckChar, taxKind, STATE_NAMES };

@@ -65,7 +65,8 @@
     "build:icons": "node scripts/build-icons.js",
     "build:ui": "npm run build:css && npm run build:icons",
     "test:crossdevice": "node test_crossdevice.js",
-    "db:verify": "node scripts/pg-verify.js"
+    "db:verify": "node scripts/pg-verify.js",
+    "test:import-browser": "node test_import_browser.js"
   },
   "repository": {
     "type": "git",
