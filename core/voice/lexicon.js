@@ -74,7 +74,7 @@ const TERMS = {
   LOSS: { en: 'loss|losses', ta: 'நஷ்டம்|இழப்பு|nashtam|nastam|izhappu', hi: 'घाटा|नुकसान|ghata|nuksan', te: 'నష్టం', ml: 'നഷ്ടം', kn: 'ನಷ್ಟ|nashta', bn: 'ক্ষতি|লোকসান', mr: 'तोटा|tota', gu: 'નુકસાન|ખોટ|khot', pa: 'ਘਾਟਾ|ਨੁਕਸਾਨ', ur: 'نقصان|nuqsan', ar: 'خسارة|الخسارة', fr: 'perte|pertes', de: 'verlust', es: 'pérdida|pérdidas', zh: '亏损|损失', ja: '損失|赤字', ko: '손실|적자|손해' },
   BALANCE_SHEET: { en: 'balance sheet', ta: 'இருப்புநிலைக் குறிப்பு|இருப்பு நிலை|balance sheet', hi: 'बैलेंस शीट|तुलन पत्र|तुलन-पत्र', te: 'బ్యాలెన్స్ షీట్|ఆస్తి అప్పుల పట్టిక', ml: 'ബാലൻസ് ഷീറ്റ്', kn: 'ಬ್ಯಾಲೆನ್ಸ್ ಶೀಟ್', bn: 'ব্যালেন্স শিট|স্থিতিপত্র', mr: 'ताळेबंद|बॅलन्स शीट|talebandh', gu: 'સરવૈયું|બેલેન્સ શીટ|sarvaiyu', pa: 'ਬੈਲੇਂਸ ਸ਼ੀਟ', ur: 'بیلنس شیٹ', ar: 'الميزانية العمومية|الميزانية', fr: 'bilan', de: 'bilanz', es: 'balance general|balance', zh: '资产负债表', ja: '貸借対照表|バランスシート', ko: '재무상태표|대차대조표|밸런스시트' },
   TRIAL_BALANCE: { en: 'trial balance', hi: 'तलपट|ट्रायल बैलेंस', ta: 'trial balance', ar: 'ميزان المراجعة', fr: 'balance de vérification|balance générale', de: 'saldenliste|probebilanz', es: 'balance de comprobación', zh: '试算平衡表', ja: '試算表', ko: '시산표' },
-  DAYBOOK: { en: 'day book|daybook|day-book', hi: 'रोज़नामचा|डे बुक', ar: 'دفتر اليومية', fr: 'journal du jour|livre journal', de: 'tagesbuch', es: 'libro diario', zh: '日记账', ja: '日記帳', ko: '일계표' },
+  DAYBOOK: { en: 'day book|daybook|day-book', ta: 'டே புக்|தினசரி பதிவேடு', te: 'డే బుక్', ml: 'ഡേ ബുക്ക്', kn: 'ಡೇ ಬುಕ್', hi: 'रोज़नामचा|डे बुक', ar: 'دفتر اليومية', fr: 'journal du jour|livre journal', de: 'tagesbuch', es: 'libro diario', zh: '日记账', ja: '日記帳', ko: '일계표' },
   GST: { en: 'gst|tax', ta: 'ஜிஎஸ்டி', hi: 'जीएसटी', te: 'జీఎస్టీ', ml: 'ജിഎസ്ടി', kn: 'ಜಿಎಸ್ಟಿ', bn: 'জিএসটি', mr: 'जीएसटी', gu: 'જીએસટી', pa: 'ਜੀਐਸਟੀ', ur: 'جی ایس ٹی', ar: 'ضريبة القيمة المضافة|جي إس تي', fr: 'tva|gst', de: 'mehrwertsteuer|mwst', es: 'iva|gst', zh: '商品及服务税|消费税', ja: '消費税', ko: '부가세|부가가치세' },
   DEBIT: { en: 'debit', ta: 'பற்று|patru', hi: 'डेबिट|नामे|naame', te: 'డెబిట్', ml: 'ഡെബിറ്റ്', kn: 'ಡೆಬಿಟ್', bn: 'ডেবিট', mr: 'डेबिट|नावे|nave', gu: 'ડેબિટ|ઉધાર|udhar', pa: 'ਡੈਬਿਟ', ur: 'ڈیبٹ', ar: 'مدين', fr: 'débit', de: 'soll|lastschrift', es: 'débito|debe', zh: '借方|借记', ja: '借方|借記|デビット', ko: '차변|직불|데빗' },
   CREDIT: { en: 'credit', ta: 'வரவு|varavu', hi: 'क्रेडिट|जमा|jama', te: 'క్రెడిట్|జమ', ml: 'ക്രെഡിറ്റ്', kn: 'ಕ್ರೆಡಿಟ್', bn: 'ক্রেডিট', mr: 'क्रेडिट', gu: 'ક્રેડિટ', pa: 'ਕ੍ਰੈਡਿਟ', ur: 'کریڈٹ', ar: 'دائن', fr: 'crédit', de: 'haben|gutschrift', es: 'crédito|haber', zh: '贷方|贷记', ja: '貸方|貸記|クレジット', ko: '대변|신용|크레딧' },
@@ -153,4 +153,101 @@ function loadExtensions(dir) {
   return report;
 }
 
-module.exports = { registry, split, registerLanguage, addTerms, addMarkers, loadExtensions, SCRIPT_NAMES, LANGUAGES };
+// ------------------------------------------------------------------ accounting vocabulary, second set
+// Everyday verbs and questions people actually use ("how much did I sell", "top-selling", "VAT liability", "received in cash"),
+// for voice transactions and answers. Only words whose meaning is unambiguous in these languages; more can be added in an
+// extension file (loadExtensions) without changing code.
+const MORE = {
+  SALES: { en: 'sell|sold|selling|sells|invoice|invoices|invoiced', hi: 'बेचा|बेची|बेचे|बेचना|becha|bechi|beche', ta: 'விற்றேன்|விற்ற|விற்றது|vitten|vittathu', te: 'అమ్మాను|అమ్మిన|ammanu', ar: 'بعت|بيع|فاتورة' },
+  PURCHASE: { en: 'buy|buys|purchased', hi: 'खरीदा|खरीदी|खरीदे|kharida|kharidi', ta: 'வாங்கினேன்|வாங்கிய|vaanginen', te: 'కొన్నాను|konnanu', ar: 'اشتريت|شراء|مشتريات' },
+  PAYMENT: { en: 'spent|paying', hi: 'दिया|दिए|diya|diye', ar: 'دفعت|دفع' },
+  RECEIPT: { en: 'collected|got from|receive', hi: 'मिला|मिले|mila|mile', ar: 'استلمت|استلام|قبض' },
+  TOP: { en: 'top|best|best-selling|bestselling|most|highest|fastest|fast moving|fast-moving', hi: 'सबसे ज्यादा|सबसे अधिक|sabse jyada|sabse zyada', ta: 'அதிகம்|அதிகமாக|adhigam', ar: 'الأكثر|أكثر|أفضل' },
+  VAT: { en: 'vat|value added tax', hi: 'वैट', ta: 'வாட்', ar: 'ضريبة القيمة المضافة|القيمة المضافة' },
+  LIABILITY: { en: 'liability|liabilities|payable|owe|to pay|to be paid|due to government|net tax', hi: 'देनदारी|देय|dendari', ta: 'செலுத்த வேண்டிய', ar: 'مستحقة|المستحقة|التزام' },
+  AVAILABLE: { en: 'available|left|remaining|on hand|in hand|have in stock', hi: 'उपलब्ध|बचा|बचे|bacha|upalabdh', ta: 'உள்ளது|இருக்கு|iruku|irukku', ar: 'متوفر|المتوفر|المتاح|المتبقي' },
+  OUTSTANDING: { en: 'pending|unpaid|owe|owes|owing|yet to pay|not paid' },
+  QUOTATION: { en: 'quotation|quotations|quote|quotes|estimate|estimates', hi: 'कोटेशन|kotation|quotation', ta: 'கொட்டேஷன்|மேற்கோள்', ar: 'عرض سعر|عروض الأسعار|عرض أسعار' },
+  CASH: { en: 'cash|in cash|by cash', hi: 'नकद|नकदी|कैश|nakad|nagad', ta: 'ரொக்கம்|ரொக்கமாக|rokkam|cash', te: 'నగదు|nagadu', ml: 'പണം|രൊക്കം', kn: 'ನಗದು|nagadu', ar: 'نقدا|نقدي|نقداً|كاش' },
+  CUSTOMER: { en: 'customer|customers|client|clients|debtor|buyer', hi: 'ग्राहक|grahak', ta: 'வாடிக்கையாளர்|vaadikkaiyaalar', te: 'కస్టమర్|వినియోగదారు', ml: 'ഉപഭോക്താവ്', kn: 'ಗ್ರಾಹಕ', ar: 'عميل|زبون|العميل' },
+  SUPPLIER: { en: 'supplier|suppliers|vendor|vendors|creditor|seller', hi: 'सप्लायर|विक्रेता|supplier', ta: 'சப்ளையர்|விநியோகஸ்தர்', ar: 'مورد|المورد' },
+  HISTORY: { en: 'history|transactions|statement of|ledger of|account of', hi: 'इतिहास|हिस्ट्री', ta: 'வரலாறு', ar: 'سجل|كشف حساب' },
+  CALCULATOR: { en: 'calculator|calc', hi: 'कैलकुलेटर', ar: 'آلة حاسبة|الحاسبة' },
+  WAREHOUSE: { en: 'warehouse|warehouses|godown|godowns', hi: 'गोदाम|godam', ta: 'கிடங்கு|godown', ar: 'مستودع|المستودع' },
+  INVENTORY: { en: 'inventory', hi: 'इन्वेंटरी', ar: 'المخزون' }
+};
+for (const [concept, byLang] of Object.entries(MORE)) for (const [code, words] of Object.entries(byLang)) if (registry.languages[code]) addTerms(concept, code, words);
+
+// third set: masters and returns
+const MASTERS = {
+  GROUP: { en: 'group|groups|account group|account groups|ledger group', hi: 'समूह|ग्रुप|samuh', ta: 'குழு|குழுக்கள்|kuzhu', te: 'సమూహం|గ్రూప్', ml: 'ഗ്രൂപ്പ്', kn: 'ಗುಂಪು|ಗ್ರೂಪ್', ar: 'مجموعة|مجموعات|المجموعات' },
+  STOCK_ITEM: { en: 'stock item|stock items|item master|inventory item|product master', hi: 'स्टॉक आइटम', ta: 'சரக்கு பொருள்', ar: 'صنف|أصناف|الأصناف' },
+  RETURN: { en: 'return|returns|returned|sales return|purchase return|return inward|return outward', hi: 'वापसी|वापस|रिटर्न|wapas|wapsi|vapas|vapsi', ta: 'திருப்பி|திரும்ப|ரிட்டர்ன்|thiruppi', te: 'వాపసు|రిటర్న్', ml: 'റിട്ടേൺ|തിരികെ', kn: 'ವಾಪಸ್|ರಿಟರ್ನ್', ar: 'مرتجع|مرتجعات|إرجاع|ارجاع|مردودات' },
+  GST: { en: 'goods and services tax' },
+  SEARCH: { en: 'find|search|look up|lookup|locate|search for', hi: 'खोजो|ढूंढो|खोजें|ढूँढो|dhundo|khojo|dhoondo', ta: 'தேடு|தேடுங்க|thedu', te: 'వెతుకు|వెతకండి', ml: 'തിരയുക|തിരയൂ', kn: 'ಹುಡುಕು|ಹುಡುಕಿ', ar: 'ابحث|بحث|ابحثي' },
+  ORDER: { en: 'order|orders|my order|my orders', hi: 'ऑर्डर|आर्डर|order', ta: 'ஆர்டர்|ஆர்டர்கள்', te: 'ఆర్డర్', ml: 'ഓർഡർ', kn: 'ಆರ್ಡರ್', ar: 'طلب|طلبات|طلبي|طلباتي|الطلب' },
+  TRACK: { en: 'track|tracking|package|packages|parcel|parcels|delivery|deliveries|shipment|shipments|shipped|dispatched|where is', hi: 'ट्रैक|पैकेज|पार्सल|डिलीवरी|कहाँ है|कहां है', ta: 'பார்சல்|டெலிவரி|கண்காணி|எங்கே', te: 'పార్సెల్|డెలివరీ|ఎక్కడ', ml: 'പാർസൽ|ഡെലിവറി|എവിടെ', kn: 'ಪಾರ್ಸೆಲ್|ಡೆಲಿವರಿ|ಎಲ್ಲಿ', ar: 'تتبع|شحنة|الشحنة|شحنتي|طرد|توصيل|أين' },
+  INVOICE: { en: 'invoice|invoices|bill|bills', hi: 'बिल|चालान|इनवॉइस', ta: 'பில்|விலைப்பட்டியல்', te: 'బిల్లు|ఇన్వాయిస్', ml: 'ബിൽ|ഇൻവോയ്സ്', kn: 'ಬಿಲ್|ಇನ್ವಾಯ್ಸ್', ar: 'فاتورة|فواتير|الفواتير|فواتيري' },
+  PRICE: { en: 'price|prices|rate|cost of|how much is', hi: 'दाम|कीमत|रेट|daam|keemat', ta: 'விலை|vilai', te: 'ధర', ml: 'വില', kn: 'ಬೆಲೆ', ar: 'سعر|السعر|أسعار|بكم' },
+  PROFILE: { en: 'profile|my account|my details|account details', hi: 'प्रोफ़ाइल|प्रोफाइल', ta: 'சுயவிவரம்', ar: 'ملفي|الملف الشخصي|حسابي' },
+  INCREASE: { en: 'increase|increased|increasing|rise|rose|risen|went up|gone up|grew|grown|jumped|higher', hi: 'बढ़ा|बढ़े|बढ़ी|बढ़ गए|badha|badhe|badhi', ta: 'அதிகரித்த|அதிகரித்தது|கூடிய|கூடியது', te: 'పెరిగిన|పెరిగాయి', ml: 'വർദ്ധിച്ച|കൂടിയ', kn: 'ಹೆಚ್ಚಾದ|ಹೆಚ್ಚಿದ', ar: 'زادت|ارتفعت|زيادة|ازدادت' },
+  CONTRA: { te: 'కాంట్రా', ml: 'കോൺട്രാ', kn: 'ಕಾಂಟ್ರಾ' },
+  JOURNAL: { en: 'journal entry|jv', ar: 'قيد يومية|قيد اليومية', te: 'జర్నల్', ml: 'ജേണൽ', kn: 'ಜರ್ನಲ್' }
+};
+for (const [concept, byLang] of Object.entries(MASTERS)) for (const [code, words] of Object.entries(byLang)) if (registry.languages[code]) addTerms(concept, code, words);
+
+/**
+ * Accounting words that speech recognisers commonly mishear (accent, speed, a noisy room), as "heard => meant". Applied to the
+ * command's words before it is understood, never to names or amounts, and every correction made is reported back to the person.
+ * Whole words / phrases only. Extension files may add more under "corrections".
+ */
+const CORRECTIONS = {
+  'trail balance|tribal balance|trial balanced|triple balance|trial balans': 'trial balance',
+  'balance seat|balanced sheet|balance shit|balance sheath|balans sheet': 'balance sheet',
+  'dey book|they book|day buk|daybuk|de book|the day book': 'day book',
+  'p and l|p n l|p&l|pnl|profit n loss|profit and lost|profit an loss|profit & loss': 'profit and loss',
+  'general voucher|journey voucher|jernal|jornal|journel|general entry': 'journal',
+  'contract voucher|country voucher|kontra|contra vouch|contra voture': 'contra',
+  'sales in voice|sale in voice|cells invoice|sells invoice|sales envoice|sales invoys': 'sales invoice',
+  'purchase built|purchase bil|purchase bell|perches bill|purchase build': 'purchase bill',
+  'perches|purchas|parchase|purchage': 'purchase',
+  'recipe voucher|reset voucher|receipt vouture|recipt|reciept|receit': 'receipt',
+  'pavement voucher|payment vouture|payement|paymant': 'payment',
+  'credit not|credit nought|credit knot|kredit note': 'credit note',
+  'debit not|debit nought|debit knot|debit node': 'debit note',
+  'gee es tee|g.s.t|g s t': 'gst',
+  'v a t|v.a.t|vee ay tee': 'vat',
+  'ledge er|led jar|lead jar|leisure account': 'ledger',
+  'out standing|out-standing': 'outstanding',
+  'go down|go-down': 'godown',
+  'stock summery|stock sumary': 'stock summary',
+  'cotation|quotashun|kotation|quatation|quotition': 'quotation',
+  'dash board|dash-board': 'dashboard',
+  'receivable s|recievables|receivebles': 'receivables',
+  'payable s|payabels': 'payables',
+  'debters|detters|sundry debters': 'debtors',
+  'crediters|sundry crediters': 'creditors',
+  'inventry|inventery|inventary': 'inventory',
+  'warehose|ware house|wear house': 'warehouse'
+};
+registry.corrections = [];
+function addCorrections(map) {
+  for (const [heard, meant] of Object.entries(map || {})) for (const h of split(heard)) {
+    const k = h.toLowerCase().normalize('NFKC');
+    if (!k || k === String(meant).toLowerCase()) continue;
+    registry.corrections = registry.corrections.filter((c) => c.heard !== k);
+    registry.corrections.push({ heard: k, meant: String(meant).toLowerCase() });
+  }
+  registry.corrections.sort((a, b) => b.heard.length - a.heard.length); // longest phrase first
+}
+addCorrections(CORRECTIONS);
+const _loadExtensions = loadExtensions;
+
+module.exports = {
+  registry, split, registerLanguage, addTerms, addMarkers, addCorrections, SCRIPT_NAMES, LANGUAGES,
+  loadExtensions: (dir) => {
+    const report = _loadExtensions(dir);
+    for (const f of report.loaded) { try { const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); if (j.corrections) addCorrections(j.corrections); } catch (e) { /* already reported */ } }
+    return report;
+  }
+};

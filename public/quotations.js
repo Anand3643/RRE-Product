@@ -651,6 +651,7 @@ function exportReport(format) {
     { title: 'Follow-ups Due Today', category: 'Sales', action: () => { openQuotations(); setQuoteFollowupFilter('due'); }, hotkey: 'U' },
     { title: 'Report Center (PDF / CSV)', category: 'Reports', action: () => openReportCenter(), hotkey: 'G' },
     { title: 'Sales Register Report', category: 'Reports', action: () => openReportCenter('sales-register') },
+    { title: 'Purchase Register Report', category: 'Reports', action: () => openReportCenter('purchase-register') },
     { title: 'Receivables Ageing Report', category: 'Reports', action: () => openReportCenter('receivables-ageing') }
   ];
   if (typeof GOTO_REGISTRY !== 'undefined') GOTO_REGISTRY.push(...gotoItems);

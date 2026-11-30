@@ -3119,8 +3119,8 @@ body.au-rail-open #au-rail button.item { padding: 0 14px; }
    Its button sat at the bottom-left, under the side menu (desktop) and the bottom tab bar (phone), so it could not be seen or
    pressed. It now sits on the right, just above the AI Assistant button, and its panel opens on the right as well. On phones
    both buttons sit above the bottom tab bar (the AI Assistant button was half hidden behind it too). */
-[data-theme="aurora"] #vx-btn { left: auto !important; right: 24px; bottom: 88px; z-index: 62; width: 44px; height: 44px; }
-[data-theme="aurora"] #vx-panel { left: auto !important; right: 24px; bottom: 142px; z-index: 62; }
+[data-theme="aurora"] #vx-btn { left: auto !important; right: 24px; bottom: 88px; z-index: 120; /* above the customer portal and Inventory workspace (z 90-100) */ width: 44px; height: 44px; }
+[data-theme="aurora"] #vx-panel { left: auto !important; right: 24px; bottom: 142px; z-index: 120; }
 @media (max-width: 899px) {
   [data-theme="aurora"] #floating-ai-assistant-btn { bottom: 80px !important; z-index: 62; }
   [data-theme="aurora"] #vx-btn { right: 16px; bottom: 128px; }

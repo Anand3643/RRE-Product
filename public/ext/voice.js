@@ -1,7 +1,8 @@
 /**
  * RRE Tally — multilingual Voice Assistant panel (button at the bottom-left, or Alt+Shift+V).
  * Shows what was heard (editable), what was understood, and the reply in the person's language. Sensitive commands wait for
- * the person to check and confirm. Voice only opens screens and reads answers; it never saves accounting entries.
+ * the person to check and confirm. A voucher or ledger said by voice is PREPARED and shown line by line; it is saved only when the
+ * person presses Confirm & save (and a possible duplicate needs a second tick). Nothing is guessed: missing details are asked.
  * Audio is sent anywhere only after the person agrees below, and the panel says exactly where.
  */
 (function () {
@@ -11,10 +12,17 @@
   const $ = (id) => document.getElementById(id);
   let caps = null, prefs = null, context = null, recorder = null, recog = null, pending = null, localRec = null, installTimer = null;
 
+  // Every signed-in person gets the assistant. A customer in the customer portal talks to /api/portal/voice (answers only from their
+  // own account); everyone else to /api/voice (their role and modules decide what runs). The server decides; this only picks the door.
+  let portalMode = false, sessionUser = null;
+  const currentUser = () => { try { return typeof appState !== 'undefined' && appState.currentUser ? appState.currentUser : null; } catch (e) { return null; } };
+  const isPortalCustomer = () => { const u = currentUser(); return !!(u && u.role === 'Customer' && !u.own_company); };
+  const vpath = () => (portalMode ? '/portal/voice' : '/voice');
+
   async function call(path, opts = {}) {
-    const res = await fetch(`${base()}/voice${path}`, { ...opts, headers: { ...(opts.headers || {}), ...(opts.body && typeof opts.body === 'string' ? { 'Content-Type': 'application/json' } : {}) } });
+    const res = await fetch(`${base()}${vpath()}${path}`, { ...opts, headers: { ...(opts.headers || {}), ...(opts.body && typeof opts.body === 'string' ? { 'Content-Type': 'application/json' } : {}) } });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok || j.success === false) { const e = new Error(j.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
+    if (!res.ok || j.success === false) { const e = new Error(j.error || `Request failed (${res.status})`); e.status = res.status; e.code = j.code; throw e; }
     return j.data;
   }
   const say = (h, cls) => { const el = $('vx-msg'); if (el) { el.className = 'text-[10px] ' + (cls || 'text-slate-500'); el.innerHTML = h; } };
@@ -27,11 +35,16 @@
     const prefix = String(locale || 'en').split('-')[0].toLowerCase();
     const v = voices.find((x) => x.lang && x.lang.toLowerCase() === String(locale).toLowerCase()) || voices.find((x) => x.lang && x.lang.toLowerCase().startsWith(prefix));
     if (!v) { say(`No voice for this language is installed on this computer (${esc(locale)}), so the reply is shown as text only. You can add a voice in Windows Settings → Time & language → Speech.`); return; }
-    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang;
+    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = Number(prefs.speech_rate) || 1;
     window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
   }
 
   // ------------------------------------------------------------------ doing what was asked
+  /** a screen of the customer portal (public/inv/portal.js) */
+  function portalGo(route) {
+    try { if (window.RREPortal && typeof window.RREPortal.go === 'function') { window.RREPortal.go(route); return true; } } catch (e) { /* the portal is not open */ }
+    return false;
+  }
   function openScreen(title) {
     const reg = typeof GOTO_REGISTRY !== 'undefined' ? GOTO_REGISTRY : null;
     const item = reg && reg.find((x) => x.title.toLowerCase().includes(title.toLowerCase()));
@@ -47,109 +60,292 @@
     box.appendChild(d); box.scrollTop = box.scrollHeight;
   }
 
-  async function run(text, confirmed) {
+  let lastText = '', asrConfidence = null, busy = false;
+  async function run(text, confirmed, extra = {}) {
     text = String(text || '').trim();
-    if (!text) { say('Type or say something first.'); return; }
-    if (!confirmed) log('you', esc(text));
-    say('Working…');
+    if (!text && !extra.confirm_token) { say('Type or say something first.'); return; }
+    if (busy) return; // one command at a time: a double click never runs it twice
+    const who = currentUser();
+    if (who && sessionUser && (who.username !== sessionUser.username || who.role !== sessionUser.role)) { const p = $('vx-panel'); p.classList.add('hidden'); resetSession(null); open(); return; } // someone else signed in
+    if (!extra.overrides && !extra.confirm_token) pendingOverrides = {}; // a new command starts with no earlier answers
+    if (text && !confirmed && !extra.overrides) log('you', esc(text));
+    if (text) lastText = text;
+    say('Working…'); busy = true;
     try {
-      const r = await call('/execute', { method: 'POST', body: JSON.stringify({ text, context, confirmed: !!confirmed }) });
+      const body = { text, context, confirmed: !!confirmed, ...(extra.overrides ? { overrides: extra.overrides } : {}), ...(extra.confirm_token ? { confirm_token: extra.confirm_token, allow_duplicate: !!extra.allow_duplicate } : {}), ...(asrConfidence != null && !extra.confirm_token ? { asr_confidence: asrConfidence } : {}) };
+      const r = await call('/execute', { method: 'POST', body: JSON.stringify(body) });
       context = r.context || context;
       const lang = r.language || {};
       $('vx-lang').innerHTML = lang.detected ? `Heard: <b>${esc(lang.detected_name)}</b>${lang.mixed ? ' (mixed languages)' : ''} · replying in <b>${esc((caps.understands.find((l) => l.code === lang.reply) || {}).name || lang.reply)}</b>` : '';
       pending = null; $('vx-confirm').classList.add('hidden');
+      const corr = (r.interpretation && r.interpretation.corrections) || [];
+      if (corr.length) log('bot', `<span class="text-[10px] text-slate-600">I took ${corr.map((c) => `“${esc(c.heard)}” as <b>${esc(c.meant)}</b>`).join(', ')}. If that is wrong, correct the text and run it again.</span>`);
       if (r.status === 'needs_confirmation') {
         pending = text; $('vx-confirm').classList.remove('hidden');
         log('bot', `${esc(r.reply)}<div class="text-[10px] text-slate-500 mt-0.5">Understood as: ${esc(r.interpretation.intent.title || r.interpretation.intent.query || r.interpretation.intent.kind)}. Correct the text above if it is wrong, then press Confirm.</div>`);
       } else if (r.status === 'ok' && r.action && r.action.type === 'navigate') {
         const ok = openScreen(r.action.title);
         log('bot', esc(r.reply) + (r.action.amount_heard ? `<div class="text-[10px] text-slate-500">Amount heard: ${esc(r.action.amount_heard)} — enter it on the form yourself.</div>` : '') + (ok ? '' : '<div class="text-[10px] text-amber-700">That screen is not available here.</div>'));
+      } else if (r.status === 'prepared' && r.action) {
+        log('bot', esc(r.reply) + previewHtml(r.action));
+        bindPreview(r.action);
+      } else if (r.status === 'needs_details' && r.action && r.action.questions) {
+        const q = r.action.questions[0];
+        log('bot', esc(r.reply) + (q.options && q.options.length ? `<div class="flex flex-wrap gap-1 mt-1">${q.options.map((o, i) => `<button type="button" class="vx-opt px-1.5 py-0.5 rounded border border-indigo-300 bg-white hover:bg-indigo-50 text-[11px] font-semibold" data-i="${i}">${esc(o.label)}</button>`).join('')}</div>` : '<div class="text-[10px] text-slate-500 mt-0.5">Add it to the command and run it again.</div>'));
+        const box = $('vx-log').lastElementChild, keepOverrides = { ...((r.action.overrides) || {}) };
+        box.querySelectorAll('.vx-opt').forEach((b) => b.addEventListener('click', () => { const o = q.options[+b.dataset.i]; pendingOverrides = { ...pendingOverrides, ...keepOverrides, ...o.set }; run(lastText, false, { overrides: pendingOverrides }); }));
+      } else if (r.status === 'low_confidence') {
+        log('bot', `${esc(r.reply)}<div class="text-[10px] text-slate-500 mt-0.5">Recognition confidence ${Math.round((r.asr_confidence || 0) * 100)}%. Correct the words above and press Run.</div>`);
+        asrConfidence = null; // the person checked / corrected the text: their Run is what counts
+      } else if (r.status === 'saved' && r.action) {
+        const v = r.action.voucher;
+        log('bot', `<b class="text-emerald-700">${esc(r.reply)}</b>` + (v ? ` <button type="button" class="vx-open-v underline text-indigo-700" data-id="${v.id}">Open it</button>` : ''));
+        const ob = $('vx-log').lastElementChild.querySelector('.vx-open-v'); if (ob) ob.addEventListener('click', () => { if (typeof viewVoucherDetail === 'function') viewVoucherDetail(+ob.dataset.id); });
+        pendingOverrides = {};
+        if (typeof loadMasters === 'function') loadMasters();
+      } else if (r.status === 'ok' && r.action && r.action.type === 'ledger') {
+        if (typeof window.openLedgerStatement === 'function') { const per = typeof reportPeriod === 'function' ? reportPeriod() : {}; window.openLedgerStatement(r.action.id, { from: per.from, to: per.to }); }
+        log('bot', esc(r.reply));
       } else if (r.status === 'ok' && r.action && r.action.type === 'answer') {
-        log('bot', `${esc(r.reply)}<div class="mt-1 whitespace-pre-wrap text-[11px]">${esc(r.action.answer)}</div>`);
+        log('bot', `${esc(r.reply)}<div class="mt-1 whitespace-pre-wrap text-[11px]">${esc(r.action.answer).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</div>`); // escaped first, then **bold**
+        if (r.action.portal_route) portalGo(r.action.portal_route);
+      } else if (r.status === 'ok' && r.action && r.action.type === 'portal_go') {
+        log('bot', esc(r.reply) + (portalGo(r.action.route) ? '' : '<div class="text-[10px] text-amber-700">That screen is not available here.</div>'));
+      } else if (r.status === 'ok' && r.action && r.action.type === 'parties') {
+        // the people found: a click opens their account statement (staff screens only)
+        log('bot', esc(r.reply) + `<ul class="mt-1 space-y-0.5">${r.action.items.map((x) => `<li><button type="button" class="vx-party underline text-indigo-700 text-left" data-id="${x.id}">${esc(x.name)}</button> <span class="text-slate-500">${esc(x.group === 'Sundry Creditors' ? 'supplier' : 'customer')}</span>${x.balance !== undefined ? ` · <span class="font-mono">${money(Math.abs(x.balance))} ${x.balance >= 0 ? 'Dr' : 'Cr'}</span>` : ''}</li>`).join('')}</ul>`);
+        $('vx-log').lastElementChild.querySelectorAll('.vx-party').forEach((b) => b.addEventListener('click', () => { if (typeof window.openLedgerStatement === 'function') { const per = typeof reportPeriod === 'function' ? reportPeriod() : {}; window.openLedgerStatement(+b.dataset.id, { from: per.from, to: per.to }); } }));
+      } else if (r.status === 'denied') {
+        log('bot', `<span class="text-amber-800">${esc(r.reply)}</span>`);
       } else {
         log('bot', esc(r.reply));
       }
       say('');
+      if (r.status !== 'needs_details') asrConfidence = null;
       speak(r.reply, (caps.understands.find((l) => l.code === lang.reply) || {}).tts_locale || 'en-IN');
-    } catch (e) { say(esc(e.message), 'text-red-700'); }
+    } catch (e) { say(esc(e.message), 'text-red-700'); log('bot', `<span class="text-red-700">${esc(e.message)}</span>`); }
+    finally { busy = false; }
+  }
+  let pendingOverrides = {};
+
+  // the prepared entry: every line, the tax, the total and the warnings; saved only by "Confirm & save"
+  const money = (n) => '₹' + (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function previewHtml(a) {
+    const p = a.preview;
+    if (p.kind === 'ledger') return `<div class="mt-1 border border-slate-300 rounded bg-white p-1.5 text-[11px]"><div><b>New ledger:</b> ${esc(p.name)} <span class="text-slate-500">(${esc(p.group)})</span></div>${(a.warnings || []).map((w) => `<div class="text-amber-700">${esc(w)}</div>`).join('')}<div class="flex gap-2 mt-1.5"><button type="button" class="vx-save px-2 py-1 rounded bg-emerald-600 text-white font-bold">Confirm &amp; create</button><button type="button" class="vx-cancel px-2 py-1 rounded border border-slate-300">Cancel</button></div></div>`;
+    return `<div class="mt-1 border border-slate-300 rounded bg-white p-1.5 text-[11px]">
+      <div class="flex flex-wrap gap-x-3"><b>${esc(p.type)}</b><span>Date ${esc(p.date)}${p.date_said ? '' : ' (today)'}</span>${p.party ? `<span>Party <b>${esc(p.party)}</b>${p.new_ledger ? ' <span class="text-indigo-700">(new ' + esc(p.new_ledger.group === 'Sundry Creditors' ? 'supplier' : 'customer') + ')</span>' : ''}</span>` : ''}</div>
+      <table class="w-full mt-1"><thead><tr class="text-slate-500"><th class="text-left font-normal">Ledger</th><th class="text-right font-normal">Debit</th><th class="text-right font-normal">Credit</th></tr></thead><tbody>
+      ${p.lines.map((l) => `<tr class="border-t border-slate-100"><td>${esc(l.name)}</td><td class="text-right font-mono">${l.debit ? money(l.debit) : ''}</td><td class="text-right font-mono">${l.credit ? money(l.credit) : ''}</td></tr>`).join('')}
+      </tbody><tfoot><tr class="border-t border-slate-300 font-bold"><td>Total</td><td class="text-right font-mono">${money(p.total)}</td><td class="text-right font-mono">${money(p.total)}</td></tr></tfoot></table>
+      ${p.tax ? `<div class="text-slate-600">Tax: ${esc(p.tax.kind)} ${esc(p.tax.rate)}% ${p.tax.inclusive ? 'included in' : 'added to'} the amount = ${money(p.tax.amount)}</div>` : ''}
+      ${(a.warnings || []).map((w) => `<div class="text-amber-700">${esc(w)}</div>`).join('')}
+      ${p.duplicate_of ? `<label class="flex items-center gap-1 text-red-700 font-semibold"><input type="checkbox" class="vx-dup"> This is a separate transaction (not ${esc(p.duplicate_of)})</label>` : ''}
+      <div class="flex gap-2 mt-1.5"><button type="button" class="vx-save px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold" ${p.duplicate_of ? 'disabled' : ''}>Confirm &amp; save</button><button type="button" class="vx-cancel px-2 py-1 rounded border border-slate-300">Cancel</button><span class="text-[10px] text-slate-500 self-center">Nothing is saved until you confirm.</span></div></div>`;
+  }
+  function bindPreview(a) {
+    const box = $('vx-log').lastElementChild;
+    const save = box.querySelector('.vx-save'), dup = box.querySelector('.vx-dup');
+    if (dup) dup.addEventListener('change', () => { save.disabled = !dup.checked; });
+    save.addEventListener('click', () => { save.disabled = true; box.querySelector('.vx-cancel').disabled = true; run('', false, { confirm_token: a.token, allow_duplicate: !!(dup && dup.checked) }); });
+    box.querySelector('.vx-cancel').addEventListener('click', () => { box.querySelector('.vx-save').disabled = true; box.querySelector('.vx-cancel').disabled = true; pendingOverrides = {}; log('bot', 'Cancelled. Nothing was saved.'); });
   }
 
   // ------------------------------------------------------------------ listening
+  let recognising = false; // a recording is being turned into text: the mic waits, so one command is never sent twice
   function stopListening() { try { if (localRec) localRec.stop(); } catch (e) { /* ignore */ } try { if (recorder && recorder.state === 'recording') recorder.stop(); } catch (e) { /* ignore */ } try { if (recog) recog.stop(); } catch (e) { /* ignore */ } }
+  const micState = (s) => { const b = $('vx-mic'); if (!b) return; b.classList.toggle('bg-red-600', s === 'listening'); b.classList.toggle('animate-pulse', s === 'listening' || s === 'working'); b.classList.toggle('bg-amber-600', s === 'working'); b.title = s === 'listening' ? 'Listening — press to stop' : s === 'working' ? 'Recognising…' : 'Speak'; };
+
+  /** the language the person said they will speak ('' = detect automatically); remembered on this device */
+  const speakLang = () => { const el = $('vx-speak-lang'); return el ? el.value : ''; };
+  const langName = (code) => ((caps.understands.find((l) => l.code === code) || {}).name) || code;
+
+  // this person's microphone on THIS device (device ids belong to one browser, so they are remembered here, per user)
+  const micKey = () => 'rre.voice.mic.' + ((sessionUser && sessionUser.username) || 'user');
+  const chosenMic = () => { try { return localStorage.getItem(micKey()) || ''; } catch (e) { return ''; } };
+  function micConstraints() {
+    const ns = !prefs || prefs.noise_suppression !== false;
+    const c = { channelCount: 1, echoCancellation: true, noiseSuppression: ns, autoGainControl: true };
+    if (chosenMic()) c.deviceId = { ideal: chosenMic() }; // "ideal": an unplugged headset falls back to the default microphone
+    return c;
+  }
+  async function listMics() {
+    const el = $('vx-mic-dev'); if (!el || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+      el.innerHTML = '<option value="">Microphone: system default</option>' + devs.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => `<option value="${esc(d.deviceId)}">Microphone: ${esc(d.label || 'Microphone ' + (i + 1))}</option>`).join('');
+      el.value = devs.some((d) => d.deviceId === chosenMic()) ? chosenMic() : '';
+    } catch (e) { /* the list is a convenience */ }
+  }
+
+  /** plain-language reasons the microphone could not be used */
+  function micError(e) {
+    const n = e && e.name;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'This window cannot use a microphone. Open RRE over https (or on this computer at localhost), or type the command.';
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'Microphone permission was refused. Allow the microphone for this site (the lock or camera icon in the address bar, or Windows Settings → Privacy → Microphone) and try again.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No microphone was found. Connect one (or check it is enabled) and try again.';
+    if (n === 'NotReadableError' || n === 'AbortError') return 'The microphone is in use by another program or stopped working. Close the other program or reconnect the microphone, then try again.';
+    return 'The microphone could not be used: ' + esc((e && e.message) || n || 'unknown error');
+  }
+
+  /**
+   * End-of-sentence detection: listens to the level of the microphone and stops on its own once the person has spoken and then
+   * stayed quiet for a moment, so a long command is not cut off and nobody has to press stop. The quiet level is measured from
+   * the room first (background noise), so a fan or traffic does not count as speech.
+   */
+  function watchSilence(stream, onEnd, { quietMs = 1500, waitMs = 8000 } = {}) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return { stop() {} };
+    const ctx = new Ctx(), an = ctx.createAnalyser(); an.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize), t0 = Date.now();
+    let floor = null, heard = false, lastLoud = Date.now(), stopped = false;
+    const timer = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const rms = Math.sqrt(s / buf.length);
+      if (Date.now() - t0 < 300) { floor = floor == null ? rms : Math.min(floor, rms); return; } // the room, before speaking
+      const loud = rms > Math.max(0.012, (floor || 0) * 3);
+      if (loud) { heard = true; lastLoud = Date.now(); }
+      if (heard && Date.now() - lastLoud > quietMs) end('done');
+      else if (!heard && Date.now() - t0 > waitMs) end('nothing');
+    }, 100);
+    function end(why) { if (stopped) return; stopped = true; clearInterval(timer); ctx.close().catch(() => {}); onEnd(why); }
+    return { stop() { if (!stopped) { stopped = true; clearInterval(timer); ctx.close().catch(() => {}); } }, heard: () => heard };
+  }
+
+  /** after any recogniser: show what was heard, then run it (sensitive steps still wait for confirmation) */
+  function heardText(d, provider) {
+    if (d.no_speech || !d.text) { say('I did not catch any speech. Please try again, a little closer to the microphone.', 'text-amber-700'); return; }
+    $('vx-text').value = d.text;
+    const lang = d.language ? ` in ${esc(langName(d.language))}` : '';
+    const conf = typeof d.confidence === 'number' ? ` · confidence ${Math.round(d.confidence * 100)}%` : '';
+    if (d.unreliable) { asrConfidence = 0.4; say(`That recognition looks unreliable — check or correct the text above, then press Run.`, 'text-amber-700'); return; }
+    asrConfidence = typeof d.confidence === 'number' ? d.confidence : null;
+    say(`Heard${lang} (${esc(provider)}${conf}).`);
+    run(d.text, false);
+  }
+
+  /** record from the microphone with end-of-sentence detection; resolves with the audio, or null when nothing usable was recorded */
+  async function record(stream, { maxMs, onLevel }) {
+    return new Promise((resolve) => {
+      let lost = false, done = false;
+      const finish = () => {
+        if (done) return; done = true;
+        clearTimeout(cap); vad.stop(); stream.getTracks().forEach((t) => t.stop()); micState(lost ? 'idle' : 'working');
+        if (lost) { say('The microphone was disconnected while you were speaking, so nothing was sent (part of the command could be missing). Reconnect it and try again.', 'text-red-700'); return resolve(null); }
+        resolve(vad.heard ? vad.heard() : true);
+      };
+      const vad = watchSilence(stream, (why) => { if (why === 'nothing') { say('I did not hear anything. Check the microphone is not muted, then try again.', 'text-amber-700'); } stopListening(); });
+      const cap = setTimeout(stopListening, maxMs);
+      stream.getAudioTracks().forEach((t) => { t.onended = () => { lost = true; stopListening(); finish(); }; });
+      onLevel({ finish });
+    });
+  }
 
   // On-device recognition: record 16 kHz mono audio in the page, send it to this computer's own server, nothing leaves the PC.
   async function listenLocal() {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() }); }
+    catch (e) { say(micError(e), 'text-red-700'); return; }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    let ctx; try { ctx = new Ctx({ sampleRate: 16000 }); } catch (e) { ctx = new Ctx(); } // some browsers (older Safari) record only at the device rate; the server resamples
+    const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
+    proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(proc); proc.connect(ctx.destination);
+    micState('listening'); say(`Listening (on-device${speakLang() ? ', ' + esc(langName(speakLang())) : ', language detected automatically'})… speak, then pause — it stops by itself.`);
+    const got = await record(stream, { maxMs: 25000, onLevel: (h) => { localRec = { stop: () => { localRec = null; h.finish(); } }; } });
+    try { proc.disconnect(); src.disconnect(); } catch (e) { /* ignore */ }
+    const rate = ctx.sampleRate; await ctx.close().catch(() => {});
+    if (!got) { micState('idle'); return; }
+    const n = chunks.reduce((t, c) => t + c.length, 0), pcm = new Int16Array(n); let o = 0;
+    for (const c of chunks) for (let i = 0; i < c.length; i++) pcm[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
+    recognising = true; say('Recognising on this computer… (this can take several seconds)');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new Ctx({ sampleRate: 16000 });
-      const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
-      proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-      src.connect(proc); proc.connect(ctx.destination);
-      let done = false;
-      const finish = async () => {
-        if (done) return; done = true; localRec = null;
-        try { proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); const rate = ctx.sampleRate; await ctx.close(); $('vx-mic').classList.remove('bg-red-600');
-          const n = chunks.reduce((t, c) => t + c.length, 0), pcm = new Int16Array(n); let o = 0;
-          for (const c of chunks) for (let i = 0; i < c.length; i++) pcm[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
-          say('Recognising on this computer… (this can take several seconds)');
-          const res = await fetch(`${base()}/voice/transcribe?provider=local`, { method: 'POST', headers: { 'Content-Type': `audio/pcm;rate=${rate}` }, body: pcm.buffer });
-          const j = await res.json(); if (!res.ok || !j.success) throw new Error(j.error || 'Recognition failed');
-          const d = j.data;
-          if (d.no_speech || !d.text) { say('I did not catch any speech. Please try again, a little closer to the microphone.'); return; }
-          $('vx-text').value = d.text;
-          say(d.unreliable ? 'That recognition looks unreliable — please check the text before running it.' : `Heard in ${esc(((caps.understands.find((l) => l.code === d.language) || {}).name) || d.language || 'an unknown language')}. Check the text; it runs now unless it needs confirmation.`, d.unreliable ? 'text-amber-700' : 'text-slate-500');
-          if (!d.unreliable) run(d.text, false);
-        } catch (e) { say(esc(e.message), 'text-red-700'); }
-      };
-      localRec = { stop: finish };
-      $('vx-mic').classList.add('bg-red-600'); say('Listening… press the mic again when you finish (up to 20 seconds).');
-      setTimeout(finish, 20000);
-    } catch (e) { say('The microphone could not be used: ' + esc(e.message), 'text-red-700'); }
+      const res = await fetch(`${base()}${vpath()}/transcribe?provider=local${speakLang() ? '&language=' + speakLang() : ''}`, { method: 'POST', headers: { 'Content-Type': `audio/pcm;rate=${rate}` }, body: pcm.buffer });
+      const j = await res.json().catch(() => ({})); if (!res.ok || !j.success) throw new Error(j.error || 'Recognition failed');
+      heardText(j.data, 'on-device');
+    } catch (e) { say(esc(e.message) + ' Nothing was run. Try again, or type the command.', 'text-red-700'); }
+    finally { recognising = false; micState('idle'); }
   }
 
   async function listenCloud() {
     if (!prefs.cloud_consent) { say('Tick the consent box for the online service first. Nothing is recorded until you do.', 'text-amber-700'); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() }); }
+    catch (e) { say(micError(e), 'text-red-700'); return; }
+    const chunks = [];
+    try { recorder = new MediaRecorder(stream); } catch (e) { stream.getTracks().forEach((t) => t.stop()); say('This window cannot record audio: ' + esc(e.message), 'text-red-700'); return; }
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise((r) => { recorder.onstop = r; });
+    const cloud = caps.providers.find((p) => p.id === 'cloud') || {};
+    recorder.start(250); micState('listening');
+    say(`Listening (${esc(cloud.model || cloud.endpoint_host || 'online service')}${speakLang() ? ', ' + esc(langName(speakLang())) : ', language detected automatically'})… speak, then pause — it stops by itself.`);
+    const got = await record(stream, { maxMs: 55000, onLevel: (h) => { const stop = recorder.stop.bind(recorder); recorder.stop = () => { if (recorder.state === 'recording') stop(); h.finish(); }; } });
+    await stopped;
+    if (!got) { micState('idle'); return; }
+    recognising = true; say('Recognising…');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const chunks = []; recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (e) => chunks.push(e.data);
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop()); $('vx-mic').classList.remove('bg-red-600'); say('Recognising…');
-        try {
-          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-          const res = await fetch(`${base()}/voice/transcribe`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
-          const j = await res.json(); if (!res.ok || !j.success) throw new Error(j.error || 'Recognition failed');
-          $('vx-text').value = j.data.text; say(j.data.language ? 'Check the text, then press Run (it runs automatically unless it needs confirmation).' : 'Language not identified; check the text.');
-          if (j.data.text) run(j.data.text, false);
-        } catch (e) { say(esc(e.message), 'text-red-700'); }
-      };
-      recorder.start(); $('vx-mic').classList.add('bg-red-600'); say('Listening… press the mic again to stop (max about one minute).');
-      setTimeout(() => { if (recorder && recorder.state === 'recording') recorder.stop(); }, 55000);
-    } catch (e) { say('The microphone could not be used: ' + esc(e.message), 'text-red-700'); }
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      const res = await fetch(`${base()}${vpath()}/transcribe?provider=cloud${speakLang() ? '&language=' + speakLang() : ''}`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.success) {
+        // reported, never silently retried with another recogniser: the person decides
+        const local = caps.providers.find((p) => p.id === 'local');
+        say(esc(j.error || 'Recognition failed') + ' Nothing was run.' + (local && local.available ? ' <button type="button" id="vx-use-local" class="underline font-bold">Use on-device recognition instead</button>' : ''), 'text-red-700');
+        const ul = $('vx-use-local'); if (ul) ul.addEventListener('click', () => listenLocal());
+        return;
+      }
+      heardText(j.data, cloud.model || 'online');
+    } catch (e) { say(esc(e.message) + ' Nothing was run.', 'text-red-700'); }
+    finally { recognising = false; micState('idle'); }
   }
 
   function listenBrowser() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { say('Browser speech recognition is not available here. Type the command instead, or ask the Owner to set up an online transcription service.', 'text-amber-700'); return; }
-    if (!prefs.browser_consent) { say('Tick the consent box for browser recognition first. Nothing is recorded until you do.', 'text-amber-700'); return; }
-    recog = new SR(); recog.lang = $('vx-speak-lang').value || navigator.language || 'en-IN'; recog.interimResults = false; recog.maxAlternatives = 1;
-    recog.onresult = (e) => { const t = e.results[0][0].transcript; $('vx-text').value = t; run(t, false); };
-    recog.onerror = (e) => say(e.error === 'network' || e.error === 'service-not-allowed' ? 'Browser recognition is not available in this app window (it needs the browser vendor\'s online service). Type the command instead.' : 'Could not recognise: ' + esc(e.error), 'text-red-700');
-    recog.onend = () => $('vx-mic').classList.remove('bg-red-600');
-    try { recog.start(); $('vx-mic').classList.add('bg-red-600'); say(`Listening in ${esc(recog.lang)}… (this method needs you to choose the language you will speak)`); } catch (e) { say(esc(e.message), 'text-red-700'); }
+    if (!SR) { say('No speech recognition is set up. Type the command instead, or ask the Owner to set up OpenAI (or another Whisper-compatible service) or install the on-device model from this panel.', 'text-amber-700'); return; }
+    if (!prefs.browser_consent) { say('No accurate speech recogniser is set up on this server. The browser\'s own recognition is less accurate and does not detect the language; to use it anyway, tick its consent box below. Or type the command.', 'text-amber-700'); return; }
+    const code = speakLang();
+    if (!code) { say('Browser recognition cannot detect the language: choose the language you will speak first.', 'text-amber-700'); $('vx-speak-lang').focus(); return; }
+    recog = new SR(); recog.lang = (caps.understands.find((l) => l.code === code) || {}).stt_locale || code; recog.interimResults = false; recog.maxAlternatives = 1; recog.continuous = false;
+    recog.onresult = (e) => { const r = e.results[0][0]; heardText({ text: r.transcript, language: code, confidence: typeof r.confidence === 'number' && r.confidence > 0 ? r.confidence : null }, 'browser'); };
+    recog.onerror = (e) => say(e.error === 'not-allowed' ? micError({ name: 'NotAllowedError' }) : e.error === 'audio-capture' ? micError({ name: 'NotFoundError' }) : e.error === 'no-speech' ? 'I did not hear anything. Try again.' : e.error === 'network' || e.error === 'service-not-allowed' ? 'Browser recognition is not available in this app window (it needs the browser vendor\'s online service). Type the command instead.' : 'Could not recognise: ' + esc(e.error), 'text-red-700');
+    recog.onend = () => micState('idle');
+    try { recog.start(); micState('listening'); say(`Listening in ${esc(langName(code))} (browser recognition)…`); } catch (e) { say(esc(e.message), 'text-red-700'); }
   }
 
   function toggleMic() {
     if (localRec || (recorder && recorder.state === 'recording') || (recog && $('vx-mic').classList.contains('bg-red-600'))) { stopListening(); return; }
+    if (recognising || busy) { say('Still working on the last command…'); return; }
     const local = caps.providers.find((p) => p.id === 'local'), cloud = caps.providers.find((p) => p.id === 'cloud');
-    if (local && local.available) listenLocal(); else if (cloud && cloud.available) listenCloud(); else listenBrowser();
+    // the accurate recognisers first; the browser's own recognition only when neither is set up AND the person opted in to it
+    if (cloud && cloud.available && prefs.cloud_consent) listenCloud(); else if (local && local.available) listenLocal(); else if (cloud && cloud.available) listenCloud(); else listenBrowser();
   }
 
   // ------------------------------------------------------------------ settings
-  async function savePrefs(patch) {
-    try { prefs = await call('/prefs', { method: 'POST', body: JSON.stringify(patch) }); say('Saved.', 'text-emerald-700'); } catch (e) { say(esc(e.message), 'text-red-700'); }
+  async function savePrefs(patch, note) {
+    try { prefs = await call('/prefs', { method: 'POST', body: JSON.stringify(patch) }); say(note || 'Saved for your account.', 'text-emerald-700'); } catch (e) { say(esc(e.message), 'text-red-700'); }
     renderProviders();
+  }
+
+  /** what THIS person can ask (from the server: their role, modules, or customer account); a tap puts it in the box */
+  function renderCommands() {
+    const el = $('vx-cmds'); if (!el || !caps.commands) return;
+    el.innerHTML = `<summary class="cursor-pointer font-bold py-1">What can I say?</summary>` + caps.commands.map((g) => `<div class="mt-1"><div class="text-[10px] text-slate-500">${esc(g.group)}</div><div class="flex flex-wrap gap-1 mt-0.5">${g.examples.map((x) => `<button type="button" class="vx-ex px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] min-h-[32px]">${esc(x)}</button>`).join('')}</div></div>`).join('');
+    el.querySelectorAll('.vx-ex').forEach((b) => b.addEventListener('click', () => { const t = b.textContent; $('vx-text').value = t; const i = t.indexOf('<'); $('vx-text').focus(); if (i >= 0) $('vx-text').setSelectionRange(i, t.indexOf('>', i) + 1); }));
+  }
+
+  /** this person's own recent commands (only when they switched history on) */
+  async function loadHistory() {
+    const el = $('vx-hist'); if (!el) return;
+    try {
+      const h = await call('/history');
+      $('vx-hist-clear').classList.toggle('hidden', !h.enabled || !h.items.length);
+      el.innerHTML = !h.enabled ? `<div class="text-[10px] text-slate-500">Off. When on, your last ${h.max} commands are kept for ${h.retention_days} days, only for you.</div>`
+        : !h.items.length ? '<div class="text-[10px] text-slate-500">No commands yet.</div>'
+        : h.items.slice(0, 15).map((x) => `<button type="button" class="vx-h block w-full text-left truncate px-1 py-1 rounded hover:bg-slate-100 text-[11px]" title="${esc(x.created_at)}">${esc(x.text)}</button>`).join('');
+      el.querySelectorAll('.vx-h').forEach((b) => b.addEventListener('click', () => { $('vx-text').value = b.textContent; $('vx-text').focus(); }));
+    } catch (e) { el.innerHTML = ''; }
   }
 
   function renderLocal() {
@@ -199,17 +395,47 @@
     const cc = $('vx-c-cloud'); if (cc) cc.addEventListener('change', () => savePrefs({ cloud_consent: cc.checked }));
   }
 
+  /** a different person signed in on this browser: nothing of the previous person's conversation is kept or shown */
+  function resetSession(u) {
+    stopListening(); try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    sessionUser = u; caps = null; prefs = null; context = null; pending = null; pendingOverrides = {}; lastText = ''; asrConfidence = null;
+    if ($('vx-log')) $('vx-log').innerHTML = '';
+    if ($('vx-text')) $('vx-text').value = '';
+    if ($('vx-lang')) $('vx-lang').innerHTML = '';
+    if ($('vx-confirm')) $('vx-confirm').classList.add('hidden');
+  }
+
   async function open() {
     const panel = $('vx-panel'); if (!panel) return;
     panel.classList.toggle('hidden');
-    if (panel.classList.contains('hidden')) { stopListening(); window.speechSynthesis && window.speechSynthesis.cancel(); return; }
+    $('vx-btn').setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
+    if (panel.classList.contains('hidden')) { stopListening(); if (window.speechSynthesis) window.speechSynthesis.cancel(); $('vx-btn').focus(); return; }
+    const u = currentUser();
+    if (!sessionUser || !u || sessionUser.username !== u.username || sessionUser.role !== u.role) resetSession(u ? { username: u.username, role: u.role } : null);
+    portalMode = isPortalCustomer();
     try {
-      caps = await call('/capabilities'); prefs = caps.prefs;
-      $('vx-reply-lang').innerHTML = '<option value="auto">Reply in the language I speak</option>' + caps.reply_languages.map((c) => `<option value="${c}">${esc((caps.understands.find((l) => l.code === c) || {}).name || c)} — ${esc((caps.understands.find((l) => l.code === c) || {}).native || '')}</option>`).join('');
-      $('vx-speak-lang').innerHTML = '<option value="">Browser method: language I will speak…</option>' + caps.understands.map((l) => `<option value="${esc(l.stt_locale)}">${esc(l.name)}</option>`).join('');
+      try { caps = await call('/capabilities'); }
+      catch (e) { if (e.code === 'PORTAL_ONLY' && !portalMode) { portalMode = true; caps = await call('/capabilities'); } else throw e; } // the server knows best
+      prefs = caps.prefs;
+      if (!sessionUser && caps.user) sessionUser = { username: caps.user.username, role: caps.user.role };
+      $('vx-title').textContent = portalMode ? 'Voice Assistant — your account' : 'Voice Assistant';
+      $('vx-reply-lang').innerHTML = '<option value="auto">Reply in the language I speak</option>' + caps.reply_languages.map((c) => `<option value="${c}">Reply in ${esc((caps.understands.find((l) => l.code === c) || {}).name || c)} — ${esc((caps.understands.find((l) => l.code === c) || {}).native || '')}</option>`).join('');
+      $('vx-speak-lang').innerHTML = '<option value="">I will speak: detect the language automatically</option>' + caps.understands.map((l) => `<option value="${esc(l.code)}">I will speak: ${esc(l.name)} — ${esc(l.native)}</option>`).join('');
+      $('vx-speak-lang').value = caps.understands.some((l) => l.code === prefs.speak_language) ? prefs.speak_language : '';
+      $('vx-rate').value = String(prefs.speech_rate || 1); $('vx-ns').checked = prefs.noise_suppression !== false; $('vx-hist-on').checked = !!prefs.keep_history;
       $('vx-reply-lang').value = prefs.reply_language; $('vx-speak').checked = prefs.speak_replies; $('vx-confirm-all').checked = prefs.confirm_all;
+      $('vx-confirm-all-row').classList.toggle('hidden', portalMode);
       $('vx-langs').textContent = `Understands ${caps.understands.length} languages: ${caps.understands.map((l) => l.name).join(', ')}.`;
-      renderProviders(); $('vx-text').focus();
+      $('vx-foot').textContent = portalMode
+        ? 'Ask about your own orders, packages, invoices, quotations, payments and products. The assistant only sees your account.'
+        : 'Voice opens screens, answers from your books, and prepares entries, as far as your role allows. An entry is saved only after it shows you every line and you press Confirm & save; missing details are asked, never guessed.';
+      // no microphone here (an old browser, or a page that is not secure): typing always works
+      const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+      $('vx-mic').disabled = !canRecord; $('vx-mic').classList.toggle('opacity-40', !canRecord);
+      if (!canRecord) say('This browser cannot use a microphone here. Type your command instead — everything works the same.', 'text-amber-700');
+      if (!('speechSynthesis' in window)) $('vx-speak-row').classList.add('opacity-50');
+      renderCommands(); loadHistory(); listMics(); renderProviders();
+      $('vx-text').focus();
     } catch (e) { say(esc(e.message), 'text-red-700'); }
   }
 
@@ -217,44 +443,69 @@
     if ($('vx-btn')) return;
     const btn = document.createElement('button');
     btn.id = 'vx-btn'; btn.type = 'button'; btn.title = 'Voice Assistant (Alt+Shift+V)';
-    btn.className = 'fixed left-3 bottom-3 z-40 w-9 h-9 rounded-full bg-indigo-700 hover:bg-indigo-800 text-white shadow-lg flex items-center justify-center text-base';
+    btn.setAttribute('aria-label', 'Open the voice assistant'); btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'vx-panel');
+    // z-[120]: above the customer portal and the Inventory workspace (z 90-100), so the assistant is reachable on every screen
+    btn.className = 'fixed left-3 bottom-3 z-[120] w-11 h-11 rounded-full bg-indigo-700 hover:bg-indigo-800 focus:outline-none focus:ring-4 focus:ring-indigo-300 text-white shadow-lg flex items-center justify-center text-lg print:hidden';
     btn.textContent = '🎙';
     btn.addEventListener('click', open);
     const panel = document.createElement('div');
     panel.id = 'vx-panel';
-    panel.className = 'hidden fixed left-3 bottom-14 z-40 w-[26rem] max-w-[94vw] max-h-[80vh] overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-2xl text-xs';
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Voice assistant');
+    panel.className = 'hidden fixed left-2 right-2 sm:left-3 sm:right-auto bottom-16 z-[120] sm:w-[26rem] max-h-[80vh] overflow-y-auto overscroll-contain bg-white border border-slate-300 rounded-lg shadow-2xl text-xs print:hidden';
     panel.innerHTML = `
-      <div class="bg-indigo-800 text-white font-bold p-2 flex items-center justify-between rounded-t-lg"><span>Voice Assistant</span><button type="button" id="vx-close" class="px-1.5 hover:bg-indigo-600 rounded">✕</button></div>
+      <div class="bg-indigo-800 text-white font-bold p-2 flex items-center justify-between rounded-t-lg sticky top-0"><span id="vx-title">Voice Assistant</span><button type="button" id="vx-close" aria-label="Close the voice assistant" class="w-9 h-9 hover:bg-indigo-600 rounded">✕</button></div>
       <div class="p-3 space-y-2">
-        <div id="vx-log" class="space-y-1 max-h-44 overflow-y-auto text-[11px]"></div>
+        <div id="vx-log" role="log" aria-live="polite" class="space-y-1 max-h-56 sm:max-h-44 overflow-y-auto text-[11px]"></div>
         <div id="vx-lang" class="text-[10px] text-slate-600"></div>
         <div class="flex items-center gap-1">
-          <input id="vx-text" maxlength="400" placeholder="Say or type a command in any supported language…" class="flex-1 border border-slate-300 rounded p-1.5 bg-white">
-          <button type="button" id="vx-mic" title="Speak" class="px-2 py-1.5 rounded bg-slate-700 text-white font-bold">🎙</button>
-          <button type="button" id="vx-run" class="px-2 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Run</button>
+          <label for="vx-text" class="sr-only">Command</label>
+          <input id="vx-text" maxlength="400" autocomplete="off" enterkeyhint="send" placeholder="Say or type a command in any supported language…" class="flex-1 min-w-0 border border-slate-300 rounded p-2 bg-white text-base sm:text-xs">
+          <button type="button" id="vx-mic" title="Speak" aria-label="Speak a command" class="w-11 h-11 sm:w-9 sm:h-9 rounded bg-slate-700 text-white font-bold">🎙</button>
+          <button type="button" id="vx-run" class="h-11 sm:h-9 px-3 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Run</button>
         </div>
-        <div id="vx-confirm" class="hidden bg-amber-50 border border-amber-200 rounded p-1.5 flex items-center gap-2"><span class="flex-1 text-[11px]">Check the text above, then:</span><button type="button" id="vx-confirm-btn" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold">Confirm &amp; run</button></div>
-        <div id="vx-msg" class="text-[10px] text-slate-500"></div>
-        <div class="border-t border-slate-200 pt-2 space-y-1">
-          <select id="vx-reply-lang" class="w-full border border-slate-300 rounded p-1 bg-white"></select>
-          <select id="vx-speak-lang" class="w-full border border-slate-300 rounded p-1 bg-white"></select>
-          <label class="block"><input type="checkbox" id="vx-speak"> Speak replies aloud</label>
-          <label class="block"><input type="checkbox" id="vx-confirm-all"> Always ask me to confirm before running</label>
-        </div>
-        <div id="vx-providers" class="border-t border-slate-200 pt-2"></div>
+        <div id="vx-confirm" class="hidden bg-amber-50 border border-amber-200 rounded p-1.5 flex items-center gap-2"><span class="flex-1 text-[11px]">Check the text above, then:</span><button type="button" id="vx-confirm-btn" class="px-3 py-2 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold">Confirm &amp; run</button></div>
+        <div id="vx-msg" role="status" aria-live="polite" class="text-[10px] text-slate-500"></div>
+        <details id="vx-cmds" class="border-t border-slate-200 pt-1"></details>
+        <details class="border-t border-slate-200 pt-1">
+          <summary class="cursor-pointer font-bold py-1">My settings <span class="font-normal text-slate-500">(saved for your account)</span></summary>
+          <div class="space-y-1.5 mt-1">
+            <select id="vx-speak-lang" aria-label="The language I will speak" class="w-full border border-slate-300 rounded p-1.5 bg-white"></select>
+            <select id="vx-reply-lang" aria-label="The language of replies" class="w-full border border-slate-300 rounded p-1.5 bg-white"></select>
+            <label id="vx-speak-row" class="flex items-center gap-2 min-h-[28px]"><input type="checkbox" id="vx-speak"> Speak replies aloud</label>
+            <label class="flex items-center gap-2">Voice speed <input type="range" id="vx-rate" min="0.6" max="1.6" step="0.1" class="flex-1" aria-label="Voice speed"></label>
+            <select id="vx-mic-dev" aria-label="Microphone" class="w-full border border-slate-300 rounded p-1.5 bg-white"><option value="">Microphone: system default</option></select>
+            <label class="flex items-center gap-2 min-h-[28px]"><input type="checkbox" id="vx-ns"> Reduce background noise</label>
+            <label id="vx-confirm-all-row" class="flex items-center gap-2 min-h-[28px]"><input type="checkbox" id="vx-confirm-all"> Always ask me to confirm before running</label>
+            <label class="flex items-center gap-2 min-h-[28px]"><input type="checkbox" id="vx-hist-on"> Keep my recent commands</label>
+            <div class="flex items-center justify-between"><span class="text-[10px] font-bold text-slate-600">My recent commands</span><button type="button" id="vx-hist-clear" class="hidden text-[10px] underline text-red-700">Delete my history</button></div>
+            <div id="vx-hist" class="max-h-28 overflow-y-auto"></div>
+          </div>
+        </details>
+        <details class="border-t border-slate-200 pt-1"><summary class="cursor-pointer font-bold py-1">Speech recognition</summary><div id="vx-providers" class="pt-1"></div></details>
         <div id="vx-langs" class="text-[10px] text-slate-500 border-t border-slate-200 pt-2"></div>
-        <div class="text-[10px] text-slate-500">Voice opens screens and reads answers. It never saves entries. Replies are short fixed sentences in your language; figures appear on screen.</div>
+        <div id="vx-foot" class="text-[10px] text-slate-500"></div>
       </div>`;
     document.body.appendChild(btn); document.body.appendChild(panel);
     $('vx-close').addEventListener('click', open);
     $('vx-run').addEventListener('click', () => run($('vx-text').value, false));
     $('vx-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run($('vx-text').value, false); } });
+    // Escape closes the panel. Registered on window in the capture phase, because other screens handle Escape that way too and would
+    // otherwise take it first; it only acts while the focus is inside this panel, so it never steals Escape from another screen.
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.classList.contains('hidden') && panel.contains(e.target)) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
     $('vx-confirm-btn').addEventListener('click', () => run($('vx-text').value, true));
     $('vx-mic').addEventListener('click', toggleMic);
     $('vx-reply-lang').addEventListener('change', (e) => savePrefs({ reply_language: e.target.value }));
+    $('vx-speak-lang').addEventListener('change', (e) => savePrefs({ speak_language: e.target.value }, e.target.value ? 'Recognition will expect ' + esc(langName(e.target.value)) + ' (mixed with English accounting words is fine).' : 'The spoken language is detected automatically.'));
+    $('vx-rate').addEventListener('change', (e) => savePrefs({ speech_rate: Number(e.target.value) }));
+    $('vx-ns').addEventListener('change', (e) => savePrefs({ noise_suppression: e.target.checked }));
+    $('vx-hist-on').addEventListener('change', (e) => savePrefs({ keep_history: e.target.checked }).then(loadHistory));
+    $('vx-mic-dev').addEventListener('change', (e) => { try { localStorage.setItem(micKey(), e.target.value); } catch (err) { /* storage blocked */ } });
+    $('vx-hist-clear').addEventListener('click', async () => { try { await call('/history', { method: 'DELETE' }); loadHistory(); say('Your command history was deleted.', 'text-emerald-700'); } catch (e) { say(esc(e.message), 'text-red-700'); } });
     $('vx-speak').addEventListener('change', (e) => savePrefs({ speak_replies: e.target.checked }));
     $('vx-confirm-all').addEventListener('change', (e) => savePrefs({ confirm_all: e.target.checked }));
     document.addEventListener('keydown', (e) => { if (e.altKey && e.shiftKey && (e.key === 'V' || e.key === 'v')) { e.preventDefault(); open(); } });
+    // a new microphone or headset plugged in: refresh the list
+    try { if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listMics); } catch (e) { /* optional */ }
   }
 
   function boot() { try { build(); } catch (e) { /* never break the application */ } }

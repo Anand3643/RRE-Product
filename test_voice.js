@@ -52,7 +52,7 @@ async function main() {
   assert(prov.typed.available && prov.typed.sends_audio === false, 'Typed input is always available and sends no audio');
   assert(prov.cloud.available === false && prov.local.available === false, 'No online or on-device speech provider is claimed to be active until one is configured');
   assert(prov.browser.auto_language === false && /does not detect the language/.test(prov.browser.note), 'Browser recognition is described as NOT auto-detecting language');
-  assert(cap.notes.some((n) => /depends on the speech provider/.test(n)) && cap.notes.some((n) => /never saves accounting entries/.test(n)), 'Capabilities state the limits and that voice never saves entries');
+  assert(cap.notes.some((n) => /depends on the speech provider/.test(n)) && cap.notes.some((n) => /only after it has shown you every line/.test(n) && /never guesses/.test(n)), 'Capabilities state the limits: voice saves only after showing every line and confirmation, and never guesses');
   assert(cap.reply_languages.length === 18, 'Replies are available in all 18 languages');
   for (const p of ['capabilities', 'prefs']) assert((await req('GET', '/api/voice/' + p, { token: null })).status === 401, `${p}: needs a login`);
   assert((await req('POST', '/api/voice/execute', { token: null, body: { text: 'open inventory' } })).status === 401 && (await req('POST', '/api/voice/transcribe', { token: null, raw: Buffer.from('x'), type: 'audio/webm' })).status === 401, 'execute and transcribe need a login');
@@ -86,7 +86,7 @@ async function main() {
 
   console.log('\n--- 5. Mixed-language speech ---');
   const MIX = [
-    ['Tally la purchase report open pannu', 'ta', (i) => i.kind === 'navigate' && i.title === 'Day Book'],
+    ['Tally la purchase report open pannu', 'ta', (i) => i.kind === 'navigate' && i.title === 'Purchase Register Report'],
     ['Inventory mein low stock products dikhao', 'hi', (i) => i.topic === 'low_stock'],
     ['Indha month sales evlo?', 'ta', (i) => i.topic === 'sales' && i.query === 'total sales this month'],
     ['Show pannunga outstanding payments', 'ta', (i) => i.title === 'Bills Outstandings'],
@@ -154,14 +154,15 @@ async function main() {
   assert((await req('GET', '/api/voice/prefs', { token: clerk })).json.data.reply_language === 'auto', 'Preferences are per user');
 
   console.log('\n--- 9. Recognised text, checking and confirming sensitive commands ---');
+  const vBefore = (await req('GET', '/api/vouchers?limit=1')).json;
   r = (await exec('create sales voucher', { token: clerk })).json.data;
-  assert(r.status === 'needs_confirmation' && r.recognised === 'create sales voucher' && r.action === null, 'Creating a voucher is not run until the recognised text is confirmed');
+  assert(r.status === 'needs_details' && r.recognised === 'create sales voucher' && r.action.type === 'questions' && r.action.questions[0].field === 'amount', 'A voucher said without its details is never saved: the missing amount is asked');
   r = (await exec('create sales voucher', { token: clerk, confirmed: true })).json.data;
-  assert(r.status === 'ok' && r.action.title === 'Create Sales Voucher', 'After confirmation it opens the voucher screen');
+  assert(r.status === 'needs_details', '"confirmed" cannot skip preparing and checking the voucher');
   r = (await exec('புதிய விற்பனை வவுச்சர் உருவாக்கு', { token: clerk })).json.data;
-  assert(r.status === 'needs_confirmation' && r.language.reply === 'ta' && /[஀-௿]/.test(r.reply), 'Tamil: asks for confirmation in Tamil');
+  assert(r.status === 'needs_details' && r.language.reply === 'ta' && /[஀-௿]/.test(r.reply), 'Tamil: asks for the missing detail in Tamil');
   r = (await exec('नई बिक्री वाउचर बनाओ 5000', { token: clerk, confirmed: true })).json.data;
-  assert(r.status === 'ok' && r.action.amount_heard === 5000, 'Hindi digits/amount heard are reported back, not entered');
+  assert(r.status === 'needs_details' && r.action.heard.amounts.includes('5000') && r.action.questions[0].field === 'party', 'Hindi: the amount 5000 is heard; the customer is asked, never assumed');
   r = (await exec('इसे बनाओ ५०००', { token: clerk })).json.data;
   assert(r.interpretation.amounts[0] === 5000, 'Devanagari digits are read as numbers');
   r = (await exec('create voucher', { token: clerk })).json.data;
@@ -178,9 +179,9 @@ async function main() {
   r = (await exec('open inventory', { token: acc })).json.data;
   assert(r.status === 'needs_confirmation', 'With "confirm everything" on, even opening a screen waits for confirmation');
   assert((await exec('open inventory', { token: acc, confirmed: true })).json.data.status === 'ok', 'and runs once confirmed');
-  assert((await exec('create sales voucher', { token: admin, confirmed: 'yes' })).json.data.status === 'needs_confirmation', 'Only a real boolean true counts as confirmation');
-  const edited = (await exec('create payment voucher', { token: clerk, confirmed: true })).json.data;
-  assert(edited.action.title === 'Create Payment Voucher', 'Confirmation applies to the text as corrected (understood again on the server)');
+  assert((await exec('open inventory', { token: acc, confirmed: 'yes' })).json.data.status === 'needs_confirmation', 'Only a real boolean true counts as confirmation');
+  const edited = (await exec('open day book', { token: acc, confirmed: true })).json.data;
+  assert(edited.action.title === 'Day Book', 'Confirmation applies to the text as corrected (understood again on the server)');
 
   console.log('\n--- 10. Unsupported, unknown and bad input ---');
   for (const [name, txt] of [['Thai', 'สวัสดี ขอดูยอดขาย'], ['Cyrillic', 'Привет покажи продажи'], ['Hebrew', 'שלום הצג מכירות']]) {
@@ -201,7 +202,7 @@ async function main() {
   const rep = require('./core/voice/lexicon').loadExtensions(extDir);
   assert(rep.loaded.includes('sinhala.json') && rep.errors.length === 1 && /broken.json/.test(rep.errors[0]), 'A language file loads; a broken file is reported and skipped');
   const sx = (await exec(si)).json.data;
-  assert(sx.language.detected === 'si' && sx.interpretation.concepts.includes('SALES') && sx.status === 'ok' && sx.action.title === 'Day Book', 'After adding the language it is understood (sales register)');
+  assert(sx.language.detected === 'si' && sx.interpretation.concepts.includes('SALES') && sx.status === 'ok' && sx.action.title === 'Sales Register Report', 'After adding the language it is understood (sales register)');
   assert(sx.language.reply === 'en' && sx.language.fell_back_from === 'si' && /not available/.test(sx.reply), 'A language with no reply phrases gets an English reply and says so');
   assert((await req('GET', '/api/voice/capabilities')).json.data.understands.some((l) => l.code === 'si' && l.custom), 'The new language appears in the capabilities list');
 
@@ -214,7 +215,7 @@ async function main() {
   });
   await new Promise((res) => mock.listen(0, '127.0.0.1', res));
   const post = (tok, buf) => req('POST', '/api/voice/transcribe', { token: tok, raw: buf, type: 'audio/webm' });
-  assert((await post(admin, audio)).status === 403 && received === null, 'Without consent nothing is sent anywhere');
+  assert([403, 409].includes((await post(admin, audio)).status) && received === null, 'Without consent (and nothing set up) nothing is sent anywhere');
   await req('POST', '/api/voice/prefs', { body: { cloud_consent: true } });
   assert((await post(admin, audio)).status === 409 && received === null, 'With consent but no service configured: refused, nothing sent');
   process.env.RRE_STT_ENDPOINT = 'http://example.com/v1/audio/transcriptions';

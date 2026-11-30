@@ -6,6 +6,7 @@
  * actions stay independent. Rule-based and offline: it understands the words in lexicon.js and nothing else.
  */
 const { registry, split } = require('./lexicon');
+const { parseMoney } = require('./extract');
 
 const LATIN = 'latin';
 
@@ -200,21 +201,63 @@ function periodFrom(c) {
   return null;
 }
 
-function decideIntent(c, amounts, period, context) {
+function decideIntent(c, amounts, period, context, money = []) {
   const has = (k) => !!c[k];
   const wantsView = has('OPEN') || has('REPORT');
   const asks = has('QUESTION');
   const noteVoucher = (has('DEBIT') || has('CREDIT')) && has('NOTE');
+  const p0 = period ? period.phrase : 'this month';
+  const tax = has('VAT') ? 'VAT' : 'GST';
 
-  if (has('CREATE')) {
+  // read-only questions first (they never post anything)
+  if ((has('GST') || has('VAT')) && (has('LIABILITY') || (asks && !wantsView))) return { kind: 'query', topic: 'tax_liability', query: `${tax.toLowerCase()} liability ${p0}`, concept: tax, period };
+  if (has('VAT') && wantsView) return { kind: 'unavailable', topic: 'vat_reports', concept: 'VAT' };
+  if (has('TOP') && (has('PRODUCTS') || has('SALES') || has('STOCK'))) return { kind: 'query', topic: 'top_products', query: `top selling products ${p0}`, concept: 'PRODUCTS', period };
+  if (has('HISTORY') && !has('CREATE')) return { kind: 'history', concept: 'HISTORY' };
+  if (has('CALCULATOR')) return { kind: 'navigate', title: 'Calculator', concept: 'CALCULATOR' };
+  if (has('QUOTATION')) return has('CREATE') ? { kind: 'navigate', title: 'Create Quotation / Estimate', concept: 'QUOTATION', note: 'quotation_form' } : { kind: 'navigate', title: 'Quotations & Follow-ups', concept: 'QUOTATION' };
+
+  // a return: goods back from a customer = Credit Note, goods back to a supplier = Debit Note (prepared, saved only on confirmation)
+  if (has('RETURN') && (has('CREATE') || money.length) && !asks && !wantsView) {
+    const toUs = has('SALES') || has('CUSTOMER'), toThem = has('PURCHASE') || has('SUPPLIER');
+    if (toUs !== toThem) return { kind: 'create_voucher', voucherType: toUs ? 'Credit Note' : 'Debit Note', title: toUs ? 'Create Credit Note' : 'Create Debit Note', sensitive: true, concept: toUs ? 'CREDIT' : 'DEBIT', amount: (money[0] && money[0].value) || null };
+    return { kind: 'clarify', question: 'return_type' };
+  }
+  // masters: these open the existing creation forms (nothing is saved by voice here)
+  if (has('CREATE') && (has('STOCK_ITEM') || (has('STOCK') && has('PRODUCTS')))) return { kind: 'navigate', title: 'Create Stock Item', concept: 'STOCK_ITEM' };
+  if (has('CREATE') && has('GROUP') && !has('STOCK') && !has('CUSTOMER') && !has('SUPPLIER')) return { kind: 'navigate', title: 'Create Account Group', concept: 'GROUP' };
+  if (has('CREATE') && has('LEDGER') && !has('CUSTOMER') && !has('SUPPLIER') && !money.length && !VOUCHER_TYPES.some(([k]) => has(k))) return { kind: 'navigate', title: 'Create Ledger Account', concept: 'LEDGER' };
+
+  // "find customer ABC", "search supplier Pune": the matching parties (read-only)
+  if (has('SEARCH') && (has('CUSTOMER') || has('SUPPLIER'))) return { kind: 'find_party', concept: 'SEARCH', group: has('CUSTOMER') && !has('SUPPLIER') ? 'Sundry Debtors' : has('SUPPLIER') && !has('CUSTOMER') ? 'Sundry Creditors' : null };
+
+  // a new customer / supplier ledger: "create customer ledger ABC Traders" (prepared, saved only on confirmation)
+  // (an amount with a voucher word is an entry, even when the party's name contains "customer" or "supplier")
+  if (has('CREATE') && (has('CUSTOMER') || has('SUPPLIER')) && !VOUCHER_TYPES.some(([k]) => has(k) && k !== 'PURCHASE' && k !== 'SALES') && !(money.length && VOUCHER_TYPES.some(([k]) => has(k)))) return { kind: 'create_ledger', group: has('SUPPLIER') ? 'Sundry Creditors' : 'Sundry Debtors', title: 'Create Ledger Account', sensitive: true, concept: has('SUPPLIER') ? 'SUPPLIER' : 'CUSTOMER' };
+
+  // a transaction: "create a sales invoice ...", or a voucher verb with an amount and no question ("received 5000 from X in cash")
+  const verb = VOUCHER_TYPES.find(([k]) => has(k));
+  if (has('CREATE') || (verb && money.length && !asks && !wantsView)) {
     if (noteVoucher) return { kind: 'create_voucher', voucherType: has('DEBIT') ? 'Debit Note' : 'Credit Note', title: has('DEBIT') ? 'Create Debit Note' : 'Create Credit Note', sensitive: true, concept: has('DEBIT') ? 'DEBIT' : 'CREDIT' };
-    const t = VOUCHER_TYPES.find(([k]) => has(k));
-    if (t) return { kind: 'create_voucher', voucherType: t[1], title: `Create ${t[1]} Voucher`, sensitive: true, concept: t[0], amount: amounts[0] || null };
+    if (verb) return { kind: 'create_voucher', voucherType: verb[1], title: `Create ${verb[1]} Voucher`, sensitive: true, concept: verb[0], amount: (money[0] && money[0].value) || amounts[0] || null };
     if (has('VOUCHER')) return { kind: 'clarify', question: 'voucher_type' };
   }
+  // "which expenses increased?" -> the existing comparison with the previous month (drivers of the change)
+  if (has('EXPENSE') && has('INCREASE')) return { kind: 'query', topic: 'expenses_change', query: `why did expenses increase ${p0}`, concept: 'EXPENSE', period };
+  // "show today's sales" / "display my sales for today" = "how much did I sell today": a figure for a period is an answer, not a register
+  // ("show profit and loss" is the statement, so it still opens the report)
+  if (period && has('OPEN') && !has('REPORT') && !(has('PROFIT') && has('LOSS'))) {
+    if (has('SALES')) return { kind: 'query', topic: 'sales', query: `total sales ${p0}`, concept: 'SALES', period };
+    if (has('PURCHASE')) return { kind: 'query', topic: 'purchases', query: `total purchases ${p0}`, concept: 'PURCHASE', period };
+    if (has('PROFIT')) return { kind: 'query', topic: 'profit', query: `net profit ${p0}`, concept: 'PROFIT', period };
+    if (has('EXPENSE')) return { kind: 'query', topic: 'expenses', query: `expenses ${p0}`, concept: 'EXPENSE', period };
+  }
+  if (has('PURCHASE') && (asks || period) && !wantsView) return { kind: 'query', topic: 'purchases', query: `total purchases ${p0}`, concept: 'PURCHASE', period };
+  if (has('STOCK') && (has('AVAILABLE') || asks) && !wantsView && !has('LOW')) return { kind: 'query', topic: 'stock', query: 'stock available', concept: 'STOCK' };
+  if (has('OUTSTANDING') && !wantsView) return { kind: 'query', topic: 'overdue', query: 'which customers have overdue payments', concept: 'OUTSTANDING' };
   if (has('LOW') && has('STOCK')) return { kind: 'query', topic: 'low_stock', query: 'low stock items', concept: 'STOCK' };
+  if (has('TRIAL_BALANCE')) return { kind: 'navigate', title: 'Trial Balance', concept: 'TRIAL_BALANCE' }; // first: "trial balance" must not fuzzily become the balance sheet
   if (has('BALANCE_SHEET')) return { kind: 'navigate', title: 'Balance Sheet', concept: 'BALANCE_SHEET' };
-  if (has('TRIAL_BALANCE')) return { kind: 'navigate', title: 'Trial Balance', concept: 'TRIAL_BALANCE' };
   if (has('DAYBOOK')) return { kind: 'navigate', title: 'Day Book', concept: 'DAYBOOK' };
   if (has('GST')) return { kind: 'navigate', title: 'GST Portal', concept: 'GST' };
   if (has('BANK')) return { kind: 'navigate', title: 'Bank Reconciliation', concept: 'BANK' };
@@ -231,9 +274,12 @@ function decideIntent(c, amounts, period, context) {
   }
   if (has('PROFIT') || has('LOSS')) return { kind: 'navigate', title: 'Profit & Loss A/c', concept: has('PROFIT') ? 'PROFIT' : 'LOSS' };
   if (has('EXPENSE')) return { kind: 'navigate', title: 'Profit & Loss A/c', concept: 'EXPENSE' };
-  if (has('STOCK')) return { kind: 'navigate', title: 'Stock Summary', concept: 'STOCK' };
+  if (has('STOCK') || has('STOCK_ITEM')) return { kind: 'navigate', title: 'Stock Summary', concept: 'STOCK' };
+  if (has('GROUP')) return { kind: 'navigate', title: 'Chart of Accounts', concept: 'GROUP' };
   if (has('LEDGER')) return { kind: 'navigate', title: 'Chart of Accounts', concept: 'LEDGER' };
-  if (has('SALES') || has('PURCHASE')) return { kind: 'navigate', title: 'Day Book', concept: has('SALES') ? 'SALES' : 'PURCHASE', note: 'register' };
+  if (noteVoucher || has('RETURN') || has('JOURNAL') || has('CONTRA')) return { kind: 'navigate', title: 'Day Book', concept: has('JOURNAL') ? 'JOURNAL' : has('CONTRA') ? 'CONTRA' : 'NOTE', note: 'register' };
+  if (has('SALES') || has('PURCHASE')) return { kind: 'navigate', title: has('SALES') ? 'Sales Register Report' : 'Purchase Register Report', concept: has('SALES') ? 'SALES' : 'PURCHASE', note: 'register' };
+  if (has('INVENTORY') || has('WAREHOUSE')) return { kind: 'navigate', title: 'Stock Summary', concept: 'STOCK' };
   if (has('PAYMENT') || has('RECEIPT')) return { kind: 'navigate', title: 'Day Book', concept: has('PAYMENT') ? 'PAYMENT' : 'RECEIPT', note: 'register' };
   if (has('DEBIT') || has('CREDIT')) return { kind: 'navigate', title: 'Trial Balance', concept: has('DEBIT') ? 'DEBIT' : 'CREDIT' };
   // "and last month?" — only a period was said: repeat the previous question with the new period
@@ -250,16 +296,17 @@ function decideIntent(c, amounts, period, context) {
 function interpret(text, context = null) {
   const original = String(text == null ? '' : text);
   if (original.length > 400) { const e = new Error('Please keep the command under 400 characters.'); e.status = 400; throw e; }
-  const norm = normalise(original);
-  const empty = { text: original, normalized: norm, languages: [], primary: null, mixed: false, supported: true, concepts: [], amounts: [], period: null, intent: { kind: 'unknown' }, confidence: 0 };
+  const { text: norm, corrections } = correctTerms(normalise(original));
+  const empty = { text: original, normalized: norm, languages: [], primary: null, mixed: false, supported: true, concepts: [], amounts: [], period: null, intent: { kind: 'unknown' }, confidence: 0, corrections: [] };
   if (!norm) return empty;
   const index = buildIndex();
   const tokens = tokenise(norm).map((t) => (isLatinWord(t) ? stripMarks(t) : t));
   const langs = describeLanguages(norm, tokens, index);
   const found = findConcepts(norm, tokens, index);
   const amounts = extractAmounts(original);
+  const money = parseMoney(original);
   const period = periodFrom(found);
-  const intent = decideIntent(found, amounts, period, context);
+  const intent = decideIntent(found, amounts, period, context, money);
   const conceptNames = Object.keys(found);
 
   // Text in a script we have no language for (Thai, Hebrew, Cyrillic ...) and nothing we can understand
@@ -268,13 +315,27 @@ function interpret(text, context = null) {
   if (intent.kind !== 'unknown' && intent.kind !== 'clarify') confidence = conceptNames.length >= 3 ? 0.95 : conceptNames.length === 2 ? 0.85 : 0.65;
   else if (intent.kind === 'clarify') confidence = 0.5;
   else if (conceptNames.length) confidence = 0.3;
+  // every misheard word that had to be corrected makes the reading a little less certain
+  if (corrections.length && confidence) confidence = Math.max(0.3, Math.round((confidence - 0.05 * corrections.length) * 100) / 100);
 
   // keep the conversation's language when this utterance carries no language evidence of its own (e.g. only a number or a name)
   const primary = langs.primary || (context && context.language ? { code: context.language, name: registry.languages[context.language]?.name, romanised: false } : null);
   return {
     text: original, normalized: norm, languages: langs.languages, primary, mixed: langs.mixed, supported,
-    unsupported_scripts: langs.unknownScripts, concepts: conceptNames, matched: found, amounts, period, intent, confidence
+    unsupported_scripts: langs.unknownScripts, concepts: conceptNames, matched: found, amounts, money, period, intent, confidence, corrections
   };
 }
 
-module.exports = { interpret, normalise, extractAmounts, tokenise, digitValue };
+/** Commonly misheard accounting words -> the intended word (lexicon CORRECTIONS). Whole words only; reports each change. */
+function correctTerms(norm) {
+  let text = norm;
+  const corrections = [];
+  for (const { heard, meant } of registry.corrections || []) {
+    const esc = heard.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'gu');
+    if (re.test(text)) { text = text.replace(re, meant); corrections.push({ heard, meant }); }
+  }
+  return { text, corrections };
+}
+
+module.exports = { interpret, normalise, extractAmounts, tokenise, digitValue, correctTerms };

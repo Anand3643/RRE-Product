@@ -666,6 +666,27 @@ const MIGRATIONS = [
          data BLOB NOT NULL
        )`
     ]
+  },
+  {
+    id: '027_voice_user_settings',
+    description: 'Voice assistant: each user’s spoken language, speech speed, microphone noise suppression, and an opt-in command history (kept 30 days, last 50). PostgreSQL: 011_voice_user_settings.sql',
+    sqliteOnly: true, // PostgreSQL: db/postgres/migrations/011_voice_user_settings.sql (row level security per company)
+    statements: [
+      "ALTER TABLE voice_prefs ADD COLUMN speak_language TEXT DEFAULT ''",
+      'ALTER TABLE voice_prefs ADD COLUMN speech_rate REAL DEFAULT 1',
+      'ALTER TABLE voice_prefs ADD COLUMN noise_suppression INTEGER DEFAULT 1',
+      'ALTER TABLE voice_prefs ADD COLUMN keep_history INTEGER DEFAULT 0',
+      `CREATE TABLE IF NOT EXISTS voice_history (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         username TEXT NOT NULL,
+         text TEXT NOT NULL,
+         status TEXT,
+         intent TEXT,
+         language TEXT,
+         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_voice_history_user ON voice_history(username, id)'
+    ]
   }
 ];
 

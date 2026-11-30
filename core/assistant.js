@@ -14,7 +14,7 @@ const { inr, r2 } = ins;
 const num = (n) => (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const norm = (q) => String(q || '').toLowerCase().replace(/[?!.,;:()"]/g, ' ').replace(/\s+/g, ' ').trim();
 const STOP = new Set(['which', 'what', 'who', 'the', 'for', 'and', 'with', 'from', 'that', 'this', 'our', 'have', 'has', 'are', 'was', 'offers', 'offer', 'supplier', 'suppliers', 'vendor', 'vendors', 'lowest', 'cheapest', 'cheap', 'price', 'prices', 'rate', 'best', 'purchase', 'buy', 'item', 'items', 'product', 'products', 'least', 'gives', 'give', 'sells', 'sell', 'show', 'tell', 'does', 'can', 'you']);
-const RESTRICTED = new Set(['profit', 'expenses', 'compare_expenses', 'why_expenses', 'cashflow', 'trend', 'health', 'summary']);
+const RESTRICTED = new Set(['tax_liability', 'profit', 'expenses', 'compare_expenses', 'why_expenses', 'cashflow', 'trend', 'health', 'summary']);
 
 function tableMd(cols, rows, limit = 5) {
   return rows.slice(0, limit).map((r) => '• ' + r.map((v, i) => (i === 0 ? `**${v}**` : v)).join(' · ')).join('\n');
@@ -43,6 +43,8 @@ function detectIntent(q) {
   if (has(/\b(predict|forecast|project|trend|trending)\b.*\b(sales|revenue|turnover|profit|profits|profitability|expenses)\b/) || has(/\b(sales|revenue|profit|expenses)\b.*\b(forecast|trend|next month|prediction)\b/)) return 'trend';
   if (has(/\b(health|business score|performance score|how is (my|the|our) (business|company)|how are we doing)\b/)) return 'health';
   if (has(/\b(summary|briefing|insights?|recommendations?|what should i (do|focus)|daily report)\b/)) return 'summary';
+  if (has(/\b(gst|vat|tax)\b.*\b(liabilit\w*|payable|to pay|owe|due)\b|\b(liabilit\w*|payable)\b.*\b(gst|vat|tax)\b/)) return 'tax_liability';
+  if (has(/\bstock\b.*\b(available|left|remaining|on hand|in hand)\b|\bhow much stock\b|\bstock available\b/)) return 'stock';
   if (has(/\btop\b.*\b(products?|items?)\b|\bbest[- ]sell|\bmost sold\b|\bbest selling\b/)) return 'top_products';
   if (has(/\b(supplier|vendor)s?\b.*\b(lowest|cheapest|least|best price|best rate)\b|\b(lowest|cheapest)\b.*\b(price|rate|purchase|supplier|vendor)/) || has(/\bwho (is|are)? ?(the )?cheapest\b/)) return 'supplier_price';
   if (has(/\b(running out|run out|low stock|out of stock|stock.*(low|finish|shortage)|need to reorder|reorder|shortage)\b/)) return 'low_stock';
@@ -52,6 +54,7 @@ function detectIntent(q) {
   if (has(/\bsales\b.*\b(by|per)\b.*\b(customer|party)/)) return 'sales_by_customer';
   if (has(/\bsales\b.*\b(by|per)\b.*\b(product|item)/)) return 'top_products';
   if (has(/\bsales\b.*\b(by|per)\b.*\bmonth/)) return 'sales_by_month';
+  if (has(/\b(purchases?|bought|purchased)\b/) && !has(/\b(cheapest|lowest|supplier offers)\b/)) return 'purchases';
   if (has(/\b(sales|revenue|turnover|sold|invoiced)\b/)) return 'sales';
   return null;
 }
@@ -73,6 +76,47 @@ async function ask(question, { perms = null, as_of } = {}) {
   const out = (o) => ({ intent, as_of: asOf, ...o, answer: o.answer + lagNote(asOf, ageDays) });
 
   switch (intent) {
+    case 'purchases': {
+      const p = await ins.parsePeriod(q, asOf, /\btoday\b/.test(q) ? 'today' : 'this month');
+      const net = await all(`SELECT COALESCE(SUM(e.debit_amount - e.credit_amount), 0) AS n FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id JOIN ledgers l ON l.id = e.ledger_id JOIN account_groups g ON g.id = l.group_id
+        WHERE g.name = 'Purchase Accounts' AND v.date >= ? AND v.date <= ?`, [p.from, p.to]);
+      const bills = await all(`SELECT p.name AS name, COUNT(*) AS n, COALESCE(SUM(v.total_amount), 0) AS total FROM vouchers v LEFT JOIN ledgers p ON p.id = v.party_ledger_id
+        WHERE v.voucher_type = 'Purchase' AND v.date >= ? AND v.date <= ? GROUP BY p.name ORDER BY total DESC`, [p.from, p.to]);
+      const count = bills.reduce((t, b) => t + Number(b.n), 0), gross = r2(bills.reduce((t, b) => t + Number(b.total), 0));
+      return out({ period: p, table: asTable(['Supplier', 'Bills', 'Value incl. GST (₹)'], bills.slice(0, 10).map((b) => [b.name || '(no party)', Number(b.n), r2(b.total)])),
+        answer: `**Purchases for ${p.label}:${inr(r2(net[0].n))}** (before GST) from ${count} purchase bill(s); including GST ${inr(gross)}.` +
+          (bills.length ? `\n\nTop suppliers:\n${tableMd(['n', 'a'], bills.map((b) => [b.name || '(no party)', inr(b.total)]), 3)}` : ''),
+        assumptions: ['Purchases = debits less credits on ledgers in the Purchase Accounts group (after purchase returns, before GST), dated in the period.'] });
+    }
+    case 'stock': {
+      const { calculateClosingStockValuation } = require('./accountingEngine');
+      const st = await calculateClosingStockValuation();
+      const item = await matchItem(q);
+      if (item) {
+        const it = st.items.find((i) => i.id === item.id);
+        if (it) return out({ table: asTable(['Item', 'On hand', 'Rate (₹)', 'Value (₹)'], [[it.name, it.closing_qty, r2(it.valuation_rate), r2(it.closing_val)]]),
+          answer: `**${it.name}: ${num(it.closing_qty)} ${it.uom_symbol || 'units'} in stock**, worth ${inr(r2(it.closing_val))} at ${inr(r2(it.valuation_rate))} each (weighted average).`, assumptions: ['Quantity = opening + received - issued, from posted vouchers.'] });
+      }
+      const rows = st.items.filter((i) => i.closing_qty > 0).sort((a, b) => b.closing_val - a.closing_val);
+      return out({ table: asTable(['Item', 'On hand', 'Value (₹)'], rows.slice(0, 15).map((i) => [i.name, i.closing_qty, r2(i.closing_val)])),
+        answer: `**Stock on hand is worth ${inr(r2(st.totalStockValuation))}** across ${rows.length} item(s) in stock.` + (rows.length ? `\n\nLargest by value:\n${tableMd(['n'], rows.map((i) => [i.name, `${num(i.closing_qty)} ${i.uom_symbol || ''}`.trim(), inr(r2(i.closing_val))]), 5)}` : ''),
+        assumptions: ['Valued at weighted average cost. Name an item ("how much of <item> is left") for that item alone.'] });
+    }
+    case 'tax_liability': {
+      const p = await ins.parsePeriod(q, asOf, 'this month');
+      const vat = /\bvat\b/.test(q);
+      const L = await all(`SELECT l.id, l.name FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE g.name = 'Duties & Taxes'`);
+      const pick = (re) => L.filter((l) => re.test(l.name.toLowerCase()));
+      const out_ = vat ? pick(/\bvat\b/).filter((l) => /output|payable|sales/.test(l.name.toLowerCase())) : pick(/^output\s+(cgst|sgst|igst|utgst)/);
+      const in_ = vat ? pick(/\bvat\b/).filter((l) => /input|receivable|purchase/.test(l.name.toLowerCase())) : pick(/^input\s+(cgst|sgst|igst|utgst)/);
+      if (vat && !out_.length && !in_.length) return out({ table: null, answer: '**There is no VAT in your books**: no VAT ledgers exist, and this company records GST. Ask "what is my GST liability" for the tax due.', assumptions: [] });
+      const sumOf = async (ids, sign) => { if (!ids.length) return 0; const r = await all(`SELECT COALESCE(SUM(${sign === 'cr' ? 'e.credit_amount - e.debit_amount' : 'e.debit_amount - e.credit_amount'}), 0) AS n FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id WHERE e.ledger_id IN (${ids.map(() => '?').join(',')}) AND v.date >= ? AND v.date <= ?`, [...ids, p.from, p.to]); return r2(r[0].n); };
+      const output = await sumOf(out_.map((l) => l.id), 'cr'), input = await sumOf(in_.map((l) => l.id), 'dr');
+      const net = r2(output - input), name = vat ? 'VAT' : 'GST';
+      return out({ period: p, table: asTable(['', 'Amount (₹)'], [[`Output ${name} (on sales)`, output], [`Input ${name} credit (on purchases)`, input], [net >= 0 ? `${name} payable` : 'Credit carried forward', Math.abs(net)]]),
+        answer: `**${name} ${net >= 0 ? 'payable' : 'credit carried forward'} for ${p.label}: ${inr(Math.abs(net))}** (output ${name} ${inr(output)} less input credit ${inr(input)}).`,
+        assumptions: [`From the ${name} ledgers under Duties & Taxes for vouchers dated in the period. Payments of ${name} already made to the government are not deducted here; check the ${name} return before filing.`] });
+    }
     case 'sales': {
       const p = await ins.parsePeriod(q, asOf, /\btoday\b/.test(q) ? 'today' : 'this month');
       const s = await ins.salesBreakdown(p.from, p.to);

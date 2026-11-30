@@ -28,4 +28,29 @@ router.post('/orders/:id/cancel', handle((req) => portal.cancelOrder(req.portal,
 router.get('/invoices', handle((req) => portal.listInvoices(req.portal, req.query)));
 router.get('/invoices/:id', handle((req) => portal.getInvoice(req.portal, id(req))));
 
+// ---- the voice assistant for customers: the same assistant, limited to THIS customer's own account (core/voice/portalVoice.js)
+const voice = require('../../core/voice');
+const portalVoice = require('../../core/voice/portalVoice');
+const stt = require('../../core/voice/stt');
+const asr = require('../../core/voice/asr');
+const { supportedReplyLanguages } = require('../../core/voice/responses');
+const voiceApi = require('../voice/voiceApi');
+router.get('/voice/capabilities', handle(async (req) => ({
+  understands: stt.languageList(), reply_languages: supportedReplyLanguages(),
+  providers: stt.describeProviders({ local: asr.status() }), speech_models: asr.status(),
+  prefs: await voice.getPrefs(req.user), mode: 'portal',
+  user: { username: req.user.username, role: 'Customer', customer: req.portal.party.name },
+  commands: portalVoice.commandsFor(),
+  notes: ['You can ask about your own orders, packages, invoices, quotations, payments and products. The assistant cannot see other customers or the company\'s accounts.']
+})));
+router.get('/voice/prefs', handle((req) => voice.getPrefs(req.user)));
+router.post('/voice/prefs', handle((req) => voice.setPrefs(req.user, req.body || {})));
+router.get('/voice/history', handle((req) => voice.history(req.user)));
+router.delete('/voice/history', handle((req) => voice.clearHistory(req.user)));
+router.post('/voice/execute', handle((req) => {
+  const b = req.body || {}; const conf = Number(b.asr_confidence);
+  return portalVoice.handle(b.text, b.context, req.portal, req.user, { asrConfidence: Number.isFinite(conf) ? conf : null });
+}));
+router.post('/voice/transcribe', voiceApi.rawAudio, voiceApi.transcribeHandler({ withNames: false }));
+
 module.exports = router;

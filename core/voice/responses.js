@@ -29,6 +29,42 @@ const PHRASES = {
   ko: { opening: '{target}을(를) 엽니다.', answer: '결과는 다음과 같습니다.', screen: '자세한 내용은 화면에 표시됩니다.', notUnderstood: '죄송합니다, 이해하지 못했습니다. 다시 말씀해 주세요.', confirm: '제가 들은 내용을 확인한 뒤 확정해 주세요.', denied: '현재 역할로는 허용되지 않습니다.', clarify: '어떤 전표 유형인가요?' }
 };
 
+// voice transactions and the second set of answers (same caveat: not yet reviewed by native speakers)
+const MORE_PHRASES = {
+  en: { prepared: 'Please check the entry, then confirm to save it.', needDetails: 'I need one more detail.', saved: 'Saved {voucher}.', notAvailable: 'That is not available in RRE.', lowConfidence: 'I am not sure I heard that correctly. Please check the text or say it again.', history: 'Opening the account of {name}.', calculator: 'There is no separate GST calculator; opening the Calculator.', exists: 'That ledger already exists.' },
+  hi: { prepared: 'प्रविष्टि जाँच लें, फिर सहेजने के लिए पुष्टि करें।', needDetails: 'मुझे एक और जानकारी चाहिए।', saved: '{voucher} सहेज दिया गया।', notAvailable: 'यह RRE में उपलब्ध नहीं है।', lowConfidence: 'मुझे यकीन नहीं कि मैंने सही सुना। कृपया पाठ जाँचें या फिर से बोलें।', history: '{name} का खाता खोल रहा हूँ।' },
+  ta: { prepared: 'பதிவைச் சரிபார்த்து, சேமிக்க உறுதிப்படுத்தவும்.', needDetails: 'இன்னும் ஒரு விவரம் தேவை.', saved: '{voucher} சேமிக்கப்பட்டது.', notAvailable: 'இது RRE-இல் இல்லை.', lowConfidence: 'சரியாகக் கேட்டேனா என்று உறுதியில்லை. உரையைச் சரிபார்க்கவும் அல்லது மீண்டும் சொல்லவும்.', history: '{name} கணக்கைத் திறக்கிறேன்.' },
+  te: { prepared: 'ఎంట్రీని తనిఖీ చేసి, సేవ్ చేయడానికి నిర్ధారించండి.', needDetails: 'నాకు మరో వివరం కావాలి.', saved: '{voucher} సేవ్ అయింది.', notAvailable: 'ఇది RREలో అందుబాటులో లేదు.', lowConfidence: 'నేను సరిగ్గా విన్నానో లేదో తెలియదు. దయచేసి పాఠ్యాన్ని తనిఖీ చేయండి లేదా మళ్లీ చెప్పండి.' },
+  ml: { prepared: 'എൻട്രി പരിശോധിച്ച്, സേവ് ചെയ്യാൻ സ്ഥിരീകരിക്കുക.', needDetails: 'ഒരു വിവരം കൂടി വേണം.', saved: '{voucher} സേവ് ചെയ്തു.', notAvailable: 'ഇത് RRE-ൽ ലഭ്യമല്ല.', lowConfidence: 'ശരിയായി കേട്ടോ എന്ന് ഉറപ്പില്ല. ദയവായി വാചകം പരിശോധിക്കുക അല്ലെങ്കിൽ വീണ്ടും പറയുക.' },
+  kn: { prepared: 'ನಮೂದನ್ನು ಪರಿಶೀಲಿಸಿ, ಉಳಿಸಲು ದೃಢೀಕರಿಸಿ.', needDetails: 'ಇನ್ನೊಂದು ವಿವರ ಬೇಕು.', saved: '{voucher} ಉಳಿಸಲಾಗಿದೆ.', notAvailable: 'ಇದು RRE ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ.', lowConfidence: 'ಸರಿಯಾಗಿ ಕೇಳಿದೆನೋ ಖಚಿತವಿಲ್ಲ. ದಯವಿಟ್ಟು ಪಠ್ಯವನ್ನು ಪರಿಶೀಲಿಸಿ ಅಥವಾ ಮತ್ತೆ ಹೇಳಿ.' },
+  ar: { prepared: 'راجع القيد ثم أكّد للحفظ.', needDetails: 'أحتاج إلى معلومة أخرى.', saved: 'تم حفظ {voucher}.', notAvailable: 'هذا غير متوفر في RRE.', lowConfidence: 'لست متأكدًا أنني سمعت ذلك بشكل صحيح. يرجى مراجعة النص أو إعادة القول.', history: 'جارٍ فتح حساب {name}.' }
+};
+for (const [code, p] of Object.entries(MORE_PHRASES)) if (PHRASES[code]) Object.assign(PHRASES[code], p);
+
+// returns, and phrases that were still English-only for some languages (same caveat: not yet reviewed by native speakers)
+const RETURN_PHRASES = {
+  en: { clarifyReturn: 'Is it a sales return (credit note) or a purchase return (debit note)?' },
+  hi: { clarifyReturn: 'यह बिक्री वापसी (क्रेडिट नोट) है या खरीद वापसी (डेबिट नोट)?', exists: 'यह खाता पहले से मौजूद है।' },
+  ta: { clarifyReturn: 'இது விற்பனை திருப்பம் (கிரெடிட் நோட்) அல்லது கொள்முதல் திருப்பம் (டெபிட் நோட்)?', exists: 'இந்தக் கணக்கு ஏற்கனவே உள்ளது.' },
+  te: { clarifyReturn: 'ఇది అమ్మకాల వాపసు (క్రెడిట్ నోట్) లేదా కొనుగోలు వాపసు (డెబిట్ నోట్)?', history: '{name} ఖాతాను తెరుస్తున్నాను.' },
+  ml: { clarifyReturn: 'ഇത് വിൽപ്പന റിട്ടേൺ (ക്രെഡിറ്റ് നോട്ട്) ആണോ വാങ്ങൽ റിട്ടേൺ (ഡെബിറ്റ് നോട്ട്) ആണോ?', history: '{name} അക്കൗണ്ട് തുറക്കുന്നു.' },
+  kn: { clarifyReturn: 'ಇದು ಮಾರಾಟ ವಾಪಸ್ (ಕ್ರೆಡಿಟ್ ನೋಟ್) ಅಥವಾ ಖರೀದಿ ವಾಪಸ್ (ಡೆಬಿಟ್ ನೋಟ್)?', history: '{name} ಖಾತೆಯನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.' },
+  ar: { clarifyReturn: 'هل هو مرتجع مبيعات (إشعار دائن) أم مرتجع مشتريات (إشعار مدين)؟', exists: 'هذا الحساب موجود بالفعل.', calculator: 'لا توجد حاسبة ضريبة منفصلة؛ جارٍ فتح الآلة الحاسبة.' }
+};
+for (const [code, p] of Object.entries(RETURN_PHRASES)) if (PHRASES[code]) Object.assign(PHRASES[code], p);
+
+// every user: module limits, search, and the customer portal (same caveat: not yet reviewed by native speakers)
+const USER_PHRASES = {
+  en: { deniedModule: 'Your account does not include {module}. Ask your administrator if you need it.', found: 'I found {count}. They are listed on screen.', notFound: 'I could not find anyone by that name. Please say the name again.', portalOnly: 'That is not available in your customer account. You can ask about your orders, packages, invoices, quotations, payments and products.', none: 'There is nothing to show yet.' },
+  hi: { deniedModule: 'आपके खाते में {module} शामिल नहीं है। ज़रूरत हो तो अपने व्यवस्थापक से पूछें।', found: '{count} मिले। वे स्क्रीन पर दिखाए गए हैं।', notFound: 'उस नाम से कोई नहीं मिला। कृपया नाम फिर से बोलें।', portalOnly: 'यह आपके ग्राहक खाते में उपलब्ध नहीं है। आप अपने ऑर्डर, पैकेज, बिल, कोटेशन, भुगतान और उत्पादों के बारे में पूछ सकते हैं।', none: 'अभी दिखाने के लिए कुछ नहीं है।' },
+  ta: { deniedModule: 'உங்கள் கணக்கில் {module} இல்லை. தேவைப்பட்டால் நிர்வாகியிடம் கேளுங்கள்.', found: '{count} கிடைத்தன. அவை திரையில் உள்ளன.', notFound: 'அந்தப் பெயரில் யாரும் இல்லை. பெயரை மீண்டும் சொல்லுங்கள்.', portalOnly: 'இது உங்கள் வாடிக்கையாளர் கணக்கில் இல்லை. உங்கள் ஆர்டர்கள், பார்சல்கள், பில்கள், கொட்டேஷன்கள், கட்டணங்கள், பொருட்கள் பற்றிக் கேட்கலாம்.', none: 'இப்போது காட்ட எதுவும் இல்லை.' },
+  te: { deniedModule: 'మీ ఖాతాలో {module} లేదు. అవసరమైతే మీ నిర్వాహకుడిని అడగండి.', found: '{count} దొరికాయి. అవి స్క్రీన్‌పై ఉన్నాయి.', notFound: 'ఆ పేరుతో ఎవరూ దొరకలేదు. దయచేసి పేరు మళ్లీ చెప్పండి.', portalOnly: 'ఇది మీ కస్టమర్ ఖాతాలో అందుబాటులో లేదు.', none: 'ప్రస్తుతం చూపడానికి ఏమీ లేదు.' },
+  ml: { deniedModule: 'നിങ്ങളുടെ അക്കൗണ്ടിൽ {module} ഇല്ല. ആവശ്യമെങ്കിൽ അഡ്മിനിസ്ട്രേറ്ററോട് ചോദിക്കുക.', found: '{count} കണ്ടെത്തി. അവ സ്ക്രീനിൽ ഉണ്ട്.', notFound: 'ആ പേരിൽ ആരെയും കണ്ടെത്തിയില്ല. പേര് വീണ്ടും പറയൂ.', portalOnly: 'ഇത് നിങ്ങളുടെ ഉപഭോക്തൃ അക്കൗണ്ടിൽ ലഭ്യമല്ല.', none: 'ഇപ്പോൾ കാണിക്കാൻ ഒന്നുമില്ല.' },
+  kn: { deniedModule: 'ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ {module} ಇಲ್ಲ. ಅಗತ್ಯವಿದ್ದರೆ ನಿರ್ವಾಹಕರನ್ನು ಕೇಳಿ.', found: '{count} ಸಿಕ್ಕಿವೆ. ಅವು ಪರದೆಯ ಮೇಲಿವೆ.', notFound: 'ಆ ಹೆಸರಿನಲ್ಲಿ ಯಾರೂ ಸಿಗಲಿಲ್ಲ. ಹೆಸರನ್ನು ಮತ್ತೆ ಹೇಳಿ.', portalOnly: 'ಇದು ನಿಮ್ಮ ಗ್ರಾಹಕ ಖಾತೆಯಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ.', none: 'ಈಗ ತೋರಿಸಲು ಏನೂ ಇಲ್ಲ.' },
+  ar: { deniedModule: 'حسابك لا يشمل {module}. اطلب ذلك من المسؤول إذا احتجت إليه.', found: 'وجدت {count}. القائمة معروضة على الشاشة.', notFound: 'لم أجد أحدًا بهذا الاسم. يرجى قول الاسم مرة أخرى.', portalOnly: 'هذا غير متاح في حساب العميل. يمكنك السؤال عن طلباتك وشحناتك وفواتيرك وعروض الأسعار والمدفوعات والمنتجات.', none: 'لا يوجد شيء لعرضه بعد.' }
+};
+for (const [code, p] of Object.entries(USER_PHRASES)) if (PHRASES[code]) Object.assign(PHRASES[code], p);
+
 // Display names for places the assistant opens that have no word in the lexicon
 const TITLE_NAMES = { 'Day Book': 'Day Book', 'Bills Outstandings': 'Bills Outstandings', 'Profit & Loss A/c': 'Profit & Loss A/c', 'Live Business Dashboard': 'Dashboard', 'Chart of Accounts': 'Chart of Accounts' };
 
