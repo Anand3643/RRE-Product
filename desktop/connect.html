@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+  <title>Connect to a server</title>
+  <style>
+    :root { --bg: #0a192f; --card: #112240; --ink: #e6edff; --sub: #9fb0d8; --line: #233554; --accent: #f5a524; --ok: #34d399; --bad: #fb7185; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 13px/1.5 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+    main { padding: 20px 22px; }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    p { margin: 0 0 12px; color: var(--sub); }
+    label { display: block; font-weight: 600; margin: 10px 0 4px; }
+    input { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: #0d1b33; color: var(--ink); font: inherit; }
+    input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    button { padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: #17305a; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #1a1205; }
+    button:disabled { opacity: .5; cursor: default; }
+    #msg { margin-top: 12px; min-height: 20px; }
+    .ok { color: var(--ok); } .bad { color: var(--bad); }
+    .note { margin-top: 14px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--sub); font-size: 12px; }
+    code { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Connect to an RRE server</h1>
+    <p id="current">Checking the current connection…</p>
+    <label for="url">Server address</label>
+    <input id="url" type="url" placeholder="https://rre.example.com   or   http://192.168.1.20:4000" autocomplete="off" spellcheck="false">
+    <div class="row">
+      <button id="test" type="button">Test</button>
+      <button id="save" type="button" class="primary" disabled>Connect &amp; restart</button>
+      <button id="local" type="button">Use this computer only</button>
+      <button id="cancel" type="button">Cancel</button>
+    </div>
+    <div id="msg" role="status" aria-live="polite"></div>
+    <div class="note">
+      Every computer connected to the same server works on the <b>same books</b>. Internet servers must use <code>https://</code>;
+      plain <code>http://</code> is accepted only for a computer on your own network (e.g. an office PC).
+      “Use this computer only” keeps separate books on this PC, as before.
+    </div>
+  </main>
+  <script src="connect.js"></script>
+</body>
+</html>

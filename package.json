@@ -107,6 +107,7 @@
     "files": [
       "build-info.json",
       "main.js",
+      "desktop/**/*",
       "server.js",
       "tally.ini",
       "tally_icon.ico",

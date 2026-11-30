@@ -65,6 +65,13 @@ The fix is not in the browser: **every device must talk to the same server, and 
 7. From then on, **do not enter data in the old local copy** (`http://127.0.0.1:4000` on this PC): it is a separate database. To use
    RRE on this PC, open the https address like every other device - or set `RRE_DB=postgres` in this PC's `.env` so the local
    server also uses the central database.
+8. **The desktop app (RRE Entries.exe) on each computer**: menu **Connection -> Connect to a server...**, type the https address,
+   **Test**, then **Connect & restart**. From then on the app opens that server (the same books as every other device) and does
+   not start its own local server or database. The address is kept in `%APPDATA%\TallyPrimeGold\desktop.json` (or set
+   `RRE_SERVER_URL`). An internet address must be `https://`; plain `http://` is accepted only for a computer on your own network
+   (for example an office PC that runs the server for the others: `http://192.168.1.20:4000`). If the server cannot be reached at
+   start-up, the app offers Retry, Change server, or "Use this computer for now" (this PC's separate local books, labelled as such
+   in the title bar). **Connection -> Use this computer only** goes back to the local books; nothing on the server changes.
 
 ## Who sees what (the same in the cloud)
 

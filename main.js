@@ -1,5 +1,5 @@
 process.env.NODE_ENV = process.env.NODE_ENV || 'production';
-const { app, BrowserWindow, Menu, dialog, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, globalShortcut, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -17,6 +17,8 @@ try {
 
 let mainWindow = null;
 let serverInfo = { port: 4000, host: '127.0.0.1' };
+let remoteUrl = null;      // the RRE server this app works with (null: its own server on this computer)
+let localFallback = false; // the saved server could not be reached and the person chose this computer's books for now
 
 // Runtime File Logging in %APPDATA%\TallyPrimeGold\desktop_runtime.log
 const appDataRoot = process.env.APPDATA || (process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'AppData', 'Roaming') : '.');
@@ -29,6 +31,8 @@ function logDesktop(...args) {
   try { fs.appendFileSync(logFilePath, line); } catch (e) {}
   console.log(...args);
 }
+
+const connection = require('./desktop/connection');
 
 process.on('uncaughtException', (err) => {
   logDesktop('[FATAL UNCAUGHT]', err.stack || err.message);
@@ -172,6 +176,19 @@ async function createWindow() {
       ]
     },
     {
+      label: 'Connection',
+      submenu: [
+        { label: remoteUrl ? 'Connected to ' + remoteUrl : localFallback ? 'This computer only (server not reachable)' : 'Books on this computer only', enabled: false },
+        { type: 'separator' },
+        { label: 'Connect to a server…', click: () => openConnectWindow(false) },
+        { label: 'Use this computer only', enabled: !!(remoteUrl || connection.readServerUrl(logDir)), click: async () => {
+          const { response } = await dialog.showMessageBox(mainWindow, { type: 'question', buttons: ['Use this computer', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
+            message: 'Stop using the server and open the books kept on this computer?', detail: 'Nothing on the server is changed. RRE restarts.' });
+          if (response === 0) { connection.saveServerUrl(logDir, null); app.relaunch(); app.exit(0); }
+        } }
+      ]
+    },
+    {
       label: 'Help',
       submenu: [
         {
@@ -188,7 +205,7 @@ async function createWindow() {
               type: 'info',
               title: 'About RRE Entries',
               message: 'RRE Entries (V5 Edition) — Enterprise Suite',
-              detail: 'RRE Entries (V5 Edition)\nMode: 100% Offline Standalone (No Internet Required)\nData Storage: Local PC SQLite (company.db)\nCompany No: 100000 | Tamil Nadu (33)\nXML Data Sync Port: 9000 (Open Interoperability)\nFull double-entry integrity & Indian GST statutory compliance.\n\nLegal Notice: Tally, TallyPrime, and Tally.ERP 9 are registered trademarks of Tally Solutions Pvt. Ltd. RRE Entries is an independent product developed by RRE and is not affiliated with or endorsed by Tally Solutions Pvt. Ltd.'
+              detail: 'RRE Entries (V5 Edition)\n' + (remoteUrl ? 'Mode: connected to ' + remoteUrl + '\nData Storage: the server\'s central database' : 'Mode: this computer (works offline)\nData Storage: Local PC SQLite (company.db)') + '\nCompany No: 100000 | Tamil Nadu (33)\nXML Data Sync Port: 9000 (Open Interoperability)\nFull double-entry integrity & Indian GST statutory compliance.\n\nLegal Notice: Tally, TallyPrime, and Tally.ERP 9 are registered trademarks of Tally Solutions Pvt. Ltd. RRE Entries is an independent product developed by RRE and is not affiliated with or endorsed by Tally Solutions Pvt. Ltd.'
             });
           }
         },
@@ -215,7 +232,11 @@ async function createWindow() {
   const menu = Menu.buildFromTemplate(menuTemplate);
   Menu.setApplicationMenu(menu);
 
-  const targetUrl = `http://${serverInfo.host}:${serverInfo.port}`;
+  const targetUrl = remoteUrl || `http://${serverInfo.host}:${serverInfo.port}`;
+  mainWindow.setTitle(remoteUrl ? `RRE Entries — ${new URL(remoteUrl).host}` : localFallback ? 'RRE Entries — this computer only (server not reachable)' : 'RRE Entries');
+  const sameOrigin = (u) => { try { return new URL(u).origin === new URL(targetUrl).origin; } catch (e) { return false; } };
+  mainWindow.webContents.on('will-navigate', (e, u) => { if (!sameOrigin(u) && !u.startsWith('file:')) { e.preventDefault(); shell.openExternal(u); } });
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => { if (sameOrigin(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
   let loadRetries = 0;
 
   // Auto-retry UI load on slow initial cold boot (up to 4 retries, then fallback to local file)
@@ -229,6 +250,9 @@ async function createWindow() {
           mainWindow.loadURL(targetUrl);
         }
       }, 1000);
+    } else if (remoteUrl) {
+      logDesktop('[Electron] The server stopped answering.');
+      dialog.showMessageBox(mainWindow, { type: 'warning', title: 'Server not reachable', message: 'The server ' + remoteUrl + ' is not answering.', detail: 'Check the internet connection, then use View > Reload. Nothing was saved on this computer.' });
     } else {
       logDesktop('[Electron] Max retries reached. Loading local file fallback...');
       const localFile = path.join(__dirname, 'public', 'index.html');
@@ -261,6 +285,30 @@ async function createWindow() {
   });
 }
 
+let connectWindow = null;
+/** the "Connect to a server" window (desktop/connect.html). startup: no main window behind it yet (quit when it is closed unsaved) */
+function openConnectWindow(startup) {
+  return new Promise((resolve) => {
+    if (connectWindow && !connectWindow.isDestroyed()) { connectWindow.focus(); return resolve(); }
+    connectWindow = new BrowserWindow({ width: 560, height: 430, resizable: false, minimizable: false, maximizable: false, title: 'Connect to a server',
+      parent: startup ? undefined : mainWindow || undefined, modal: !startup && !!mainWindow, backgroundColor: '#0a192f', autoHideMenuBar: true,
+      icon: path.join(__dirname, 'rre_icon.ico'), webPreferences: { preload: path.join(__dirname, 'desktop', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    connectWindow.setMenu(null);
+    connectWindow.loadFile(path.join(__dirname, 'desktop', 'connect.html'));
+    connectWindow.on('closed', () => { connectWindow = null; if (startup && !mainWindow) app.quit(); resolve(); });
+  });
+}
+function registerConnectionIpc() {
+  ipcMain.handle('rre:get-connection', () => ({ server_url: remoteUrl || connection.readServerUrl(logDir) || null }));
+  ipcMain.handle('rre:test-server', (e, url) => connection.probeServer(url));
+  ipcMain.handle('rre:save-server', async (e, url) => {
+    if (url) { const r = await connection.probeServer(url); if (!r.ok) return r; connection.saveServerUrl(logDir, r.url); logDesktop('[Electron] Server saved: ' + r.url); }
+    else { connection.saveServerUrl(logDir, null); logDesktop('[Electron] Server removed: this computer only'); }
+    app.relaunch(); app.exit(0);
+    return { ok: true };
+  });
+}
+
 // Single instance lock
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -277,7 +325,25 @@ if (!gotTheLock) {
 
   app.whenReady().then(async () => {
     logDesktop('[Electron] App ready event fired.');
-    await startBackendServer();
+    registerConnectionIpc();
+    const saved = connection.readServerUrl(logDir);
+    if (saved) {
+      // connected to a server: its books, not this computer's (the local server and database are not started)
+      for (;;) {
+        logDesktop('[Electron] Checking the server ' + saved + ' ...');
+        const r = await connection.probeServer(saved);
+        if (r.ok) { remoteUrl = r.url; logDesktop('[Electron] Using the server ' + r.url); break; }
+        logDesktop('[Electron] Server not reachable: ' + r.error);
+        const { response } = await dialog.showMessageBox({ type: 'warning', title: 'Server not reachable', message: 'RRE cannot reach your server.',
+          detail: r.error + '\n\nRetry, choose another server, or open the books kept on THIS computer for now (they are separate from the server\'s).',
+          buttons: ['Retry', 'Change server…', 'Use this computer for now', 'Quit'], defaultId: 0, cancelId: 3, noLink: true });
+        if (response === 0) continue;
+        if (response === 1) { await openConnectWindow(true); return; }
+        if (response === 2) { localFallback = true; break; }
+        app.quit(); return;
+      }
+    }
+    if (!remoteUrl) await startBackendServer();
     createWindow();
 
     app.on('activate', () => {
