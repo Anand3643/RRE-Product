@@ -12,6 +12,7 @@ const path = require('path');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rre_companies_test_'));
 process.env.RRE_DATA_ROOT = root;
 delete process.env.RRE_DATA_DIR;
+process.env.RRE_DEMO_DATA = '1'; // a new installation starts empty; this suite works on the built-in sample company (never on the real data)
 
 const { startServer } = require('./server');
 const { initDb, get, all, run } = require('./core/db');
@@ -63,11 +64,12 @@ async function main() {
   assert(listBackups().length === 1, 'Company A has one backup');
 
   console.log('\n--- 2. Creating a company ---');
+  const firstCo = await get('SELECT name FROM company_info LIMIT 1'); // the first company's own name (not one particular company's)
   const good = { name: 'Second Traders', owner_username: 'owner2', owner_password: 'Secret#12345', owner_full_name: 'Second Owner', financial_year_from: '2026-04-01', state: 'Karnataka', state_code: '29' };
   assert((await req('POST', '/api/companies', { token: clerkA, body: good })).status === 403, 'Data Entry cannot create a company');
   assert((await req('POST', '/api/companies', { token: null, body: good })).status === 401, 'Anonymous cannot create a company');
   for (const [label, b] of [['short name', { ...good, name: 'x' }], ['bad username', { ...good, owner_username: 'a b' }], ['short password', { ...good, owner_password: 'short' }], ['common password', { ...good, owner_password: 'Password123' }],
-    ['bad FY date', { ...good, financial_year_from: '2026-13-40' }], ['bad GSTIN', { ...good, gstin: '27AAPFU0939F1Z' }], ['duplicate of the first company', { ...good, name: 'rre tally' }]])
+    ['bad FY date', { ...good, financial_year_from: '2026-13-40' }], ['bad GSTIN', { ...good, gstin: '27AAPFU0939F1Z' }], ['duplicate of the first company', { ...good, name: String(firstCo.name).toLowerCase() }]])
     assert([400, 409].includes((await req('POST', '/api/companies', { token: adminA, body: b })).status), `Rejected: ${label}`);
   assert(fs.readdirSync(root).filter((f) => /^\d{6}$/.test(f)).length === 1, 'Rejected requests created no folders');
   const t0 = Date.now();

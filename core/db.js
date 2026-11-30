@@ -36,14 +36,17 @@ dbPath = path.resolve(dataDir, 'company.db');
 // If the original company's database is missing or empty, copy a pre-seeded one from candidate resources
 // (not with the central database: there, no SQLite file is ever used, so none is made on the server's disk - except in the
 // PostgreSQL TEST mode RRE_PG_IMPORT_SQLITE=1, which loads this prepared copy into the test database)
-const needsSeed = (process.env.RRE_DB !== 'postgres' || process.env.RRE_PG_IMPORT_SQLITE === '1') && activeCompany === paths.DEFAULT_COMPANY && (!fs.existsSync(dbPath) || (fs.existsSync(dbPath) && fs.statSync(dbPath).size < 1000));
+// A NEW installation starts with an empty company of its own: an existing database is copied in ONLY
+//  - when RRE_SEED_DB names one explicitly, or
+//  - for the automated tests (RRE_DATA_DIR = a throwaway test folder, never in the installed app), from the developer's data/100000.
+// (The installed app used to copy whatever database was bundled next to it: the business data and user accounts of the computer the
+// installer was built on.)
+const seedAllowed = !!process.env.RRE_SEED_DB || (singleFolderMode && !paths.isPackaged);
+const needsSeed = seedAllowed && (process.env.RRE_DB !== 'postgres' || process.env.RRE_PG_IMPORT_SQLITE === '1') && activeCompany === paths.DEFAULT_COMPANY && (!fs.existsSync(dbPath) || (fs.existsSync(dbPath) && fs.statSync(dbPath).size < 1000));
 if (needsSeed) {
-  const candidateSeeds = [
-    process.resourcesPath ? path.join(process.resourcesPath, 'data', '100000', 'company.db') : null,
-    path.join(__dirname, '..', 'data', '100000', 'company.db'),
-    path.join(__dirname, 'data', '100000', 'company.db'),
-    path.resolve('data', '100000', 'company.db')
-  ].filter(Boolean);
+  const candidateSeeds = process.env.RRE_SEED_DB
+    ? [path.resolve(process.env.RRE_SEED_DB)]
+    : [path.join(__dirname, '..', 'data', '100000', 'company.db')];
 
   for (const seedCandidate of candidateSeeds) {
     if (fs.existsSync(seedCandidate) && path.resolve(seedCandidate) !== dbPath) {
@@ -590,7 +593,15 @@ async function initDb() {
   await run('CREATE INDEX IF NOT EXISTS idx_user_logins_user ON user_logins(user_id)');
   await run('CREATE INDEX IF NOT EXISTS idx_user_logins_time ON user_logins(login_time)');
 
+  // a brand-new installation: an EMPTY company of its own (standard groups and core ledgers, no sample customers, stock or vouchers);
+  // the sample data is still one click away (Load demo data). RRE_DEMO_DATA=1 starts with the samples instead.
+  const freshInstall = !Number((await get('SELECT COUNT(*) AS c FROM company_info')).c);
   await seedTallyMasters();
+  if (freshInstall && process.env.RRE_DEMO_DATA !== '1') {
+    await resetCleanCompany({ backup: false, fresh: true });
+    await run("UPDATE company_info SET name = 'My Company', formal_name = 'My Company'");
+    console.log('[Tally Core DB] New installation: an empty company was created (rename it and enter its details in Company settings).');
+  }
   await seedStandardTallyLedgers();
   await seedDefaultUsers(); // security columns, first-run administrator, and account hardening for existing databases
 }
@@ -1466,7 +1477,8 @@ async function getLoginAuditTrail(limit = 50) {
   return await all('SELECT * FROM user_logins ORDER BY login_time DESC LIMIT ?', [limit]);
 }
 
-async function resetCleanCompany() {
+async function resetCleanCompany(opts = {}) {
+  if (opts.backup !== false) {
   console.log('[Tally Core DB] Creating pre-reset safety backup...');
   try {
     if (PG) await pgSafetySnapshot('before-reset');
@@ -1476,6 +1488,7 @@ async function resetCleanCompany() {
     }
   } catch (bErr) {
     console.warn('[Disaster Recovery] Auto-backup notice:', bErr.message);
+  }
   }
 
   console.log('[Tally Core DB] Resetting Company to Clean Production Slate...');
@@ -1490,6 +1503,10 @@ async function resetCleanCompany() {
   await run('DELETE FROM vouchers');
   await run('DELETE FROM stock_items');
   await run('DELETE FROM ledgers');
+  if (opts.fresh) { // a new installation: no sample warehouses, cost centres or stock groups either
+    await run('DELETE FROM godowns'); await run('DELETE FROM cost_centres'); await run('DELETE FROM stock_groups');
+    await run("INSERT INTO stock_groups (id, name) VALUES (1, 'Primary')");
+  }
   await run('PRAGMA foreign_keys = ON');
 
   // Insert standard units if missing

@@ -117,8 +117,9 @@
       "modules/**/*",
       "public/**/*",
       "ocr/**/*",
-      "data/**/*",
-      "!data/**/inventory/**",
+      "!data/**",
+      "!.env",
+      "!.env.*",
       "inventory-app/**/*",
       "!inventory-app/backend/.venv/**",
       "!inventory-app/frontend/node_modules/**",
@@ -136,7 +137,6 @@
       "inventory-app/**/*"
     ],
     "extraResources": [
-      "data/**/*",
       "tally.ini",
       "tally_icon.ico",
       "rre_icon.ico"
