@@ -669,9 +669,6 @@ function exportReport(format) {
     const isInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(tag);
     const modalOpen = document.querySelector('.modal-backdrop:not(.hidden)');
 
-    if (e.key === 'Escape' && !modalOpen && view === 'view-quotation-editor') {
-      e.preventDefault(); e.stopImmediatePropagation(); openQuotations(); return;
-    }
     if (e.altKey && (e.key === 'n' || e.key === 'N') && view !== 'view-login') {
       e.preventDefault(); e.stopImmediatePropagation(); openQuotationEditor(); return;
     }

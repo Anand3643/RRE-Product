@@ -100,7 +100,7 @@
       <div id="sp-tabs" role="tablist"></div><div id="sp-body"></div>`;
     document.body.appendChild(fab); document.body.appendChild(panel);
     $('sp-close').addEventListener('click', close);
-    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    // Esc closes the panel through ext/nav.js (the one Esc handler)
   }
   function tabs() {
     const list = [['ask', 'Ask'], ['faqs', 'FAQs'], ['tickets', 'My tickets']].concat(S.manager ? [['manage', 'Manage']] : []);

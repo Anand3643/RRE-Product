@@ -229,7 +229,9 @@ async function main() {
   const themeZ = [...fs.readFileSync(path.join(__dirname, 'public/theme/aurora.css'), 'utf8').matchAll(/#vx-(?:btn|panel)\s*\{[^}]*z-index:\s*(\d+)/g)].map((m) => Number(m[1]));
   assert(themeZ.length && themeZ.every((z) => z > overlayZ), `The Aurora theme keeps the button and panel above them too (z ${themeZ.join(', ')})`);
   assert(/\/portal\/voice/.test(js) && /RREPortal/.test(js), 'The panel uses the customer endpoints and opens portal screens for customers');
-  assert(/aria-label/.test(js) && /Escape/.test(js), 'Keyboard and screen-reader support (labels, Escape closes)');
+  // Escape goes through the one central handler (ext/nav.js), which calls the panel's escape(): settings first, then the panel
+  const navJs = fs.readFileSync(path.join(__dirname, 'public/ext/nav.js'), 'utf8');
+  assert(/aria-label/.test(js) && /window\.RREVoice = \{[\s\S]{0,120}escape:/.test(js) && /#vx-panel[^\n]*RREVoice\.escape/.test(navJs), 'Keyboard and screen-reader support (labels, Escape closes)');
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===`);
   process.exit(failed ? 1 : 0);

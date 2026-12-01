@@ -103,11 +103,24 @@
       m.innerHTML = '<div class="bg-white rounded-xl shadow-2xl max-w-3xl w-full border border-slate-300 overflow-hidden text-xs" role="dialog" aria-modal="true"><div id="dd-head" class="bg-[#1f3a52] text-white px-5 py-3 font-bold flex justify-between items-center gap-3"></div><div id="dd-body" class="p-4 max-h-[75vh] overflow-y-auto"></div></div>';
       document.body.appendChild(m);
       m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-dd-close]')) hideModal(); });
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !m.classList.contains('hidden')) { e.stopPropagation(); hideModal(); } }, true);
     }
     return m;
   }
   function hideModal() { const m = document.getElementById('ddModal'); if (m) m.classList.add('hidden'); }
+  // the windows opened one inside the other (a group, its sub-group, an item ...): Esc goes back one of them at a time (ext/nav.js)
+  const trail = []; let shown = null, replaying = false;
+  function track(fn) {
+    if (replaying) return;
+    const m = document.getElementById('ddModal');
+    if (m && !m.classList.contains('hidden') && shown) trail.push(shown); else trail.length = 0; // opened fresh: a new trail
+    shown = fn;
+  }
+  window.RREDrill = {
+    back() {
+      if (trail.length) { const fn = trail.pop(); shown = fn; replaying = true; try { fn(); } finally { replaying = false; } return; }
+      trail.length = 0; shown = null; hideModal();
+    }
+  };
   function showModal(title, sub, bodyHtml) {
     const m = modal();
     m.querySelector('#dd-head').innerHTML = `<div class="min-w-0"><div class="truncate">${title}</div>${sub ? `<div class="text-[10px] font-normal text-slate-300">${sub}</div>` : ''}</div><button type="button" data-dd-close class="text-slate-300 hover:text-white text-base" aria-label="Close">✕</button>`;
@@ -120,6 +133,7 @@
   // ------------------------------------------------------------------ a group: its sub-groups and ledgers with balances
   // Income and expense groups show the report period's amounts (as the Profit & Loss does); all others the balance on the date.
   async function openGroup(name, opts = {}) {
+    track(() => openGroup(name, opts));
     showModal(`Group: ${esc(name)}`, 'Loading…', '<div class="p-6 text-center text-slate-500">Loading…</div>');
     try {
       const per = period(), from = opts.from || per.from, to = opts.to || per.to;
@@ -159,6 +173,7 @@
 
   // ------------------------------------------------------------------ a stock item: its movements, each linked to its voucher
   async function openItem(id, opts = {}) {
+    track(() => openItem(id, opts));
     modalCtx = null;
     showModal('Stock item', 'Loading…', '<div class="p-6 text-center text-slate-500">Loading…</div>');
     try {

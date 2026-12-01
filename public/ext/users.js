@@ -64,8 +64,8 @@
   }
 
   function root() { return document.getElementById('um-root'); }
-  function close() { const r = root(); if (r) r.remove(); const d = document.getElementById('um-dlg'); if (d) d.remove(); document.removeEventListener('keydown', onKey, true); }
-  function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); const d = document.getElementById('um-dlg'); if (d) d.remove(); else close(); } }
+  // Esc is handled centrally (ext/nav.js): it closes the open dialog first, then this window - one level per press
+  function close() { const r = root(); if (r) r.remove(); const d = document.getElementById('um-dlg'); if (d) d.remove(); }
 
   async function open() {
     css(); close();
@@ -74,7 +74,6 @@
     const r = document.createElement('div'); r.id = 'um-root'; r.setAttribute('role', 'dialog'); r.setAttribute('aria-modal', 'true'); r.setAttribute('aria-label', 'User management');
     r.innerHTML = '<div id="um"></div>'; document.body.appendChild(r);
     r.addEventListener('mousedown', (e) => { if (e.target === r) close(); });
-    document.addEventListener('keydown', onKey, true);
     tab = 'people'; filter = 'all'; query = '';
     try { const c = await api('GET', '/auth/config'); meta.mail = !!c.data.mail_configured; meta.guest = !!c.data.guest_access; } catch (e) { /* shown below */ }
     try { const mj = await api('GET', '/auth/modules'); meta.modules = mj.data; meta.extras = mj.extras || []; } catch (e) { meta.modules = []; }

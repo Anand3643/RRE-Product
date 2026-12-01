@@ -36,11 +36,10 @@
     if (o.drawer) root().querySelectorAll('.ov.right').forEach((x) => x.remove()); // one side panel at a time
     const ov = document.createElement('div'); ov.className = `ov ${o.drawer ? 'right' : ''}`;
     ov.innerHTML = o.drawer ? `<div class="drawer" role="dialog" aria-label="${esc(title)}">${body}</div>` : `<div class="card dlg ${o.wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="row between mb"><h2 style="margin:0;font-size:15px">${esc(title)}</h2><button class="btn flat sm" data-x aria-label="Close">✕</button></div>${body}</div>`;
-    const close = () => { ov.remove(); root().removeEventListener('keydown', onKey); };
-    const onKey = (e) => { if (e.key === 'Escape' && ov === [...root().querySelectorAll('.ov')].pop()) close(); };
+    const close = () => { ov.remove(); }; ov._close = close; // Esc: ext/nav.js closes the top dialog (escape() below)
     ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
     ov.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) close(); });
-    root().addEventListener('keydown', onKey); root().appendChild(ov); icons();
+    root().appendChild(ov); icons();
     const first = ov.querySelector('input:not([type=hidden]),select,textarea'); if (first && !o.drawer) first.focus();
     return { el: ov, close };
   }
@@ -82,7 +81,6 @@
     window.addEventListener('keydown', (e) => {
       if (!root() || !root().classList.contains('open') || root().contains(e.target)) return;
       e.stopPropagation();
-      if (e.key === 'Escape') { const ovs = root().querySelectorAll('.ov'); if (ovs.length) ovs[ovs.length - 1].remove(); e.preventDefault(); }
     }, true);
     el.tabIndex = -1; icons();
   }
@@ -95,13 +93,18 @@
       view().innerHTML = `<div class="sp-wrap card">${empty('Cannot open the portal', e.message, '<button class="btn" id="pt-retry">Try again</button>')}</div>`; const r = view().querySelector('#pt-retry'); if (r) r.onclick = open; return;
     }
     root().querySelector('#pt-name').textContent = S.me.full_name || S.me.username; root().querySelector('#pt-cust').textContent = S.me.customer.name;
-    loadCart(); updateCartBadge(); go('home');
+    loadCart(); updateCartBadge(); trail.length = 0; S.route = null; go('home');
   }
   function waitForPasswordChange() { const t = setInterval(() => { if (!document.getElementById('acct-overlay')) { clearInterval(t); open(); } }, 600); }
   function close() { const r = root(); if (r) r.remove(); S.me = null; S.q = {}; }
   function signOut() { close(); if (typeof window.handleLogout === 'function') window.handleLogout(); else if (typeof window.startWithFreshLogin === 'function') window.startWithFreshLogin(); }
 
-  function go(route, param = null) {
+  function go(route, param = null, back = false) {
+    if (!back && S.route && (S.route !== route || String(S.param) !== String(param))) {
+      const i = trail.findIndex((t) => t.route === route && String(t.param) === String(param));
+      if (i >= 0) trail.length = i; else { trail.push({ route: S.route, param: S.param }); if (trail.length > 50) trail.shift(); } // never a loop
+    }
+    if (window.RRENav) window.RRENav.clean(view());
     S.route = route; S.param = param;
     root().querySelectorAll('.pt-tab').forEach((b) => b.classList.toggle('on', b.dataset.go === route));
     view().innerHTML = skel(); view().scrollTop = 0;
@@ -286,5 +289,19 @@
     } catch (e) { m.el.querySelector('.drawer').innerHTML = `<button class="btn flat sm" data-x>✕</button>${empty('Could not load the invoice', e.message)}`; }
   }
 
-  window.RREPortal = { open, close, go, _state: S };
+  // ------------------------------------------------------------------ Esc: one level back per press (called by ext/nav.js, the one Esc handler)
+  // the top dialog first (asking first if something was typed in it), then the previous page of this workspace, then nothing (the home page is where the portal starts)
+  const trail = [];
+  const DISCARD = 'You have unsaved changes. Do you want to discard them?';
+  const dirty = (el) => !!(window.RRENav && window.RRENav.isDirty(el));
+  function escape() {
+    if (!root() || !root().classList.contains('open')) return false;
+    const ovs = [...root().querySelectorAll('.ov')];
+    if (ovs.length) { const top = ovs[ovs.length - 1]; if (dirty(top) && !window.confirm(DISCARD)) return true; (top._close || (() => top.remove()))(); return true; }
+    if (dirty(view()) && !window.confirm(DISCARD)) return true;
+    if (trail.length) { const p = trail.pop(); go(p.route, p.param, true); return true; }
+    if (S.route !== 'home') go('home', null, true);
+    return true;
+  }
+  window.RREPortal = { open, close, go, escape, _state: S };
 })();

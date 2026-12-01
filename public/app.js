@@ -3265,8 +3265,9 @@ async function handleChangeDate(e) {
   alert(`Current voucher date changed to ${formattedDate}. Reports are for ${formatDateDisplay(reportPeriod().from)} to ${formatDateDisplay(reportPeriod().to)}.`);
 }
 
-// Helper to close modals on Esc
+// Close the top window only (one level). Esc itself goes through ext/nav.js.
 function closeAnyOpenModal() {
+  if (window.RRENav) return window.RRENav.closeTop();
   const copilotDrawer = document.getElementById('ai-copilot-drawer');
   if (copilotDrawer && !copilotDrawer.classList.contains('hidden')) {
     copilotDrawer.classList.add('hidden');
@@ -3917,32 +3918,8 @@ function setupKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
     const isInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
 
-    // Escape handling
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      // If any modal or AI drawer is open, close it
-      if (closeAnyOpenModal()) return;
-
-      // If in AI Workspace, return to Gateway
-      if (aiState.isWorkspaceActive) {
-        toggleAiWorkspaceView();
-        return;
-      }
-
-      // If in sub-view or report, return to Gateway
-      if (appState.currentView === 'view-display-more') {
-        showGateway();
-        return;
-      }
-      if (appState.currentView !== 'view-gateway') {
-        showGateway();
-        return;
-      }
-      if (appState.currentView === 'view-gateway') {
-        return;
-      }
-      return;
-    }
+    // Escape: handled in one place, ext/nav.js - one level back per press (the top window, then the previous screen)
+    if (e.key === 'Escape') return;
 
     // Ctrl+K: AI Omni-Search Command Palette
     if (e.ctrlKey && (e.key === 'k' || e.key === 'K')) {

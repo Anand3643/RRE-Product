@@ -539,9 +539,8 @@
     $('vx-back').addEventListener('click', () => showSettings(false));
     $('vx-run').addEventListener('click', () => run($('vx-text').value, false));
     $('vx-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run($('vx-text').value, false); } });
-    // Escape closes the panel. Registered on window in the capture phase, because other screens handle Escape that way too and would
-    // otherwise take it first; it only acts while the focus is inside this panel, so it never steals Escape from another screen.
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.classList.contains('hidden') && panel.contains(e.target)) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
+    // Esc is handled centrally (ext/nav.js): one level per press - the settings page first, then the panel
+    window.RREVoice = { isOpen: () => !panel.classList.contains('hidden'), escape: () => { if (!$('vx-settings').classList.contains('hidden')) showSettings(false); else if (!panel.classList.contains('hidden')) open(); } };
     $('vx-confirm-btn').addEventListener('click', () => run($('vx-text').value, true));
     $('vx-mic').addEventListener('click', toggleMic);
     $('vx-reply-lang').addEventListener('change', (e) => savePrefs({ reply_language: e.target.value }));

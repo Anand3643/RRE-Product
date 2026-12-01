@@ -100,7 +100,7 @@
 
   function boot() {
     hook();
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const o = document.getElementById('ql-overlay'); if (o) { o.remove(); e.stopPropagation(); } } }, true);
+    // Esc closes the overlay through ext/nav.js (the one Esc handler)
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

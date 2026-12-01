@@ -98,5 +98,5 @@
   }
   window.openLedgerStatement = openLedgerStatement;
   window.reloadLedgerVouchers = () => (state.id ? load() : null); // live-sync: another device posted something
-  window.RRELedgerVouchers = { open: openLedgerStatement, reload: () => (state.id ? load() : null), current: () => (state.id ? { id: state.id, from: state.from, to: state.to, label: state.name ? `Ledger ${state.name}` : 'Ledger Vouchers' } : null) };
+  window.RRELedgerVouchers = { open: openLedgerStatement, reload: () => (state.id ? load() : null), current: () => (state.id ? { id: state.id, from: state.from, to: state.to, back: state.back, backFn: state.backFn, backLabel: state.backLabel, label: state.name ? `Ledger ${state.name}` : 'Ledger Vouchers' } : null) };
 })();
