@@ -607,7 +607,8 @@ app.use('/api/portal', require('./modules/portal/portalApi')); // new: customer 
 app.use('/api/inventory-app', require('./modules/inventoryhost/inventoryHostApi')); // new: opens the ORIGINAL inventory application (React UI + FastAPI) running beside RRE
 app.use('/api/inv', invAppRouter); // new: inventory suite (items, warehouses, stock, transfers, adjustments)
 app.use('/api/search', searchRouter); // new: smart search and quick look (read-only)
-app.use('/api/voice', voiceRouter); // new: multilingual voice assistant (understanding, replies, consent)
+app.use('/api/voice', voiceRouter);
+app.use('/api/support', require('./modules/support/supportApi')); // new: Support Centre (help answers, FAQs, tickets, feedback) // new: multilingual voice assistant (understanding, replies, consent)
 app.use('/api/yearend', yearEndRouter); // new: read-only year-end readiness, snapshot and opening-balance pack
 app.use('/api/approvals', approvalsRouter); // new: approval rules and held vouchers
 app.use('/api/org', orgRouter); // new: branches, departments, budgets, credit limits, supplier performance
