@@ -114,8 +114,11 @@
     if (!sel) return;
     try {
       const rows = (await call('/gstr2b/history')).data;
+      // two loads can overlap (opening the GST Portal reloads the list while showRun loads it): keep the run that is selected
+      const keep = sel.value || sel.dataset.want || '';
       sel.innerHTML = '<option value="">Previous reconciliations…</option>' + rows.map((r) =>
         `<option value="${r.id}">#${r.id} · ${esc(new Date(r.created_at + 'Z').toLocaleString())} · ${esc(r.source_name || 'file')} · ${r.summary.matched}/${r.summary.portal_invoices} matched</option>`).join('');
+      if (keep && rows.some((r) => String(r.id) === String(keep))) sel.value = String(keep);
     } catch (e) { /* history is optional */ }
   }
 
@@ -173,8 +176,9 @@
     async showRun(id) {
       if (typeof openReport === 'function') openReport('gst');
       inject();
+      const sel0 = document.getElementById('gst-2b-history'); if (sel0) sel0.dataset.want = String(id);
       await loadHistory();
-      const sel = document.getElementById('gst-2b-history'); if (sel) sel.value = String(id);
+      const sel = document.getElementById('gst-2b-history'); if (sel) { sel.value = String(id); delete sel.dataset.want; }
       busy('Loading the GSTR-2B reconciliation…');
       try {
         renderRecon((await call('/gstr2b/history/' + id)).data.result, id);

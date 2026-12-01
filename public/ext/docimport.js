@@ -125,9 +125,11 @@
     report: [['name', 'Name'], ['debit', 'Debit', 1], ['credit', 'Credit', 1]],
     quotation: [['date', 'Date'], ['quote_no', 'Quotation'], ['party', 'Customer'], ['status', 'Status'], ['expiry', 'Valid till'], ['total', 'Total', 1]],
     gstr2b: [['gstin', 'Supplier GSTIN'], ['party', 'Supplier'], ['invoice_no', 'Invoice'], ['date', 'Date'], ['taxable', 'Taxable', 1], ['igst', 'IGST', 1], ['cgst', 'CGST', 1], ['sgst', 'SGST', 1]],
-    gst_report: [['name', 'Particulars'], ['taxable', 'Taxable', 1], ['igst', 'IGST', 1], ['cgst', 'CGST', 1], ['sgst', 'SGST', 1]]
+    gst_report: [['name', 'Particulars'], ['taxable', 'Taxable', 1], ['igst', 'IGST', 1], ['cgst', 'CGST', 1], ['sgst', 'SGST', 1]],
+    single: [['date', 'Date'], ['invoice_no', 'Number'], ['party', 'Party'], ['gstin', 'GSTIN'], ['taxable', 'Taxable', 1], ['cgst', 'CGST', 1], ['sgst', 'SGST', 1], ['igst', 'IGST', 1], ['total', 'Total', 1]],
+    order: [['date', 'Date'], ['order_no', 'Order no.'], ['party', 'Party'], ['gstin', 'GSTIN'], ['total', 'Total', 1]]
   };
-  const colsFor = (p) => (p.category === 'quotation' ? COLS.quotation : /_register$|_invoice$/.test(p.category) ? COLS.register : ['payments', 'receipts'].includes(p.category) ? COLS.payments : COLS[p.category] || (p.kind === 'report' ? COLS.report : []));
+  const colsFor = (p) => (p.category === 'quotation' ? COLS.quotation : p.kind === 'order' ? COLS.order : /_invoice$|^expense_bill$|_note$/.test(p.category) && (p.records || []).length === 1 && (p.records[0].sheet === 'Document') ? COLS.single : /_register$|_invoice$|^expense_bill$|_note$/.test(p.category) ? COLS.register : ['payments', 'receipts'].includes(p.category) ? COLS.payments : COLS[p.category] || (p.kind === 'report' ? COLS.report : []));
 
   function renderReview() {
     const box = $('#di-review'); if (!box) return;
@@ -150,6 +152,7 @@
             <select id="di-cat" class="border border-slate-300 rounded p-1.5 bg-white font-semibold">${!p.category ? '<option value="">-- choose --</option>' : ''}${p.categories.map((c) => `<option value="${c.id}" ${c.id === p.category ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
           <span class="text-[11px] text-slate-500 pb-1.5">${p.classification && p.classification.category === p.category ? `Recognised (${esc(p.classification.confidence)} confidence): ${esc((p.classification.reasons || []).join('; '))}` : p.category ? 'Chosen by you' : 'Could not tell what kind of document this is: choose it.'}</span>
         </div>
+        ${routeHtml(p)}
         ${p.already_imported ? `<div class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs">This exact file was already imported (import #${p.already_imported.id}${p.already_imported.at ? ', ' + esc(p.already_imported.at) : ''}). Its records already in the books are marked as duplicates.</div>` : ''}
         ${(p.warnings || []).map((w) => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-slate-700 text-xs">${esc(w)}</div>`).join('')}
         ${p.kind === 'quotation' ? '<div class="p-2 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs">Quotations are saved to the Quotations register with their status. They are not sales: nothing is posted to the ledgers until a quotation is accepted and converted into a sales invoice (Quotations > Convert to Invoice).</div>' : ''}
@@ -194,6 +197,22 @@
     bindReview(f);
   }
 
+  /** the import's status in words, where its records go, and the ledgers it will create (said before anything is saved) */
+  const DOC_STATUS = { uploaded: ['Processing', 'bg-slate-200 text-slate-700'], needs_ocr: ['Processing', 'bg-slate-200 text-slate-700'], read: ['Draft', 'bg-sky-100 text-sky-800'], draft: ['Draft', 'bg-sky-100 text-sky-800'], needs_review: ['Needs review', 'bg-amber-100 text-amber-800'], imported: ['Posted', 'bg-emerald-100 text-emerald-800'], failed: ['Failed', 'bg-red-100 text-red-800'] };
+  const statusChip = (st, extra = '') => { const [l, c] = DOC_STATUS[st] || [st || '?', 'bg-slate-200 text-slate-700']; return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${c}">${esc(l)}${extra}</span>`; };
+  function routeHtml(p) {
+    const s = p.summary || {};
+    const st = !p.category || s.needs_review ? 'needs_review' : 'draft';
+    const dest = (s.destinations || []);
+    const made = (p.new_ledgers || []);
+    const parties = (p.unknown_ledgers || []).filter((u) => u.will_create);
+    return `<div class="p-2 rounded border border-slate-200 bg-white text-xs space-y-1">
+      <div class="flex flex-wrap items-center gap-2">${statusChip(st)}<span class="text-slate-700">${st === 'draft' ? 'Ready to post: nothing is saved until you click Import.' : !p.category ? 'Choose what kind of document this is.' : `${s.needs_review} record(s) need your attention (in red below); the rest can be posted now or later.`}</span></div>
+      ${dest.length ? `<div><b class="text-slate-700">Goes to:</b> ${dest.map((d) => `<span class="inline-block px-1.5 py-0.5 m-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800">${esc(d)}</span>`).join('')}</div>` : ''}
+      ${parties.length || made.length ? `<div><b class="text-slate-700">New ledgers created when you import:</b> ${parties.map((u) => `${esc(u.name)} <span class="text-slate-500">(${esc(u.suggest || '')}${u.gstin ? ', GSTIN ' + esc(u.gstin) : ''}${u.spellings ? ', also written ' + u.spellings.map(esc).join(' / ') : ''})</span>`).concat(made.map((m) => `${esc(m.name)} <span class="text-slate-500">(${esc(m.group)}: ${esc(m.why || '')})</span>`)).join(', ')}</div>` : ''}
+    </div>`;
+  }
+
   const KIND_LABEL = { pdf: 'PDF', excel: 'Excel workbook', xls: 'Excel 97-2003 workbook', csv: 'CSV', image: 'Image' };
   /** file name, type, pages / sheets, rows read, and the processing stages */
   function headHtml(f) {
@@ -218,11 +237,13 @@
     if (/^sales_/.test(p.category)) parts.push(`<label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">Sales account</span><select class="di-set border border-slate-300 rounded p-1.5 bg-white" data-k="sales_ledger_id">${opt(of(['Sales Accounts']), st.sales_ledger_id || (d.sales_ledger || {}).id)}</select></label>`);
     if (/^purchase_/.test(p.category)) parts.push(`<label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">Purchase account</span><select class="di-set border border-slate-300 rounded p-1.5 bg-white" data-k="purchase_ledger_id">${opt(of(['Purchase Accounts']), st.purchase_ledger_id || (d.purchase_ledger || {}).id)}</select></label>`);
     if (['payments', 'receipts', 'bank_statement'].includes(p.category)) parts.push(`<label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">${p.category === 'bank_statement' ? 'Bank account of this statement' : 'Bank / cash ledger (when the file does not say)'}</span><select class="di-set border border-slate-300 rounded p-1.5 bg-white" data-k="bank_ledger_id">${opt(of(['Bank Accounts', 'Cash-in-hand', 'Bank OD A/c']), st.bank_ledger_id || (d.bank_ledger || {}).id)}</select></label>`);
+    if (p.category === 'expense_bill') parts.push(`<label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">Expense ledger</span><select class="di-set border border-slate-300 rounded p-1.5 bg-white" data-k="expense_ledger_id"><option value="">${d.expense_ledger ? 'As read: ' + esc(d.expense_ledger.name) : '-- choose --'}</option>${(d.expense_ledgers || []).map((l) => `<option value="${l.id}" ${String(st.expense_ledger_id) === String(l.id) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>`);
+    if ((p.summary || {}).missing_date || st.missing_date) parts.push(`<label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">Date for documents with no date printed</span><input type="date" class="di-set border border-slate-300 rounded p-1 bg-white" data-k="missing_date" value="${esc(st.missing_date || '')}" title="Used only for the records that have no date, and only when you choose it. Or type each date in its row."></label>`);
     if (p.category === 'party_list') parts.push(`<label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">These are</span><select class="di-set border border-slate-300 rounded p-1.5 bg-white" data-k="party_kind"><option value="customer" ${st.party_kind !== 'supplier' ? 'selected' : ''}>Customers</option><option value="supplier" ${st.party_kind === 'supplier' ? 'selected' : ''}>Suppliers</option></select></label>`);
     if (p.category === 'transactions') parts.push(`<label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">Type when the file has none</span><select class="di-set border border-slate-300 rounded p-1.5 bg-white" data-k="default_voucher_type">${['Journal', 'Payment', 'Receipt', 'Contra', 'Sales', 'Purchase'].map((t) => `<option ${st.default_voucher_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`);
-    if (['sales_register', 'purchase_register', 'sales_invoice', 'purchase_invoice', 'payments', 'receipts'].includes(p.category)) parts.push(`<label class="flex items-center gap-1.5 pb-1.5"><input type="checkbox" class="di-set" data-k="create_missing_parties" ${st.create_missing_parties !== false ? 'checked' : ''}> Create missing customers / suppliers</label>`);
+    if (['sales_register', 'purchase_register', 'sales_invoice', 'purchase_invoice', 'expense_bill', 'credit_note', 'debit_note', 'sales_order', 'purchase_order', 'payments', 'receipts'].includes(p.category)) parts.push(`<label class="flex items-center gap-1.5 pb-1.5"><input type="checkbox" class="di-set" data-k="create_missing_parties" ${st.create_missing_parties !== false ? 'checked' : ''}> Create missing customers / suppliers</label>`);
     const hasItems = (p.records || []).some((r) => r.data && r.data.items && r.data.items.length);
-    if (hasItems && /_register$|_invoice$/.test(p.category)) parts.push(`<label class="flex items-center gap-1.5 pb-1.5"><input type="checkbox" class="di-set" data-k="create_missing_items" ${st.create_missing_items !== false ? 'checked' : ''}> Create missing stock items</label>`);
+    if (hasItems && /_register$|_invoice$|_note$|_order$/.test(p.category)) parts.push(`<label class="flex items-center gap-1.5 pb-1.5"><input type="checkbox" class="di-set" data-k="create_missing_items" ${st.create_missing_items !== false ? 'checked' : ''}> Create missing stock items</label>`);
     const hasPaid = (p.records || []).some((r) => r.data && r.data.payment_status === 'paid');
     if (hasPaid && /_register$|_invoice$/.test(p.category)) {
       parts.push(`<label class="flex items-center gap-1.5 pb-1.5"><input type="checkbox" class="di-set" data-k="record_payments" ${st.record_payments === true ? 'checked' : ''}> Also record the payment of invoices marked Paid</label>`);
@@ -323,6 +344,7 @@
       ${c.ledgers && c.ledgers.length ? `<div>New ledgers: ${c.ledgers.map((l) => `${esc(l.name)} (${esc(l.group)})`).join(', ')}</div>` : ''}
       ${c.parties && c.parties.length ? `<div>Customers / suppliers created: ${c.parties.length}</div>` : ''}${c.items && c.items.length ? `<div>Stock items created: ${c.items.length}</div>` : ''}
       ${c.quotations && c.quotations.length ? `<div><div class="font-bold text-slate-700 mb-1">Saved to Quotations (not revenue until converted to an invoice)</div><div class="flex flex-wrap gap-1.5">${c.quotations.map((q) => `<span class="px-2 py-0.5 rounded border border-slate-300 bg-white font-mono">${esc(q.quote_no)} · ${esc(q.customer)} · ${esc(q.status)} · ${money(q.total)}</span>`).join('')}</div><button type="button" id="di-quotes" class="mt-1.5 px-3 py-1 rounded border border-slate-300 bg-white font-bold">Open Quotations</button></div>` : ''}
+      ${c.orders && c.orders.length ? `<div><div class="font-bold text-slate-700 mb-1">Saved to Orders as draft(s) (nothing is posted until goods are received / invoiced there)</div><div class="flex flex-wrap gap-1.5">${c.orders.map((o) => `<span class="px-2 py-0.5 rounded border border-slate-300 bg-white font-mono">${esc(o.number)} · ${esc(o.party)}${o.reference ? ' · ref ' + esc(o.reference) : ''} · ${money(o.total)}</span>`).join('')}</div><button type="button" id="di-orders" data-kind="${esc(c.orders[0].kind)}" class="mt-1.5 px-3 py-1 rounded border border-slate-300 bg-white font-bold">Open ${c.orders[0].kind === 'sales' ? 'Sales' : 'Purchase'} Orders</button></div>` : ''}
       ${c.payments && c.payments.length ? `<div>Payments recorded with the invoices marked Paid: ${c.payments.map((x) => `${esc(x.voucher_type)} ${esc(x.voucher_no)} (against ${esc(x.against)}) ${money(x.total)}`).join(', ')}</div>` : ''}
       ${c.items && c.items.length ? `<div>Stock items created: ${c.items.map((x) => esc(x.name)).join(', ')}</div>` : ''}
       ${c.gst_run ? `<div class="p-2 rounded border border-indigo-200 bg-indigo-50 text-indigo-900">Saved in the GST Portal as GSTR-2B reconciliation #${c.gst_run.id}${c.gst_run.period ? ' for ' + esc(c.gst_run.period) : ''}: <b>${c.gst_run.summary.matched}</b> matched, <b>${c.gst_run.summary.mismatched}</b> with different amounts, <b>${c.gst_run.summary.in_2b_not_in_books}</b> in 2B but not in your books, <b>${c.gst_run.summary.in_books_not_in_2b}</b> in your books but not in 2B (input credit at risk ${money(c.gst_run.summary.tax_in_books_not_in_2b_itc_at_risk)}). <button type="button" id="di-gst-run" data-id="${c.gst_run.id}" class="ml-1 underline font-bold">Open it in the GST Portal</button></div>` : ''}
@@ -343,6 +365,7 @@
     });
     box.querySelectorAll('.di-v').forEach((b) => b.addEventListener('click', () => { if (typeof viewVoucherDetail === 'function') viewVoucherDetail(parseInt(b.dataset.id, 10)); }));
     const d = $('#di-daybook', box); if (d) d.addEventListener('click', () => openReport('daybook'));
+    const ob = $('#di-orders', box); if (ob) ob.addEventListener('click', () => { if (window.RREInventory) window.RREInventory.open(ob.dataset.kind === 'sales' ? '/sales-orders' : '/purchase-orders'); });
     const qb = $('#di-quotes', box); if (qb) qb.addEventListener('click', () => { if (typeof openQuotations === 'function') openQuotations(); });
     const bb = $('#di-bank', box); if (bb) bb.addEventListener('click', () => { if (window.RREBank && window.RREBank.openImport) window.RREBank.openImport(parseInt(bb.dataset.ledger, 10), parseInt(bb.dataset.import, 10)); else openReport('bank-recon'); });
     const h = $('#di-history-btn', box); if (h) h.addEventListener('click', () => tab('history'));
@@ -386,7 +409,7 @@
         <th class="p-2 text-right">Detected</th><th class="p-2 text-right">Imported</th><th class="p-2 text-right">Rejected</th><th class="p-2 text-left">Status</th><th class="p-2 text-left">Error</th><th class="p-2"></th></tr></thead><tbody>
         ${rows.map((h) => `<tr class="border-t border-slate-200"><td class="p-2 font-semibold">${esc(h.file_name)}</td><td class="p-2">${esc(h.uploaded_by)}</td><td class="p-2 font-mono">${esc(h.uploaded_at)}</td><td class="p-2">${esc(co)}</td><td class="p-2">${esc(h.category || '—')}</td>
           <td class="p-2 text-right">${h.detected || 0}</td><td class="p-2 text-right">${h.imported || 0}</td><td class="p-2 text-right">${h.rejected || 0}</td>
-          <td class="p-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${h.status === 'imported' ? 'bg-emerald-100 text-emerald-800' : h.status === 'failed' ? 'bg-red-100 text-red-800' : 'bg-slate-200 text-slate-700'}">${esc(h.status)}</span>${h.imported_at ? `<div class="text-[10px] text-slate-500">${esc(h.imported_by || '')} ${esc(h.imported_at)}</div>` : ''}</td>
+          <td class="p-2">${statusChip(h.status)}${h.status === 'imported' && h.rejected ? `<div class="text-[10px] text-amber-700">${h.rejected} need review</div>` : ''}${h.status === 'failed' && h.error ? `<div class="text-[10px] text-red-700 max-w-[14rem] truncate" title="${esc(h.error)}">${esc(h.error)}</div>` : ''}${h.imported_at ? `<div class="text-[10px] text-slate-500">${esc(h.imported_by || '')} ${esc(h.imported_at)}</div>` : ''}</td>
           <td class="p-2 text-red-700 max-w-[16rem]">${esc(h.error || '')}</td>
           <td class="p-2 whitespace-nowrap"><button type="button" class="di-dl px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold" data-id="${h.id}" data-name="${esc(h.file_name)}">Original</button> ${h.status === 'imported' ? `<button type="button" class="di-res px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold" data-id="${h.id}">Result</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11" class="p-4 text-center text-slate-400">No documents imported yet.</td></tr>'}
       </tbody></table></div>`;

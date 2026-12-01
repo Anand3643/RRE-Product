@@ -56,6 +56,39 @@ function findGstins(lines) {
   return found;
 }
 
+// ---------------------------------------------------------------- dates in any common Indian layout
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const ymd = (y, mo, d) => {
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (!y || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+const yy = (s) => (s.length === 2 ? 2000 + Number(s) : Number(s));
+/** "05-11-2026", "5/11/26", "2026-11-05", "5th November 2026", "05-Nov-2026", "November 5, 2026", "Nov 5 2026" -> 2026-11-05 (day first, as in India) */
+function looseDate(v) {
+  if (!v) return null;
+  const t = String(v).trim().replace(/(\d)\s*(st|nd|rd|th)\b/gi, '$1').replace(/\s+/g, ' ');
+  let m;
+  if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t))) return ymd(+m[1], +m[2], +m[3]);
+  if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/.exec(t))) return ymd(yy(m[3]), +m[2], +m[1]);
+  if ((m = /^(\d{1,2})[-/. ]*([A-Za-z]{3,9})\.?[-/., ]*(\d{4}|\d{2})$/.exec(t))) { const mo = MON[m[2].slice(0, 3).toLowerCase()]; return mo ? ymd(yy(m[3]), mo, +m[1]) : null; }
+  if ((m = /^([A-Za-z]{3,9})\.?[ -](\d{1,2}),?[ -](\d{4})$/.exec(t))) { const mo = MON[m[1].slice(0, 3).toLowerCase()]; return mo ? ymd(+m[3], mo, +m[2]) : null; }
+  return null;
+}
+const MONTH_WORD = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
+const DATE_IN_TEXT = new RegExp(`(\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.](?:\\d{4}|\\d{2})(?!\\d)|\\d{1,2}(?:st|nd|rd|th)?[-/. ]*${MONTH_WORD}[-/., ]*\\d{2,4}|${MONTH_WORD}[ -]\\d{1,2}(?:st|nd|rd|th)?,?[ -]\\d{4})`, 'gi');
+/** the first real date written in a line of text */
+function dateIn(line) {
+  for (const m of String(line).matchAll(DATE_IN_TEXT)) { const d = looseDate(m[1]); if (d) return d; }
+  return null;
+}
+
+// ---------------------------------------------------------------- party names
+// a line that is a label or an amount is never a party's name ("Taxable Value 1000.00", "Invoice Date: ...")
+const LABEL_WORDS = /\b(taxable|total|sub\s*total|cgst|sgst|igst|utgst|cess|invoice\s*(no|number|date|#)|bill\s*(no|date)|date|dated|gstin|gst\s*no|amount|qty|quantity|rate|hsn|sac|discount|freight|round\s*off|state\s*code|phone|mobile|e-?mail|pan|place\s*of\s*supply|e-?way|irn|ack|page|particulars|description|item)\b/i;
+const companyKey = (s) => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/\bm\/s\.?|\bmessrs\.?/g, ' ').replace(/[^a-z0-9]+/g, ' ')
+  .split(' ').filter((w) => w && !['pvt', 'private', 'ltd', 'limited', 'llp', 'co', 'company', 'the', 'and', 'inc', 'corp', 'corporation'].includes(w)).join(' ');
+
 // ---------------------------------------------------------------- number helpers
 const amountsOn = (line) => (line.match(/[0-9][0-9,]*(?:\.\d{1,2})?/g) || []).map((s) => ({ s, n: parseAmount(s) })).filter((x) => Number.isFinite(x.n));
 function lastAmount(line, { skipPercent = true } = {}) {
@@ -94,38 +127,67 @@ async function extractInvoice(rawText, { ocrConfidence = null } = {}) {
   if (buyerG && ownGstin && buyerG.value !== ownGstin) warnings.push(`The invoice is addressed to GSTIN ${buyerG.value}, which is not your company GSTIN (${ownGstin}). Input tax credit may not be available.`);
 
   // --- invoice number
+  // the number of a credit / debit note, and the invoice it is against, are not "the invoice number"
+  const noteNo = (() => { for (const l of lines) { const m = /\b(?:credit|debit)\s*note\s*(?:no\.?|number|num|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\-.]{1,28})/i.exec(l); if (m) return m[1].replace(/[.,;]+$/, ''); } return null; })();
+  const against = (() => { for (const l of lines) { const m = /\b(?:against|original|ref(?:erence)?\.?\s*(?:to)?)\s*(?:tax\s+)?(?:invoice|inv|bill)\s*(?:no\.?|number|num|#)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\-.]{1,28})/i.exec(l); if (m && !/^(date|dt|dated)$/i.test(m[1])) return m[1].replace(/[.,;]+$/, ''); } return null; })();
+  if (noteNo) fields.note_no = { value: noteNo, confidence: 'high' };
+  if (against) fields.against_invoice = { value: against, confidence: 'medium' };
+  const orderNo = (() => { for (const l of lines) { const m = /\b(?:purchase\s*order|sales\s*order|order|p\.?\s?o\.?|s\.?\s?o\.?)\s*(?:no\.?|number|num|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\-.]{1,28})/i.exec(l); if (m && !/^(date|dt|dated)$/i.test(m[1])) return m[1].replace(/[.,;]+$/, ''); } return null; })();
+  if (orderNo) fields.order_no = { value: orderNo, confidence: 'high' };
   let invNo = null;
   for (const l of lines) {
+    if (/\b(against|original)\s+(tax\s+)?(invoice|inv|bill)\b/i.test(l)) continue;
     const m = /(?:tax\s+)?(?:invoice|inv|bill)\s*(?:no\.?|number|num|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\-.]{2,28})/i.exec(l);
     if (m && !/^(date|dt|dated)$/i.test(m[1])) { invNo = m[1].replace(/[.,;]+$/, ''); break; }
   }
-  if (invNo) fields.invoice_no = { value: invNo, confidence: 'high' }; else warnings.push('Invoice number not found.');
+  if (invNo) fields.invoice_no = { value: invNo, confidence: 'high' }; else if (!noteNo) warnings.push('Invoice number not found.');
 
-  // --- date (prefer one labelled as the invoice date)
-  const dateTok = /(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ,]*\d{2,4})/;
+  // --- date (prefer one labelled as the invoice / document date; never a due, delivery or supply date)
   let date = null, dateConf = 'low';
-  for (const l of lines) { if (/date/i.test(l) && !/due|delivery|supply/i.test(l)) { const m = dateTok.exec(l); if (m) { const d = parseDate(m[1].replace(/\./g, '-')); if (d) { date = d; dateConf = 'high'; break; } } } }
-  if (!date) for (const l of lines) { const m = dateTok.exec(l); if (m) { const d = parseDate(m[1].replace(/\./g, '-')); if (d) { date = d; break; } } }
+  for (const l of lines) { if (/\b(date|dated|dt)\b/i.test(l) && !/due|delivery|supply|expiry|valid|order\s*date|po\s*date|dispatch/i.test(l)) { const d = dateIn(l); if (d) { date = d; dateConf = 'high'; break; } } }
+  if (!date) for (const l of lines) { if (/due|delivery|expiry|valid/i.test(l)) continue; const d = dateIn(l); if (d) { date = d; dateConf = 'medium'; break; } }
   if (date) fields.date = { value: date, confidence: dateConf }; else warnings.push('Invoice date not found.');
 
   // --- amounts
-  const total = labelledAmount(lines, /(grand\s*total|total\s*amount|net\s*payable|amount\s*payable|invoice\s*(total|value)|total\s*invoice\s*value|balance\s*due|amount\s*due)/i, { last: true })
+  const total = labelledAmount(lines, /(grand\s*total|total\s*amount|net\s*payable|amount\s*payable|invoice\s*(total|value)|total\s*invoice\s*value|balance\s*due|amount\s*due|note\s*(total|value))/i, { last: true })
     || labelledAmount(lines, /^\s*total\b/i, { last: true });
-  const taxable = labelledAmount(lines, /(taxable\s*(value|amount)|sub\s*-?\s*total|total\s*before\s*tax|net\s*amount|assessable)/i);
+  // "Taxable value" beats "Sub total": a sub total is often before the discount / freight that the taxable value already includes.
+  // An invoice with several GST rates prints one taxable line per rate: their sum (or the line that says it is the total).
+  const taxableOf = (re) => {
+    const hits = []; lines.forEach((l, i) => { if (re.test(l)) { const a = lastAmount(l); if (a && a.n > 0) hits.push({ n: r2(a.n), line: i, text: l }); } });
+    if (hits.length <= 1) return hits[0] || null;
+    const tot = hits.find((h) => /\btotal\b/i.test(h.text)); if (tot) return tot;
+    return hits.every((h) => /\d\s*%/.test(h.text)) ? { n: r2(hits.reduce((t, h) => t + h.n, 0)), line: hits[0].line, text: 'sum of the taxable values per rate' } : hits[0];
+  };
+  const taxable = taxableOf(/(taxable\s*(value|amount)|assessable\s*value)/i) || taxableOf(/(total\s*before\s*tax|amount\s*before\s*tax)/i) || taxableOf(/(sub\s*-?\s*total|net\s*amount)/i);
   const tax = { cgst: 0, sgst: 0, igst: 0 }; const rates = {};
+  // GST per rate: an invoice with 5% and 18% items has a CGST / SGST line for each rate
+  let taxLines = [];
   lines.forEach((l) => {
     const m = /\b(cgst|sgst|utgst|igst)\b/i.exec(l);
     if (!m) return;
-    const a = lastAmount(l); if (!a) return;
+    const a = lastAmount(l); if (!a || a.n < 1) return;
     const k = m[1].toLowerCase() === 'utgst' ? 'sgst' : m[1].toLowerCase();
-    if (a.n >= 1) { tax[k] += r2(a.n); const rm = /@?\s*(\d+(?:\.\d+)?)\s*%/.exec(l); if (rm) rates[k] = Number(rm[1]); }
+    const rm = /@?\s*(\d+(?:\.\d+)?)\s*%/.exec(l);
+    taxLines.push({ kind: k, rate: rm ? Number(rm[1]) : null, amount: r2(a.n), total: /\btotal\b/i.test(l) });
   });
+  // a "Total CGST" line after the per-rate lines is the same tax again
+  taxLines = taxLines.filter((t) => !t.total || !taxLines.some((o) => o.kind === t.kind && !o.total));
+  for (const t of taxLines) tax[t.kind] = r2(tax[t.kind] + t.amount);
+  const byRate = [];
+  for (const t of taxLines) { const e = byRate.find((x) => x.kind === t.kind && x.rate === t.rate); if (e) e.amount = r2(e.amount + t.amount); else byRate.push({ kind: t.kind, rate: t.rate, amount: t.amount }); }
+  for (const k of ['cgst', 'sgst', 'igst']) { const rs = [...new Set(byRate.filter((x) => x.kind === k && x.rate != null).map((x) => x.rate))]; if (rs.length === 1) rates[k] = rs[0]; }
   const taxTotal = r2(tax.cgst + tax.sgst + tax.igst);
+  // charges printed on the invoice
+  const discount = labelledAmount(lines, /\b(less\s*:?\s*)?(trade\s*|cash\s*)?discount\b/i);
+  const freight = labelledAmount(lines, /\b(freight|transport(ation)?\s*charges?|carriage|cartage|packing\s*(and|&)\s*forwarding|p\s*&\s*f|delivery\s*charges?|loading\s*charges?)\b/i);
+  if (discount) fields.discount = { value: discount.n, confidence: 'medium' };
+  if (freight) fields.freight = { value: freight.n, confidence: 'medium' };
   if (total) fields.total = { value: total.n, confidence: 'high' }; else warnings.push('Grand total not found.');
   let taxableVal = taxable ? taxable.n : null, taxableConf = 'high';
   if (taxableVal === null && total && taxTotal > 0) { taxableVal = r2(total.n - taxTotal); taxableConf = 'medium'; warnings.push('Taxable value was not printed; it was worked out as total − tax.'); }
   if (taxableVal !== null) fields.taxable_value = { value: taxableVal, confidence: taxableConf };
-  if (taxTotal > 0) fields.tax = { cgst: r2(tax.cgst), sgst: r2(tax.sgst), igst: r2(tax.igst), total: taxTotal, rates, confidence: 'high' };
+  if (taxTotal > 0) fields.tax = { cgst: r2(tax.cgst), sgst: r2(tax.sgst), igst: r2(tax.igst), total: taxTotal, rates, by_rate: byRate, confidence: 'high' };
   let consistent = null;
   if (total && taxableVal !== null) {
     consistent = Math.abs(taxableVal + taxTotal - total.n) <= 1.01;
@@ -149,8 +211,27 @@ async function extractInvoice(rawText, { ocrConfidence = null } = {}) {
   // the supplier's name is the first line of text; a document title printed on the same line ("Kovai Motor Spares    TAX INVOICE") is not part of it
   const TITLE = /\b(tax\s+invoice|retail\s+invoice|bill\s+of\s+supply|(original|duplicate|triplicate)\s+for\s+(recipient|transporter|supplier|buyer))\b/gi;
   const EDGE_WORD = /^\s*(invoice|original|duplicate|triplicate)\b|\b(invoice|original|duplicate|triplicate)\s*$/gi; // only at the start / end: "Sri Original Traders" stays whole
-  const nameOf = (l) => String(l).split(/\s{3,}/).map((s) => s.replace(TITLE, ' ').replace(/\s+/g, ' ').replace(/^[\s:|-]+|[\s:|-]+$/g, '').replace(EDGE_WORD, '').replace(/^[\s:|-]+|[\s:|-]+$/g, '')).find((s) => /[A-Za-z]{3}/.test(s) && !/^gstin\b/i.test(s)) || null;
+  const NOTE_TITLE = /\b(credit\s*note|debit\s*note|purchase\s*order|sales\s*order|payment\s*voucher|receipt\s*voucher|cash\s*receipt|money\s*receipt|payment\s*receipt)\b/gi;
+  const nameOf = (l) => String(l).split(/\s{3,}/).map((s) => s.replace(TITLE, ' ').replace(NOTE_TITLE, ' ').replace(/\s+/g, ' ').replace(/^[\s:|-]+|[\s:|-]+$/g, '').replace(EDGE_WORD, '').replace(/^[\s:|-]+|[\s:|-]+$/g, ''))
+    .find((s) => /[A-Za-z]{3}/.test(s) && !/^gstin\b/i.test(s) && !LABEL_WORDS.test(s) && !/\d[\d,]*\.\d{2}\b/.test(s)) || null;
   const firstLine = nameOf(lines.find((l) => !/^(tax\s+)?invoice|^gstin|^original|^duplicate|^page/i.test(l) && nameOf(l)) || '');
+
+  // --- who sold and who bought: the "Bill to / Buyer / Customer" block is the buyer; the letterhead (or "Sold by / Supplier") is the seller
+  const BUYER_LABEL = /^\s*(details\s+of\s+(the\s+)?(buyer|receiver|recipient)|bill(ed)?\s*to|buyer|customer(\s*name)?|sold\s*to|invoice\s*to|issued\s*to|party(\s*name)?|to\s*[:,]|m\/s\.?)\s*(\([^)]*\))?\s*[:\-]?\s*(.*)$/i;
+  const SHIP_LABEL = /^\s*(ship(ped)?\s*to|consignee|deliver(y|ed)\s*(to|address))\b\s*[:\-]?\s*(.*)$/i;
+  const SELLER_LABEL = /^\s*(sold\s*by|supplier(\s*name)?|seller|vendor(\s*name)?|from|details\s+of\s+(the\s+)?supplier)\s*[:\-]\s*(.*)$/i;
+  const blockName = (i, rest) => nameOf(String(rest || '').replace(/\bgst(in)?\b.*$/i, '')) || (lines[i + 1] && !BUYER_LABEL.test(lines[i + 1]) && !SHIP_LABEL.test(lines[i + 1]) ? nameOf(lines[i + 1].replace(/\bgst(in)?\b.*$/i, '')) : null);
+  const buyerAt = lines.findIndex((l) => BUYER_LABEL.test(l)), shipAt = lines.findIndex((l) => SHIP_LABEL.test(l)), sellerAt = lines.findIndex((l) => SELLER_LABEL.test(l));
+  const buyerLine = buyerAt >= 0 ? buyerAt : shipAt;
+  const buyerBlock = new Set(); if (buyerLine >= 0) for (let i = buyerLine; i < Math.min(lines.length, buyerLine + 4); i++) { if (i > buyerLine && (SELLER_LABEL.test(lines[i]) || /taxable|total|^item|description|particulars/i.test(lines[i]))) break; buyerBlock.add(i); }
+  const buyerName = buyerAt >= 0 ? blockName(buyerAt, BUYER_LABEL.exec(lines[buyerAt]).pop()) : shipAt >= 0 ? blockName(shipAt, SHIP_LABEL.exec(lines[shipAt]).pop()) : null;
+  const buyerGstin = (gstins.find((g) => buyerBlock.has(g.line) || buyerCtx.test(lines[g.line] || '')) || {}).value || null;
+  const sellerGstin = (gstins.find((g) => !buyerBlock.has(g.line) && !buyerCtx.test(lines[g.line] || '') && g.value !== buyerGstin) || {}).value || null;
+  const sellerName = sellerAt >= 0 ? (nameOf(SELLER_LABEL.exec(lines[sellerAt]).pop()) || firstLine) : (buyerLine === 0 ? null : firstLine);
+  const ownKey = companyKey(company.name);
+  const weAre = ownGstin && sellerGstin === ownGstin ? 'seller' : ownGstin && buyerGstin === ownGstin ? 'buyer'
+    : ownKey && companyKey(sellerName) === ownKey ? 'seller' : ownKey && companyKey(buyerName) === ownKey ? 'buyer' : null;
+  const parties = { seller: { name: sellerName || null, gstin: sellerGstin }, buyer: { name: buyerName || null, gstin: buyerGstin }, we_are: weAre };
   if (!supplier && firstLine) {
     const creditors = await all(`SELECT l.id, l.name FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE g.name = 'Sundry Creditors'`);
     const toks = (s) => String(s).toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !['ltd', 'pvt', 'private', 'limited', 'and', 'the', 'co'].includes(t));
@@ -210,7 +291,7 @@ async function extractInvoice(rawText, { ocrConfidence = null } = {}) {
   }
 
   const keyFields = ['supplier_gstin', 'invoice_no', 'date', 'total'].every((k) => fields[k] && fields[k].confidence !== 'low');
-  return { fields, supplier, detected_supplier_name: detectedName, draft_voucher: draft, duplicates, warnings, consistent,
+  return { fields, supplier, detected_supplier_name: detectedName, parties, draft_voucher: draft, duplicates, warnings, consistent,
     needs_review: !(keyFields && consistent !== false && supplier && warnings.length === 0), ocr_confidence: ocrConfidence,
     note: 'Fields are read from the image or text automatically and can be wrong. Check every number against the invoice before posting.' };
 }
@@ -224,4 +305,4 @@ async function forLegacyParser(text) {
     raw_preview: String(text).trim().slice(0, 150) + '...', draft_voucher: x.draft_voucher, extraction: x } };
 }
 
-module.exports = { extractInvoice, forLegacyParser, findGstins };
+module.exports = { extractInvoice, forLegacyParser, findGstins, looseDate, dateIn, companyKey };

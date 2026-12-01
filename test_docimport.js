@@ -301,6 +301,113 @@ async function main() {
   assert((await get("SELECT COUNT(*) AS n FROM activity_log WHERE action = 'DOCUMENT_IMPORT'")).n >= 6, 'every import is in the audit log');
   assert(await unbalanced() === 0 && Number((await get('SELECT ROUND(SUM(debit_amount) - SUM(credit_amount), 2) d FROM ledger_entries')).d) === 0, 'the books still balance after every import');
 
+  console.log('\n--- 9. Reading any invoice: the right party, dates in words, missing values, new ledgers, notes, expenses, orders, receipts ---');
+  {
+    const T = (lines) => F.makePdf([lines.map((t, i) => (typeof t === 'string' ? { x: 40, y: 770 - i * 16, text: t } : t))]);
+    const KOVAI = gstin('33', 'AAGCK2222Q'), BHARAT = gstin('29', 'AAHCB3333R'), THANGAM = gstin('33', 'AAJCT4444S');
+    const take = async (buf, name, settings = {}) => { const u = await upload(buf, name); const pv = await preview(u.json.data.id, settings); return { id: u.json.data.id, p: pv.json.data, r: pv.json.data.records[0] }; };
+    const post = async (id, settings = {}) => (await commit(id, settings)).json;
+    const ledger = (name) => get('SELECT l.id, l.name, l.gstin, g.name AS grp FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.name = ?', [name]);
+    const lines = async (vid) => all('SELECT l.name, e.debit_amount d, e.credit_amount c FROM ledger_entries e JOIN ledgers l ON l.id = e.ledger_id WHERE e.voucher_id = ? ORDER BY e.id', [vid]);
+
+    // a sales invoice on our letterhead: the customer is the one in "Bill To" (never our own company), created with its GSTIN
+    const s1 = await take(T(['RRE ENTRIES', `GSTIN: ${OURS}`, 'TAX INVOICE', 'Invoice No: RRE/26-27/0412', 'Invoice Date: 14-11-2026', 'Bill To:', 'Kovai Pumps and Valves Pvt Ltd', `GSTIN: ${KOVAI}`, 'Taxable Value  25000.00', 'CGST @ 9%  2250.00', 'SGST @ 9%  2250.00', 'Grand Total  29500.00']), 'kovai-invoice.pdf');
+    assert(s1.p.category === 'sales_invoice' && s1.r.data.party === 'Kovai Pumps and Valves Pvt Ltd' && s1.r.data.gstin === KOVAI && s1.r.status === 'ok', 'a sales invoice PDF: the customer is the "Bill To" party with its GSTIN (not our own company)', JSON.stringify(s1.r.data).slice(0, 200));
+    assert(s1.p.status === 'draft' && s1.p.summary.destinations.includes('GST reports (GSTR-1, GSTR-3B output tax)') && s1.p.summary.destinations.includes('Outstanding receivables'), 'the preview says it is a Draft and where it goes (sales, GST, receivables, Day Book, P&L)', JSON.stringify(s1.p.summary.destinations));
+    const s1c = await post(s1.id);
+    const kovai = await ledger('Kovai Pumps and Valves Pvt Ltd');
+    assert(s1c.success && kovai && kovai.grp === 'Sundry Debtors' && kovai.gstin === KOVAI, 'posted; the new customer is a Sundry Debtor with its GSTIN');
+    assert(!(await get("SELECT id FROM ledgers WHERE name = 'RRE ENTRIES'")), 'our own company was not made a customer');
+
+    // a purchase invoice dated in words, IGST 28% (the company has no 28% ledger): the ledger is created, nothing is refused
+    const p1 = await take(T(['Bharat Hydraulics Ltd', `GSTIN: ${BHARAT}`, 'TAX INVOICE', 'Invoice No: BH-7790', 'Dated: 5th November 2026', `Buyer: RRE ENTRIES  GSTIN ${OURS}`, 'Taxable Value  10000.00', 'IGST @ 28%  2800.00', 'Grand Total  12800.00']), 'bharat-28.pdf');
+    assert(p1.r.status === 'ok' && p1.r.data.date === '2026-11-05' && p1.r.data.party === 'Bharat Hydraulics Ltd', '"5th November 2026" is read as 2026-11-05; the supplier is the seller', JSON.stringify(p1.r.errors));
+    assert(p1.p.new_ledgers.some((l) => l.name === 'Input IGST 28%' && l.group === 'Duties & Taxes'), 'a GST rate with no ledger yet: "Input IGST 28%" will be created (said in the preview), not "create it in Masters first"');
+    const p1c = await post(p1.id);
+    assert(p1c.success && (await ledger('Input IGST 28%')).grp === 'Duties & Taxes' && (await lines(p1c.data.created.vouchers[0].id)).some((l) => l.name === 'Input IGST 28%' && Number(l.d) === 2800), 'posted with IGST 2800 in the new Input IGST 28% ledger');
+
+    // no date on the document: a draft that says so; never a made-up date. A date the person chooses is used (and said)
+    const nd = await take(T(['Thangam Traders', `GSTIN: ${THANGAM}`, 'TAX INVOICE', 'Invoice No: TT-55', `Buyer: RRE ENTRIES  GSTIN ${OURS}`, 'Taxable Value  1000.00', 'CGST @ 2.5%  25.00', 'SGST @ 2.5%  25.00', 'Grand Total  1050.00']), 'thangam-undated.pdf');
+    assert(nd.r.status === 'error' && nd.r.data.date === null && nd.r.errors.some((e) => /date is missing/i.test(e)) && nd.p.status === 'needs_review' && nd.p.summary.missing_date === 1, 'no date printed: Needs review, "Date is missing", no date invented', JSON.stringify(nd.r.errors));
+    assert((await commit(nd.id)).status === 400 && (await get('SELECT status FROM import_documents WHERE id = ?', [nd.id])).status === 'needs_review', 'importing it now posts nothing; the document stays "Needs review" (not "Failed")');
+    const nd2 = (await preview(nd.id, { missing_date: '2026-11-19' })).json.data.records[0];
+    assert(nd2.status === 'ok' && nd2.data.date === '2026-11-19' && nd2.warnings.some((w) => /date you chose \(2026-11-19\)/.test(w)), 'with a date the person chose for undated documents: valid, and the warning says the date is theirs');
+    const ndc = await post(nd.id, { missing_date: '2026-11-19' });
+    assert(ndc.success && (await get('SELECT date FROM vouchers WHERE id = ?', [ndc.data.created.vouchers[0].id])).date === '2026-11-19' && (await ledger('Input CGST 2.5%')) && (await ledger('Input SGST 2.5%')), 'posted on that date; 2.5% CGST / SGST ledgers created');
+
+    // no party at all: kept for review with a clear reason; typing the party makes it valid
+    const np = await take(T(['TAX INVOICE', 'Invoice No: X-1', 'Invoice Date: 18-11-2026', 'Taxable Value  1000.00', 'CGST @ 9%  90.00', 'SGST @ 9%  90.00', 'Grand Total  1180.00']), 'no-party.pdf');
+    assert(np.r.status === 'error' && np.r.data.party === '' && np.r.errors.some((e) => /supplier is not on the document/.test(e)), 'no party on the document: never a made-up name ("Taxable Value 1000.00"), the reason says what to do', JSON.stringify(np.r.data.party));
+    const np2 = (await preview(np.id, { edits: { 1: { party: 'Thangam Traders' } } })).json.data.records[0];
+    assert(np2.status === 'ok' && np2.voucher.lines.some((l) => l.ledger === 'Thangam Traders'), 'typing the supplier makes it valid (matched to the ledger created a moment ago)');
+
+    // the party by GSTIN only, and an existing ledger written differently: matched, never a near-duplicate
+    const g1 = await take(T(['TAX INVOICE', 'Invoice No: EL-9', 'Invoice Date: 16-11-2026', `Supplier GSTIN: ${ELGI}`, 'Taxable Value  2000.00', 'IGST @ 18%  360.00', 'Grand Total  2360.00']), 'gstin-only.pdf');
+    assert(g1.r.status === 'ok' && g1.r.data.party === 'Elgi Equipments Ltd', 'no name, only a GSTIN: the supplier is found by its GSTIN', JSON.stringify([g1.r.data.party, g1.r.errors]));
+    const sp = await take(F.workbook({ Sales: [['Inv #', 'Inv Dt', 'Client', 'Basic Value', 'CGST Amt', 'SGST Amt', 'Net Payable'], ['AP-77', '10/11/2026', 'M/s. APEX TECH PRIVATE LIMITED', '1000', '90', '90', '1180'], ['AP-78', 'Nov 12, 2026', 'Sri Murugan Motors', '2000', '180', '180', '2360']] }), 'odd-columns.xlsx');
+    assert(sp.p.category === 'sales_register' && sp.p.records.length === 2 && sp.p.records.every((r) => r.status === 'ok'), 'Excel with "Inv #", "Inv Dt", "Client", "Basic Value", "Net Payable": recognised and read', JSON.stringify(sp.p.columns));
+    assert(sp.p.records[0].voucher.lines[0].ledger === 'Apex Tech Pvt Ltd' && sp.p.records[1].data.date === '2026-11-12' && !(sp.p.unknown_ledgers || []).some((u) => /apex/i.test(u.name)), '"M/s. APEX TECH PRIVATE LIMITED" is the existing "Apex Tech Pvt Ltd" (no duplicate ledger); "Nov 12, 2026" is read');
+    const ledgersBefore = (await get('SELECT COUNT(*) n FROM ledgers WHERE name LIKE ?', ['%apex%'])).n;
+    assert((await post(sp.id)).success && (await get('SELECT COUNT(*) n FROM ledgers WHERE name LIKE ?', ['%apex%'])).n === ledgersBefore, 'posted; still one Apex ledger');
+
+    // GST at two rates on one invoice: each rate to its own ledger
+    const mr = await take(T(['Thangam Traders', `GSTIN: ${THANGAM}`, 'TAX INVOICE', 'Invoice No: TT-70', 'Invoice Date: 18-11-2026', `Buyer: RRE ENTRIES GSTIN ${OURS}`, 'Taxable Value  3000.00', 'CGST @ 2.5%  25.00', 'SGST @ 2.5%  25.00', 'CGST @ 9%  180.00', 'SGST @ 9%  180.00', 'Grand Total  3410.00']), 'two-rates.pdf');
+    const mrl = mr.r.voucher ? mr.r.voucher.lines.map((l) => l.ledger) : [];
+    assert(mr.r.status === 'ok' && ['Input CGST 2.5%', 'Input SGST 2.5%', 'Input CGST 9%', 'Input SGST 9%'].every((n) => mrl.includes(n)), '5% and 18% on one invoice: CGST / SGST of each rate in its own ledger (not an average rate)', JSON.stringify([mr.r.errors, mrl]));
+
+    // discount and freight: "Taxable value" (after them) is used, not the "Sub total" before them
+    const fd = await take(T(['Thangam Traders', `GSTIN: ${THANGAM}`, 'TAX INVOICE', 'Invoice No: TT-60', 'Invoice Date: 12-11-2026', `Buyer: RRE ENTRIES  GSTIN ${OURS}`, 'Sub Total  10000.00', 'Less Discount  500.00', 'Freight Charges  300.00', 'Taxable Value  9800.00', 'CGST @ 9%  882.00', 'SGST @ 9%  882.00', 'Grand Total  11564.00']), 'discount-freight.pdf');
+    assert(fd.r.status === 'ok' && fd.r.data.taxable === 9800, 'discount + freight before tax: taxable 9800 (not the sub total 10000), the invoice balances', JSON.stringify(fd.r.errors));
+
+    // a credit note we issued: a sales return (Credit Note), against the invoice
+    const cn = await take(T(['RRE ENTRIES', `GSTIN: ${OURS}`, 'CREDIT NOTE', 'Credit Note No: CN-12', 'Date: 20-11-2026', 'Against Invoice No: RRE/26-27/0412', 'Bill To: Kovai Pumps and Valves Pvt Ltd', `GSTIN: ${KOVAI}`, 'Taxable Value  5000.00', 'CGST @ 9%  450.00', 'SGST @ 9%  450.00', 'Total  5900.00']), 'credit-note.pdf');
+    assert(cn.p.category === 'credit_note' && cn.r.data.invoice_no === 'CN-12' && cn.r.data.against === 'RRE/26-27/0412' && cn.r.voucher && cn.r.voucher.voucher_type === 'Credit Note', 'a credit note is a Credit Note (not a sales invoice): its own number, against the invoice', JSON.stringify([cn.p.category, cn.r.data.invoice_no, cn.r.errors]));
+    const cnc = await post(cn.id);
+    const cnl = await lines(cnc.data.created.vouchers[0].id);
+    assert(cnl.some((l) => /return/i.test(l.name) && Number(l.d) === 5000) && cnl.some((l) => l.name === 'Output CGST 9%' && Number(l.d) === 450) && cnl.some((l) => l.name === 'Kovai Pumps and Valves Pvt Ltd' && Number(l.c) === 5900), 'posted: Dr Sales Return 5000, Dr Output CGST / SGST, Cr the customer 5900');
+
+    // an expense bill: to the expense ledger, with input GST; never a purchase of stock
+    const ex = await take(T(['Speed Couriers', 'TAX INVOICE', 'Invoice No: SC-901', 'Date: 15 Nov 2026', 'Courier charges for November', 'Taxable Value  2000.00', 'CGST @ 9%  180.00', 'SGST @ 9%  180.00', 'Total  2360.00']), 'courier.pdf');
+    const exMain = ex.r.voucher && ex.r.voucher.lines[0];
+    assert(ex.p.category === 'expense_bill' && exMain && /courier|postage/i.test(exMain.ledger) && ex.r.data.date === '2026-11-15', 'a courier bill is an expense bill: posted to the courier / postage expense ledger', JSON.stringify([ex.p.category, exMain]));
+    assert((await post(ex.id)).success && ['Indirect Expenses'].includes((await ledger(exMain.ledger)).grp), 'posted; the expense ledger is an Indirect Expense');
+
+    // a purchase order: a DRAFT order in Orders; no voucher
+    const vBefore = await vcount();
+    const po = await take(F.makePdf([[{ x: 40, y: 770, text: 'RRE ENTRIES' }, { x: 40, y: 754, text: `GSTIN: ${OURS}` }, { x: 40, y: 738, text: 'PURCHASE ORDER' }, { x: 40, y: 722, text: 'PO No: PO-2026-15' }, { x: 40, y: 706, text: 'Date: 22-11-2026' }, { x: 40, y: 690, text: 'To: Bharat Hydraulics Ltd' }, { x: 40, y: 674, text: `GSTIN: ${BHARAT}` },
+      { x: 40, y: 640, text: 'Item' }, { x: 260, y: 640, text: 'Qty' }, { x: 330, y: 640, text: 'Rate' }, { x: 420, y: 640, text: 'Amount' }, { x: 40, y: 624, text: 'Hydraulic pump HP-40' }, { x: 260, y: 624, text: '4' }, { x: 330, y: 624, text: '5000.00' }, { x: 420, y: 624, text: '20000.00' }, { x: 40, y: 600, text: 'Total  20000.00' }]]), 'po.pdf');
+    assert(po.p.category === 'purchase_order' && po.r.status === 'ok' && po.r.data.party === 'Bharat Hydraulics Ltd', 'a purchase order is recognised: the supplier is the "To" party', JSON.stringify([po.p.category, po.r.errors, po.r.data.party]));
+    const poc = await post(po.id);
+    const ord = poc.success && await get('SELECT kind, status, reference, total FROM inv_orders WHERE id = ?', [poc.data.created.orders[0].id]);
+    assert(ord && ord.kind === 'purchase' && ord.status === 'draft' && ord.reference === 'PO-2026-15' && Number(ord.total) === 20000 && await vcount() === vBefore, 'saved to Orders as a draft purchase order (total as printed, no GST invented); no voucher posted', JSON.stringify(ord));
+
+    // a receipt: a Receipt voucher from the customer
+    const rc = await take(T(['RRE ENTRIES', 'RECEIPT', 'Receipt No: R-88', 'Date: 21/11/2026', 'Received with thanks from Kovai Pumps and Valves Pvt Ltd the sum of Rupees Twenty Thousand only', 'Amount: Rs. 20,000.00', 'By NEFT  UTR No: HDFC000123456']), 'receipt.pdf');
+    assert(rc.p.category === 'receipts' && rc.r.status === 'ok' && rc.r.data.amount === 20000 && rc.r.data.party === 'Kovai Pumps and Valves Pvt Ltd', 'a receipt PDF: the payer, ₹20,000, by NEFT', JSON.stringify([rc.p.category, rc.r.data, rc.r.errors]));
+    assert((await post(rc.id)).success, 'posted as a Receipt');
+
+    // the same credit note again: a duplicate, not posted twice
+    const dup = await take(T(['RRE ENTRIES', `GSTIN: ${OURS}`, 'CREDIT NOTE', 'Credit Note No: CN-12', 'Date: 20-11-2026', 'Bill To: Kovai Pumps & Valves', `GSTIN: ${KOVAI}`, 'Taxable Value  5000.00', 'CGST @ 9%  450.00', 'SGST @ 9%  450.00', 'Total  5900.00']), 'credit-note-again.pdf');
+    assert(dup.r.status === 'duplicate', 'the same credit note again (party written differently) is a duplicate', JSON.stringify([dup.r.status, dup.r.warnings]));
+
+    // every module reads the same posted vouchers
+    const gstR = (await call('GET', '/api/reports/gst')).json.data;
+    assert(JSON.stringify(gstR).includes('Kovai Pumps and Valves Pvt Ltd'), 'GST report (GSTR-1) lists the imported sale to Kovai');
+    assert(Number(gstR.gstr3b.table_4_itc.igst) >= 2800, 'GSTR-3B input tax credit includes the imported 28% IGST', JSON.stringify(gstR.gstr3b && gstR.gstr3b.table_4_itc));
+    const outs = JSON.stringify((await call('GET', '/api/reports/outstandings')).json);
+    assert(/Kovai Pumps and Valves Pvt Ltd/.test(outs) && /Bharat Hydraulics Ltd/.test(outs), 'outstanding receivables / payables include the imported customer and supplier');
+    const dbk = (await call('GET', '/api/reports/daybook?from_date=2026-11-01&to_date=2026-11-30')).json.data;
+    assert(['Sales', 'Purchase', 'Credit Note', 'Receipt'].every((t) => dbk.some((v) => v.voucher_type === t)), 'the Day Book has the imported sales, purchases, credit note and receipt');
+    const pl = JSON.stringify((await call('GET', '/api/reports/profit-loss?from=2026-04-01&date=2027-03-31')).json);
+    assert(/Sales Return/i.test(pl) && /Postage|Courier/i.test(pl), 'Profit & Loss shows the sales return and the courier expense');
+    const hist2 = (await call('GET', '/api/doc-import')).json.data;
+    // no-party.pdf was corrected (party typed) but not posted: a Draft, ready to post
+    assert(hist2.some((h) => h.file_name === 'no-party.pdf' && h.status === 'draft') && hist2.some((h) => h.file_name === 'po.pdf' && h.status === 'imported'), 'Import History: "draft" for the corrected document not yet posted, "imported" (Posted) for the order', JSON.stringify(hist2.filter((h) => /no-party|po\.pdf/.test(h.file_name)).map((h) => h.status)));
+    const waiting = await take(T(['TAX INVOICE', 'Invoice No: X-2', 'Invoice Date: 18-11-2026', 'Taxable Value  500.00', 'Grand Total  500.00']), 'still-no-party.pdf');
+    assert((await get('SELECT status FROM import_documents WHERE id = ?', [waiting.id])).status === 'needs_review', 'a document still waiting for its party is "needs_review"');
+  }
+  assert(await unbalanced() === 0, 'the books balance after the new imports');
+
   console.log(`\nDocument import: ${passed} passed, ${failed} failed  (database: ${db.isPostgres() ? 'PostgreSQL' : 'SQLite'})`);
   process.exit(failed ? 1 : 0);
 }

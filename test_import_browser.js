@@ -113,7 +113,7 @@ async function main() {
   assert((await get('SELECT COUNT(*) c FROM vouchers')).c === before, 'No voucher was posted from the GSTR-2B');
   await ev("document.getElementById('di-gst-run').click(), true");
   assert(await until("!document.getElementById('view-gst').classList.contains('hidden') && /Matched/.test((document.getElementById('gst-tools-out') || {}).innerText || '')", 20000), 'It opens the GST Portal with that reconciliation shown', await view());
-  assert(await ev("(document.getElementById('gst-2b-history') || {}).value !== ''"), 'and the run is selected in the GST Portal’s saved runs');
+  assert(await until("!!(document.getElementById('gst-2b-history') || {}).value", 10000), 'and the run is selected in the GST Portal’s saved runs'); // the saved-runs list loads just after the run is shown
 
   console.log('\n--- A sales register: its GST is in GSTR-1 ---');
   await ev("openDocImport(), true"); await until(importOpen);
@@ -123,6 +123,19 @@ async function main() {
   assert(await until("!!document.getElementById('di-go-gst')", 30000), 'Imported; "Open the GST Portal" offered');
   await ev("document.getElementById('di-go-gst').click(), true");
   assert(await until("!document.getElementById('view-gst').classList.contains('hidden') && /Coimbatore Pumps/.test(document.getElementById('gst-b2b-tbody').innerText)", 20000), 'The GST Portal’s GSTR-1 lists the imported invoice (Coimbatore Pumps)');
+
+  console.log('\n--- A purchase invoice PDF with no date: Needs review, then a date chosen, then posted ---');
+  const undated = path.join(tmp, 'undated-bill.pdf');
+  fs.writeFileSync(undated, F.makePdf([['Thangam Traders', `GSTIN: ${gstin('33', 'AAJCT4444S')}`, 'TAX INVOICE', 'Invoice No: TT-555', `Buyer: RRE ENTRIES  GSTIN ${gstin('33', 'AABCR1234F')}`, 'Taxable Value  1000.00', 'CGST @ 2.5%  25.00', 'SGST @ 2.5%  25.00', 'Grand Total  1050.00'].map((t, i) => ({ x: 40, y: 770 - i * 16, text: t }))]));
+  await ev("openDocImport(), true"); await until(importOpen);
+  await choose(undated);
+  assert(await until("/Needs review/.test(reviewText0()) && /Date is missing/.test(reviewText0()) && !!document.querySelector('#di-review input[data-k=missing_date]')".replace(/reviewText0\(\)/g, "((document.getElementById('di-review') || {}).innerText || '')"), 30000), 'An undated bill shows "Needs review", why ("Date is missing"), and a date chooser', (await reviewText()).slice(0, 300));
+  assert(/Goes to:/.test(await reviewText()) && /Input CGST 2\.5%/.test(await reviewText()), 'It says where it goes and that the 2.5% GST ledgers will be created');
+  await ev("(() => { const i = document.querySelector('#di-review input[data-k=missing_date]'); i.value = '2026-11-19'; document.getElementById('di-recheck').click(); return true; })()");
+  assert(await until("/Draft/.test((document.getElementById('di-review') || {}).innerText || '') && !document.getElementById('di-import').disabled", 20000), 'After choosing a date: Draft, ready to import');
+  await ev("document.getElementById('di-import').click(), true");
+  assert(await until("/record\\(s\\) imported/i.test((document.getElementById('di-review') || {}).innerText || '')", 30000), 'Posted');
+  assert((await get("SELECT date FROM vouchers WHERE reference_no = 'TT-555'") || {}).date === '2026-11-19', 'on the chosen date');
 
   assert(errors.length === 0, 'No script errors in the page', errors.slice(0, 3).join(' | '));
   ws.close(); edge.kill();

@@ -23,7 +23,8 @@ const canView = (req, res, next) => requireAuth()(req, res, () => {
 const handle = (fn) => async (req, res) => {
   try { res.json({ success: true, data: await fn(req) }); }
   catch (err) {
-    if (req.params && req.params.id && err.status !== 404 && req.method === 'POST' && /commit/.test(req.path)) await di.markFailed(parseInt(req.params.id, 10), err.message);
+    // "nothing valid to import yet" is a document waiting for corrections (Needs review), not a failed import
+    if (req.params && req.params.id && err.status !== 404 && !err.preview && req.method === 'POST' && /commit/.test(req.path)) await di.markFailed(parseInt(req.params.id, 10), err.message);
     res.status(err.status || 500).json({ success: false, error: err.message, ...(err.preview ? { preview: err.preview } : {}) });
   }
 };
