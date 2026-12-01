@@ -5,7 +5,8 @@
  *   GET  /suggest  GET /faqs  GET /faqs/:id
  *   POST /feedback                 Helpful / Not helpful
  *   GET/POST /tickets  GET /tickets/:id  POST /tickets/:id/reply  POST /tickets/:id/status  GET /tickets/:id/attachment
- *   /admin/...                     FAQs (add / edit / publish / remove / restore) and the feedback report: administrators only
+ *   /admin/...                     FAQs (add / edit / publish / remove / restore, search, any category), the feedback report and the
+ *                                  unanswered questions (review: answered by an FAQ / dismissed): administrators only
  * A ticket that is not yours answers 404 (it does not exist for you).
  */
 const express = require('express');
@@ -42,7 +43,7 @@ router.get('/tickets/:id/attachment', any, async (req, res) => {
   } catch (err) { res.status(err.status || 500).json({ success: false, error: err.message }); }
 });
 
-router.get('/admin/faqs', admin, handle(() => support.faqAdminList()));
+router.get('/admin/faqs', admin, handle((req) => support.faqAdminList(req.query || {})));
 router.get('/admin/faqs/:slug', admin, handle((req) => support.faqGet(slug(req))));
 router.post('/admin/faqs', admin, handle((req) => support.faqSave(null, req.body, req.user)));
 router.put('/admin/faqs/:slug', admin, handle((req) => support.faqSave(slug(req), req.body, req.user)));
@@ -50,5 +51,7 @@ router.post('/admin/faqs/:slug/status', admin, handle((req) => support.faqSetSta
 router.delete('/admin/faqs/:slug', admin, handle((req) => support.faqRemove(slug(req), req.user)));
 router.post('/admin/faqs/:slug/restore', admin, handle((req) => support.faqRestore(slug(req), req.user)));
 router.get('/admin/feedback', admin, handle(() => support.feedbackReport()));
+router.get('/admin/unanswered', admin, handle((req) => support.unansweredList(req.query || {})));
+router.post('/admin/unanswered/resolve', admin, handle((req) => support.unansweredResolve(req.body, req.user)));
 
 module.exports = router;

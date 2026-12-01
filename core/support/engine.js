@@ -30,6 +30,9 @@ const TERMS = {
   quotation: 'மேற்கோள்|கொட்டேஷன்|कोटेशन|अनुमान|కొటేషన్|ക്വട്ടേഷൻ|ಕೊಟೇಶನ್|কোটেশন|कोटेशन|ક્વોટેશન|ਕੋਟੇਸ਼ਨ|کوٹیشن|عرض سعر|devis|angebot|cotización|presupuesto|报价|見積|견적',
   voucher: 'வவுச்சர்|பதிவு|वाउचर|प्रविष्टि|ఓచర్|വൗച്ചർ|ವೋಚರ್|ভাউচার|व्हाउचर|વાઉચર|ਵਾਊਚਰ|واؤچر|قيد|pièce|écriture|beleg|buchung|comprobante|asiento|凭证|伝票|전표',
   create: 'உருவாக்க|உருவாக்குவது|உருவாக்கு|சேர்ப்பது|बनाएं|बनाऊं|बनाना|बनाये|జోడించడం|సృష్టించడం|ಸೃಷ್ಟಿಸುವುದು|সৃষ্টি|तयार|બનાવવું|ਬਣਾਉਣਾ|بنانا|إنشاء|créer|erstellen|anlegen|crear|创建|作成|만들기',
+  check: 'देखें|देखना|देखूं|चेक|பார்ப்பது|பார்க்க|சரிபார்|చూడాలి|చూడటం|കാണാൻ|പരിശോധിക്കാൻ|ನೋಡುವುದು|দেখব|पाहू|જોવું|ਦੇਖਣਾ|دیکھیں|عرض|voir|afficher|vérifier|anzeigen|ansehen|prüfen|ver|mostrar|consultar|查看|確認|확인',
+  export: 'निर्यात|एक्सपोर्ट|ஏற்றுமதி|எக்ஸ்போர்ட்|ఎగుమతి|എക്സ്പോർട്ട്|ರಫ್ತು|রপ্তানি|निर्यात|નિકાસ|ਨਿਰਯਾਤ|برآمد|تصدير|exporter|exportieren|exportar|导出|エクスポート|내보내기',
+  report: 'रिपोर्ट|அறிக்கை|ரிப்போர்ட்|నివేదిక|റിപ്പോർട്ട്|ವರದಿ|রিপোর্ট|अहवाल|અહેવાલ|ਰਿਪੋਰਟ|رپورٹ|تقرير|rapport|bericht|informe|reporte|报告|レポート|보고서',
   error: 'பிழை|தவறு|त्रुटि|एरर|गलती|లోపం|പിശക്|ದೋಷ|ত্রুটি|त्रुटी|ભૂલ|ਗਲਤੀ|خرابی|خطأ|erreur|fehler|error|错误|エラー|오류'
 };
 // question words ("how", "why", "help") per language: this is a help question, not a command
@@ -56,7 +59,13 @@ function normText(text) {
   for (const [re, to] of SYN) t = t.replace(re, ' ' + to + ' ');
   return t.replace(/[^\p{L}\p{N}%&/'\s-]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
-const tokens = (t) => [...new Set(normText(t).split(/[\s/-]+/).filter((w) => w && !STOP.has(w)).map(stem))].filter((w) => w.length > 1 || /\d/.test(w));
+const LOOSE_STOP = new Set(['i', 'a', 'an', 'the', 'is', 'are', 'do', 'does', 'what', 'how', 'this', 'it', 'to', 'of', 'about', 'me', 'tell']);
+const tokensLoose = (t) => [...new Set(normText(t).split(/[\s/-]+/).filter((w) => w && !LOOSE_STOP.has(w)).map(stem))].filter((w) => w.length > 1);
+const strictTokens = (t) => [...new Set(normText(t).split(/[\s/-]+/).filter((w) => w && !STOP.has(w)).map(stem))].filter((w) => w.length > 1 || /\d/.test(w));
+const tokens = (t) => { const s0 = strictTokens(t); return s0.length ? s0 : tokensLoose(t); };
+// definition questions ("What is GST?") and how-to questions ("How do I view GST?") prefer answers of their own kind
+const DEFINE = /^\s*(what\s+(is|are)\s+(a|an|the)?\s*(?!my\b|our\b|the status|the shortcut)|what'?s\s+(a|an)\s|meaning\s+of|define\b|definition\b)|\bmeaning\b\s*\??$|\bdifference between\b|क्या है|क्या होता है|என்றால் என்ன|ఏమిటి|എന്താണ്|ಎಂದರೇನು|কী\s*$|म्हणजे काय|શું છે|ਕੀ ਹੈ|کیا ہے|ما هو|ما هي|qu.est-ce que|was ist|qué es|que es/i;
+const isDefinition = (a) => /^(What (is|are)|What is the difference)/i.test(a.q);
 function lev(a, b) {
   if (Math.abs(a.length - b.length) > 2) return 9;
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -71,7 +80,7 @@ function sameWord(a, b) {
     const d = lev(a, b);
     if (d === 1) return 0.85;
     if (d === 2 && Math.min(a.length, b.length) >= 7) return 0.7;
-    if (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5)) return 0.75;
+    if ((a.length >= 6 && b.length >= 6 && a.slice(0, 6) === b.slice(0, 6)) || (Math.min(a.length, b.length) >= 5 && (a.startsWith(b) || b.startsWith(a)))) return 0.75; // "invoic" = "invoice"; never "quantum" = "quantity"
   }
   return 0;
 }
@@ -95,7 +104,7 @@ function setFaqs(rows, company) {
     if (f.removed) { by.delete(f.slug); continue; }
     if (f.status !== 'published') continue;
     const base = by.get(f.slug) || {};
-    by.set(f.slug, { ...base, id: f.slug, category: f.category || base.category || 'Getting Started', q: f.question, alt: f.alt || base.alt || [], a: f.answer, steps: f.steps || [], module: f.module || base.module || 'getting_started',
+    by.set(f.slug, { ...base, id: f.slug, category: f.category || base.category || 'Getting Started', q: f.question, alt: [...new Set([...(f.alt || []), ...(base.alt || []), ...(base.q && base.q !== f.question ? [base.q] : [])])], a: f.answer, steps: f.steps && f.steps.length ? f.steps : (base.steps || []), module: f.module || base.module || 'getting_started',
       who: f.who || base.who || 'all', perm: base.perm, open: base.open, concepts: base.concepts, trouble: base.trouble, causes: base.causes, related: f.related && f.related.length ? f.related : (base.related || []), updated: String(f.updated_at || '').slice(0, 10) || base.updated, source: 'faq' });
   }
   const key = String(company == null ? '' : company), old = sets.get(key);
@@ -117,6 +126,8 @@ function access(a, user, mode) {
   if (grant && mods && !mods.includes(grant)) return { ok: false, why: 'module', module: grant, role: perms.role };
   return { ok: true };
 }
+const PORTAL_PAGE = { home: 'Dashboard', catalogue: 'Browse Products', orders: 'My Orders', packages: 'Track Packages', history: 'Purchase History', invoices: 'My Invoices', profile: 'My Profile' };
+const FN_WHERE = { openGoToModal: 'Go To (Alt+G)', openHelpModal: 'Help (F1) in the top bar', openAlterCompany: 'Company (Alt+K) in the top bar', openDataMenuModal: 'Data (Alt+Y) in the top bar', openDocImport: 'Import (Alt+O) in the top bar', openQuotations: 'Transactions > Quotations / Estimates', openUserManagement: 'Users & Passwords (Alt+K)', toggleAiCopilot: 'AI Copilot (Alt+A)', openOmniSearchModal: 'Search (Ctrl+K)', openVoice: 'the 🎙 button, bottom left', RREInventoryGo: 'RRE Inventory on the Gateway' };
 const PERM_WORDS = { canCreateVouchers: 'create vouchers', canEditVouchers: 'edit vouchers', canViewFinancials: 'see financial reports', canManageUsers: 'manage users', canAlterCompany: 'change company settings', canDeleteVouchers: 'delete vouchers' };
 const MODULE_WORDS = { accounting: 'Accounting & vouchers', reports: 'Reports & financial statements', inventory: 'Inventory', banking: 'Banking & GST', quotations: 'Quotations & documents' };
 
@@ -138,10 +149,14 @@ function languageOf(text) {
   let n = null; try { n = nlu.interpret(text); } catch (e) { /* language is a nicety */ }
   let code = n && n.primary ? n.primary.code : 'en';
   // a Latin-script language is taken only on its own words; anything else in Latin letters (a misspelt English question) is English
-  if (code !== 'en' && /^[\u0000-ɏ\s]*$/.test(text) && !/\b(comment|pourquoi|aide|créer|facture|mot de passe|wie|warum|hilfe|erstellen|rechnung|cómo|como|por qué|ayuda|crear|factura|contraseña|kaise|kyon|kyun|banaye|banaen|eppadi)\b/i.test(text)) code = 'en';
+  if (code !== 'en' && /^[\u0000-ɏ\s]*$/.test(text) && !/\b(comment|pourquoi|aide|créer|facture|mot de passe|wie|warum|hilfe|erstellen|rechnung|cómo|como|por qué|ayuda|crear|factura|contraseña|kaise|kyon|kyun|banaye|banaen|eppadi|est-ce|qu|exporter|rapport|voir|ist|konto|bericht|qué|informe|es la)\b/i.test(text)) code = 'en';
+  // the nlu sees too few words in a short French / German / Spanish question: these words decide it
+  if (code === 'en' && /\b(qu'?\s?est-ce|exporter|rapport|voir)\b/i.test(text)) code = 'fr';
+  if (code === 'en' && /\b(was ist|konto|bericht|anzeigen)\b/i.test(text)) code = 'de';
+  if (code === 'en' && /\b(qué es|informe|cuenta)\b/i.test(text)) code = 'es';
   if (/^[\u0000-ɏ\s]*$/.test(text) && /\b(kaise|kyon|kyun|banaye|banaen)\b/i.test(text)) code = 'hi';
   if (/^[\u0000-ɏ\s]*$/.test(text) && /\beppadi\b/i.test(text)) code = 'ta';
-  return { code, name: code === 'en' ? 'English' : (n && n.primary && n.primary.code === code ? n.primary.name : ({ hi: 'Hindi', ta: 'Tamil' }[code] || code)), concepts: (n && n.concepts) || [] };
+  return { code, name: code === 'en' ? 'English' : (n && n.primary && n.primary.code === code ? n.primary.name : ({ hi: 'Hindi', ta: 'Tamil', fr: 'French', de: 'German', es: 'Spanish' }[code] || code)), concepts: (n && n.concepts) || [] };
 }
 /** other-language words -> the English words the articles are written with */
 function translatedTokens(text) {
@@ -159,10 +174,11 @@ function moduleOfView(view) {
 }
 
 function score(a, q) {
+  const kindBonus = q.define == null ? 0 : (q.define === isDefinition(a) ? 0.12 : -0.08);
   let best = 0;
   for (const p of a._phrases) {
     let hit = 0;
-    for (const w of p.toks) { let m = 0; for (const x of q.toks) { const s = sameWord(w, x); if (s > m) m = s; if (m === 1) break; } hit += m; }
+    for (const w of p.toks) { let m = 0; for (const x of q.toks) { const s = x === w ? 1 : (q.known && q.known.has(x) ? 0 : sameWord(w, x)); if (s > m) m = s; if (m === 1) break; } hit += m; }
     if (!hit) continue;
     const cover = hit / p.toks.length, recall = hit / Math.max(1, q.toks.length);
     let s = cover * 0.65 + recall * 0.35;
@@ -174,6 +190,7 @@ function score(a, q) {
   best += Math.min(0.1, bodyHits * 0.02);
   if (a.concepts && q.concepts.length) best += 0.06 * a.concepts.filter((c) => q.concepts.includes(c)).length;
   if (q.module && a.module === q.module) best += q.vague ? 0.3 : 0.08;
+  if (best > 0.3) best += kindBonus;
   if (q.errorish && a._trouble.length) {
     const t = a._trouble.find((x) => x.length >= 4 && q.text.includes(x));
     if (t) best += 0.45 + Math.min(0.15, t.length / 100);
@@ -231,7 +248,9 @@ function ask(text, { user = null, mode = 'staff', context = {}, history = [], co
     // "how do I create one?" on a screen: "one" is what that screen is about
     const vague = toks.filter((w) => !['create', 'add', 'new', 'make', 'delete', 'edit', 'saving', 'save', 'work', 'do', 'next', 'next'].includes(w)).length <= 1 && PRONOUN.test(raw);
     if ((vague || toks.length <= 1) && module && CONTEXT_WORDS[module]) toks = [...new Set(toks.concat(tokens(CONTEXT_WORDS[module])))];
-    const q = { text: normText(raw + ' ' + extra.join(' ')), toks, concepts: lang.code === 'en' ? [] : lang.concepts, module, vague: vague || toks.length <= 2, errorish: ERRORISH.test(raw) };
+    if (!articles.vocab) { articles.vocab = new Set(); for (const a of articles) for (const p of a._phrases) for (const w of p.toks) articles.vocab.add(w); }
+    const q = { text: normText(raw + ' ' + extra.join(' ')), toks, concepts: lang.code === 'en' ? [] : lang.concepts, module, vague: vague || toks.length <= 2, errorish: ERRORISH.test(raw),
+      define: DEFINE.test(raw) ? true : /^\s*(how|where|can i|could i|i want|why)\b/i.test(raw) ? false : null, known: articles.vocab };
     const ranked = articles.map((a) => ({ a, s: score(a, q), acc: access(a, user, mode) }))
       .map((x) => ({ ...x, s: x.acc.other && !/\b(portal|customer'?s?)\b/i.test(raw) ? x.s * 0.5 : x.s })) // staff: portal help only when they ask about the portal
       .filter((x) => !(isCustomer(user, mode) && x.acc.why === 'staff' && x.s < 0.9)) // a customer is never shown staff topics as suggestions
@@ -240,6 +259,13 @@ function ask(text, { user = null, mode = 'staff', context = {}, history = [], co
     if (!top || top.s < 0.42) {
       return out({ status: 'no_match', answer: `${NOT_FOUND_LEAD[lang.code] ? NOT_FOUND_LEAD[lang.code] + ' ' : ''}I could not find an answer to that. Try other words, pick one of these, or create a support ticket and a person will help.`, steps: [],
         suggestions: ranked.filter((x) => x.acc.ok && x.s > 0.15).slice(0, 4).map((x) => ({ id: x.a.id, q: x.a.q })).concat(ranked.length ? [] : []), offer_ticket: true });
+    }
+    // two (or more) answers fit about as well, or one word that fits several: ask which one is meant (a guess would be wrong half the time)
+    const close = ranked.filter((x) => x.acc.ok && x.a.id !== top.a.id && x.s >= Math.max(0.42, top.s - 0.05));
+    const oneWord = q.toks.length === 1 && !q.module;
+    if (top.acc.ok && close.length && (top.s < 0.62 || oneWord) && !(last && prev)) {
+      const opts = [top].concat(close).slice(0, 4).map((x) => ({ id: x.a.id, q: x.a.q }));
+      return out({ status: 'clarify', answer: 'Which of these do you mean?', steps: [], suggestions: opts, options: opts, offer_ticket: false, spoken: 'Which of these do you mean? ' + opts.map((o) => o.q).join(' Or: ') });
     }
     if (!top.acc.ok) return out(restricted(top.a, top.acc, user));
     const r = render(top.a, user, mode, context, q, articles);
@@ -270,8 +296,10 @@ function render(a, user, mode, context, q, articles = BASE) {
   let matched = null;
   if (a.causes && q && q.errorish) matched = (a.causes.confirmed_if || []).find((c) => { const m = /"([^"]{6,})"/.exec(c); return m && q.text.includes(normText(m[1]).split(' ').slice(0, 3).join(' ')); }) || null;
   const related = (a.related || []).map((id) => articles.find((x) => x.id === id)).filter((x) => x && access(x, user, mode).ok && !(customer && x.who !== 'customer' && x.who !== 'all')).map((x) => ({ id: x.id, q: x.q }));
-  return { status: 'answer', article: { id: a.id, title: a.q, category: a.category, module: a.module, module_label: (MODULES[a.module] || {}).label || a.module, updated: a.updated, source: a.source || 'built-in' },
-    answer: a.a, steps: a.steps || [], causes, likely_cause: matched, open, related, offer_ticket: a.category === 'Troubleshooting' || !!a.causes };
+  const where = open ? (open.goto ? `Go To (Alt+G) > ${open.goto}` : open.portal ? `Customer portal > ${PORTAL_PAGE[open.portal] || open.portal}` : FN_WHERE[open.fn] || null) : null;
+  const requires = a.who === 'admin' ? 'Administrators only.' : a.perm ? `Needs a role that may ${PERM_WORDS[a.perm] || a.perm}.` : null;
+  return { status: 'answer', article: { id: a.id, title: a.q, category: a.category, module: a.module, module_label: (MODULES[a.module] || {}).label || a.module, updated: a.updated, source: a.source || (a.prebuilt ? 'prebuilt' : 'built-in'), n: a.n || null },
+    answer: a.a, steps: a.steps || [], where, requires, causes, likely_cause: matched, open, related, offer_ticket: /Troubleshooting/.test(a.category) || !!a.causes };
 }
 
 /** questions to offer: about the screen the person is on first, then the common ones they may use */

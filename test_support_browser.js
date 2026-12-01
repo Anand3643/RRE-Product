@@ -81,6 +81,7 @@ async function main() {
   assert(await until("[...document.querySelectorAll('#sp-tabs button')].some((b) => b.dataset.tab === 'manage')", 8000), 'An administrator gets the Manage tab');
   await askUi('how do i creat a ledgr');
   assert(await until(async () => /How do I create a ledger\?/.test(await lastBubble()) && /Ledger Name/.test(await lastBubble()), 15000), 'A misspelt question gets the ledger steps', (await lastBubble()).slice(0, 200));
+  assert(/Where:\s*Go To \(Alt\+G\) > Create Ledger Account/.test(await lastBubble()) && /Related:/.test(await lastBubble()), 'It says where to find it, and suggests related questions');
   assert(await click('.sp-open'), 'with an "Open this screen" button');
   assert(await until("(() => { const m = document.getElementById('createLedgerModal'); return !!m && !m.classList.contains('hidden'); })()", 8000), 'which opens the real Ledger Creation screen; the panel closes', await ev("document.getElementById('sp-panel').hidden"));
   await ev("typeof closeModal === 'function' && closeModal('createLedgerModal'), true");
@@ -106,7 +107,11 @@ async function main() {
   await ev("(() => { [...document.querySelectorAll('#sp-tabs button')].find((b) => b.dataset.tab === 'manage').click(); return true; })()");
   assert(await until(`/#${tk.id} /.test((document.getElementById('sp-body') || {}).innerText || '')`, 8000), 'Manage: the administrator sees the ticket');
   await ev("(() => { const b = [...document.querySelectorAll('.sp-m')].find((x) => x.dataset.m === 'faqs'); b.click(); return true; })()");
-  assert(await until("/Add FAQ/.test((document.getElementById('sp-body') || {}).innerText || '') && /built-in/.test((document.getElementById('sp-body') || {}).innerText || '')", 8000), 'Manage: the FAQs, with Add FAQ');
+  assert(await until("/Add FAQ/.test((document.getElementById('sp-body') || {}).innerText || '') && /prebuilt/.test((document.getElementById('sp-body') || {}).innerText || '')", 8000), 'Manage: the FAQs (prebuilt included), with Add FAQ');
+  await ev("(() => { const i = document.getElementById('sp-ffq'); i.value = 'opening balance'; i.dispatchEvent(new Event('input')); return true; })()");
+  assert(await until("/What is an opening balance\?/.test((document.getElementById('sp-mbody') || {}).innerText || '') && !/How do I create a quotation/.test((document.getElementById('sp-mbody') || {}).innerText || '')", 8000), 'Manage: searching the FAQs');
+  await ev("(() => { const b = [...document.querySelectorAll('.sp-m')].find((x) => x.dataset.m === 'unanswered'); b.click(); return true; })()");
+  assert(await until("/Questions without an answer/.test((document.getElementById('sp-mbody') || {}).innerText || '')", 8000), 'Manage: the unanswered questions to review');
   await ev("RRESupport.close(), true");
 
   await ev("toggleDashboard(), true"); await wait(800);
@@ -124,7 +129,7 @@ async function main() {
   await until("!document.getElementById('sp-panel').hidden", 5000);
   assert(!(await ev("[...document.querySelectorAll('#sp-tabs button')].some((b) => b.dataset.tab === 'manage')")), 'No Manage tab for a customer');
   await askUi('where are my invoices');
-  assert(await until(async () => /Where can I see my invoices\?/.test(await lastBubble()), 15000), 'Portal help: "where are my invoices"', (await lastBubble()).slice(0, 200));
+  assert(await until(async () => /Can I view my invoices\?/.test(await lastBubble()), 15000), 'Portal help: "where are my invoices"', (await lastBubble()).slice(0, 200));
   assert(await click('.sp-open'), 'with "Open this screen"');
   assert(await until("window.RREPortal && window.RREPortal._state && window.RREPortal._state.route === 'invoices'", 8000), 'which opens My Invoices in the portal');
   await ev("RRESupport.open('ask'), true"); await wait(500);

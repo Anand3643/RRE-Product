@@ -202,11 +202,11 @@ async function main() {
   const gone = await ask(acc, 'how do I search for anything ctrl k omni search');
   assert(idOf(gone) !== 'ai-search', 'A removed built-in answer is no longer given', show(gone));
   const list = (await req('GET', '/api/support/admin/faqs', { token: admin })).json.data;
-  assert(list.items.some((f) => f.slug === 'ai-search' && f.status === 'removed') && list.items.some((f) => f.slug === 'quo-create' && f.status === 'edited') && list.items.some((f) => f.slug === draft.slug && f.status === 'published'), 'The FAQ list shows removed / edited / published', JSON.stringify(list.items.slice(0, 3)));
+  assert(list.items.some((f) => f.slug === 'ai-search' && f.status === 'removed') && list.items.some((f) => f.slug === 'quo-create' && f.status === 'published' && /edited/.test(f.source)) && list.items.some((f) => f.slug === draft.slug && f.status === 'published' && f.source === 'added'), 'The FAQ list shows removed / edited / published', JSON.stringify(list.items.filter((f) => ['ai-search', 'quo-create', draft.slug].includes(f.slug))));
   await req('POST', '/api/support/admin/faqs/ai-search/restore', { token: admin });
   assert(idOf(await ask(acc, 'how do I search for anything ctrl k omni search')) === 'ai-search', 'Restored, it answers again');
   assert((await req('POST', '/api/support/admin/faqs', { token: acc, body: { question: 'x?', answer: 'y' } })).status === 403, 'Employees cannot add FAQs');
-  assert((await req('POST', '/api/support/admin/faqs', { token: admin, body: { question: 'Hi?', answer: 'Something', category: 'Nope' } })).status === 400, 'An FAQ needs a valid category');
+  assert((await req('POST', '/api/support/admin/faqs', { token: admin, body: { question: 'Hi there?', answer: 'Something', category: '' } })).status === 400, 'An FAQ needs a category');
   // another company's FAQs are its own (the engine keeps one set per company)
   engine.setFaqs([{ slug: 'led-create', question: 'How do I create a ledger?', answer: 'OTHER COMPANY ANSWER', steps: [], status: 'published', category: 'Ledger Management' }], 'other-co');
   const mine = await ask(acc, 'How do I create a ledger?');
@@ -236,6 +236,76 @@ async function main() {
   const cats = new Set(K.ARTICLES.map((a) => a.category));
   assert(K.CATEGORIES.every((c) => cats.has(c)), 'Every FAQ category has answers');
   assert(K.ARTICLES.every((a) => a.q && a.a && a.updated && a.module && K.MODULES[a.module]), 'Every article has a question, answer, module and updated date');
+
+  console.log('\n--- 11. The prebuilt FAQ (77 questions): in the database, every question and phrasing answered, follow-ups, review ---');
+  {
+    const SEED = require('./core/support/faqSeed');
+    const seeded = await get("SELECT COUNT(*) AS n FROM support_faqs WHERE created_by = 'rre:prebuilt'");
+    assert(Number(seeded.n) === 77, 'The 77 prebuilt FAQs are stored in this company\'s database', seeded.n);
+    assert(SEED.CATEGORIES.length === 13 && SEED.CATEGORIES.every((c) => SEED.FAQ.some((f) => f.cat === c)), 'in 13 categories, each with questions');
+    // every question, and every other way of asking it that belongs to it alone, gives that FAQ
+    const phr = new Map(); for (const a of engine.articles('')) for (const p of [a.q].concat(a.alt || [])) { const k = engine.normText(p); phr.set(k, (phr.get(k) || new Set()).add(a.id)); }
+    let qBad = [], aBad = [], aN = 0;
+    for (const f of SEED.ARTICLES) {
+      const tok = f.who === 'customer' ? tA : admin, portal = f.who === 'customer';
+      const r = await ask(tok, f.q, {}, portal);
+      if (!(r.status === 'answer' && idOf(r) === f.id)) qBad.push(`Q${f.n} -> ${show(r)}`);
+      for (const alt of f.alt || []) {
+        if ((phr.get(engine.normText(alt)) || new Set()).size > 1) continue; // a phrasing two answers share (e.g. "profit and loss")
+        aN++; const x = await ask(tok, alt, {}, portal);
+        if (!(x.status === 'answer' && idOf(x) === f.id)) aBad.push(`Q${f.n} "${alt}" -> ${show(x)}`);
+      }
+    }
+    assert(qBad.length === 0, 'All 77 questions get their own answer', qBad.slice(0, 5).join(' | '));
+    assert(aBad.length === 0, `All ${aN} other phrasings get the same answer`, aBad.slice(0, 5).join(' | '));
+    for (const q of ['How to create ledger?', 'How can I add a ledger?', 'Where do I make a new account?', 'I want to create a new ledger.', 'How to add customer account?']) assert(idOf(await ask(acc, q)) === 'led-create', `"${q}" -> how to create a ledger`);
+    for (const q of ['where is my sale?', 'show sales', 'how can I see invoices?', 'sales report location?']) { const r = await ask(admin, q); assert(idOf(r) === 'faq-q33' && r.open && r.open.goto === 'Sales Register Report', `"${q}" -> sales history (Sales Register Report)`, show(r)); }
+    const led = await ask(acc, 'How do I create a ledger?');
+    const relQ = led.related.map((x) => x.q);
+    assert(['Which ledger group should I select?', 'What is an opening balance?', 'Why is my ledger not appearing?'].every((x) => relQ.includes(x)), 'Follow-up questions suggested after an answer (group, opening balance, ledger not appearing)', JSON.stringify(relQ));
+    assert(led.where === 'Go To (Alt+G) > Create Ledger Account' && /create vouchers/.test(led.requires || ''), 'The answer says where to find it and what it needs', `${led.where} | ${led.requires}`);
+    const fu = await ask(acc, 'Which ledger group should I select?', { history: [{ article_id: 'led-create' }] });
+    assert(idOf(fu) === 'led-create' || idOf(fu) === 'led-groups', 'A related question asked next is answered', show(fu));
+    const cl = await ask(acc, 'ledger');
+    assert(cl.status === 'clarify' && cl.options.length >= 2, 'One unclear word ("ledger"): it asks which one is meant', show(cl));
+    const defn = await ask(acc, 'what is a credit note'), howto = await ask(acc, 'how do I record a sales return');
+    assert(idOf(defn) === 'faq-q35' && idOf(howto) === 'sales-return', 'A "what is" question gets the definition, a "how do I" question the steps', `${idOf(defn)} / ${idOf(howto)}`);
+    // other languages
+    for (const [q, id, lang] of [['GST क्या है', 'faq-q43', 'hi'], ['ஜிஎஸ்டி என்றால் என்ன', 'faq-q43', 'ta'], ['qu est-ce que la tva', 'faq-q43', 'fr'], ['was ist ein Konto', 'faq-q17', 'de'], ['comment exporter un rapport', 'faq-q55', 'fr']]) {
+      const r = await ask(acc, q); assert(idOf(r) === id && r.language.code === lang, `${lang}: "${q}" -> ${id}`, show(r) + r.language.code);
+    }
+    // what each person may see
+    const dc = await ask(clerk, 'How do I create a company?');
+    assert(dc.status === 'restricted' && dc.steps.length === 0, 'Data Entry asking how to create a company: an administrator does it', show(dc));
+    const cc = await ask(tA, 'Can customers use accounting features?', {}, true);
+    assert(idOf(cc) === 'faq-q67', 'A customer gets the customer answers', show(cc));
+    const cl2 = await ask(tA, 'How do I create a ledger?', {}, true);
+    assert(cl2.status === 'restricted' && cl2.steps.length === 0, 'A customer is not walked through creating a ledger', show(cl2));
+    // the database is the source: an administrator's edit stays, even when the prebuilt FAQ is installed again
+    await req('PUT', '/api/support/admin/faqs/faq-q43', { token: admin, body: { question: 'What is GST?', answer: 'OUR WORDING: Goods and Services Tax.', category: 'GST and Taxation', module: 'gst', who: 'all', status: 'published' } });
+    await require('./core/support').seedPrebuilt();
+    assert(/^OUR WORDING/.test((await ask(acc, 'what is gst')).answer) && /OUR WORDING/.test((await get("SELECT answer FROM support_faqs WHERE slug = 'faq-q43'")).answer), 'An administrator\'s edit of a prebuilt FAQ is kept (never overwritten)');
+    await req('DELETE', '/api/support/admin/faqs/faq-q77', { token: admin });
+    assert(idOf(await ask(acc, 'is my data safe')) !== 'faq-q77', 'A removed prebuilt FAQ is no longer given');
+    await req('POST', '/api/support/admin/faqs/faq-q77/restore', { token: admin });
+    assert(idOf(await ask(acc, 'is my data safe')) === 'faq-q77' && Number((await get("SELECT removed FROM support_faqs WHERE slug = 'faq-q77'")).removed) === 0, 'Restored: back, from the database');
+    // a category of their own, search
+    const pay = (await req('POST', '/api/support/admin/faqs', { token: admin, body: { question: 'How do I record staff salary advances?', alt: 'salary advance\nadvance to employee', answer: 'Use a Payment voucher (F5) to the employee\'s advance ledger under Loans & Advances (Asset).', steps: 'Press F5.\nChoose the employee advance ledger.\nAccept.', category: 'Payroll', module: 'vouchers', who: 'staff', status: 'published' } })).json.data;
+    const lst = (await req('GET', '/api/support/admin/faqs?q=salary%20advance', { token: admin })).json.data;
+    assert(pay && lst.categories.includes('Payroll') && lst.items.length >= 1 && lst.items.every((f) => /salary|advance/i.test(f.question + f.answer)), 'A new category ("Payroll") is created with its FAQ; the FAQ search finds it', JSON.stringify(lst.items.map((f) => f.question)));
+    assert(idOf(await ask(acc, 'salary advance to employee')) === pay.slug, 'and it answers');
+    // questions without an answer: recorded (secrets removed) for review
+    await ask(acc, 'how do i frobnicate the quantum flux zzq'); await ask(tA, 'can i pay with crypto qqz', {}, true);
+    await ask(acc, 'glorp blarf pin is 4321 number 123456789012 wibble');
+    const un = (await req('GET', '/api/support/admin/unanswered', { token: admin })).json.data;
+    const g1 = un.items.find((g) => /quantum flux/.test(g.question)), g2 = un.items.find((g) => /crypto/.test(g.question)), g3 = un.items.find((g) => /glorp/.test(g.question));
+    assert(g1 && g2 && g2.roles.includes('Customer') && g3 && !/123456789012|4321/.test(g3.question), 'Unanswered questions are listed for the administrator (customers\' too), with secrets removed', JSON.stringify(un.items.slice(0, 4)));
+    await req('POST', '/api/support/admin/unanswered/resolve', { token: admin, body: { normalized: g1.normalized, status: 'answered', faq_slug: pay.slug } });
+    await req('POST', '/api/support/admin/unanswered/resolve', { token: admin, body: { normalized: g2.normalized, status: 'dismissed' } });
+    const un2 = (await req('GET', '/api/support/admin/unanswered', { token: admin })).json.data, ans = (await req('GET', '/api/support/admin/unanswered?status=answered', { token: admin })).json.data;
+    assert(!un2.items.some((g) => g.normalized === g1.normalized || g.normalized === g2.normalized) && ans.items.some((g) => g.normalized === g1.normalized && g.faq_slug === pay.slug), 'Reviewed: answered by an FAQ / dismissed');
+    assert((await req('GET', '/api/support/admin/unanswered', { token: acc })).status === 403, 'Only administrators review them');
+  }
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===`);
   srv.close && srv.close();

@@ -38,11 +38,26 @@ function redact(text) {
 const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 
 // ---------------------------------------------------------------- answers
+const PREBUILT = 'rre:prebuilt';
+let seeding = null;
 async function ensureFaqs() {
   const co = company();
   if (engine.loaded(co)) return;
+  if (!seeding) seeding = seedPrebuilt().finally(() => { seeding = null; });
+  await seeding;
   const rows = await all('SELECT * FROM support_faqs').catch(() => []);
   engine.setFaqs(rows.map(faqRow), co);
+}
+/** the prebuilt FAQ (faqSeed.js, merged into knowledge.js) into this company's support_faqs: only the ones it does not have yet */
+async function seedPrebuilt() {
+  let have;
+  try { have = new Set((await all('SELECT slug FROM support_faqs')).map((r) => r.slug)); } catch (e) { return; } // the table is not there yet (before the migration)
+  for (const a of ARTICLES.filter((x) => x.prebuilt && !have.has(x.id))) {
+    try {
+      await run('INSERT INTO support_faqs (slug, category, question, alt, answer, steps, module, who, related, status, removed, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)',
+        [a.id, a.category, a.q, (a.alt || []).join('|'), a.a, JSON.stringify(a.steps || []), a.module, a.who || 'all', JSON.stringify(a.related || []), 'published', PREBUILT]);
+    } catch (e) { /* another request installed it at the same moment */ }
+  }
 }
 const parseJson = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch (e) { return d; } };
 const faqRow = (r) => ({ ...r, alt: String(r.alt || '').split('|').map((x) => x.trim()).filter(Boolean), steps: parseJson(r.steps, []), related: parseJson(r.related, []), removed: !!Number(r.removed) });
@@ -52,8 +67,11 @@ async function ask({ text, context, history }, user, portal = false) {
   const ctx = context && typeof context === 'object' ? { view: clip(context.view, 60) } : {};
   const hist = Array.isArray(history) ? history.slice(-6).map((h) => ({ article_id: h && h.article_id ? clip(h.article_id, 60) : null })) : [];
   try {
-    return engine.ask(clip(text, 1000), { user, mode: portal ? 'portal' : 'staff', context: ctx, history: hist, company: company() });
+    const r = engine.ask(clip(text, 1000), { user, mode: portal ? 'portal' : 'staff', context: ctx, history: hist, company: company() });
+    if (['no_match', 'clarify'].includes(r.status)) await recordUnanswered(text, r.status, user, portal);
+    return r;
   } catch (e) {
+    await recordUnanswered(text, 'assistant unavailable', user, portal);
     // the assistant is unavailable: the FAQs still answer, and a ticket can always be created
     return { status: 'fallback', answer: 'The support assistant is not available right now. Here are the most asked questions; you can also create a support ticket and a person will help.', steps: [],
       suggestions: engine.suggestions(user, portal ? 'portal' : 'staff', ctx, company()), offer_ticket: true, error: e.message };
@@ -63,16 +81,51 @@ async function faqs(query, user, portal = false) { await ensureFaqs(); return en
 async function articleById(id, user, portal = false) { await ensureFaqs(); const a = engine.article(clip(id, 60), user, portal ? 'portal' : 'staff', company()); if (!a) throw bad('Not found.', 404); return a; }
 async function suggest(context, user, portal = false) { await ensureFaqs(); return engine.suggestions(user, portal ? 'portal' : 'staff', context && typeof context === 'object' ? { view: clip(context.view, 60) } : {}, company()); }
 
+// ---------------------------------------------------------------- questions without a reliable answer
+const normQ = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+async function recordUnanswered(text, outcome, user, portal) {
+  const q = clip(redact(String(text || '').trim()), 500); if (q.length < 3) return;
+  const u = who(user, portal);
+  try { await run('INSERT INTO support_unanswered (question, normalized, username, user_role, portal, outcome) VALUES (?, ?, ?, ?, ?, ?)', [q, normQ(q), u.username, u.role, portal ? 1 : 0, outcome]); } catch (e) { /* best effort: never stops an answer */ }
+}
+/** the questions to review, grouped by their wording: how often, by whom (roles), last asked */
+async function unansweredList(query = {}) {
+  const status = ['open', 'answered', 'dismissed'].includes(query.status) ? query.status : 'open';
+  const rows = await all('SELECT id, question, normalized, user_role, portal, outcome, status, faq_slug, created_at FROM support_unanswered WHERE status = ? ORDER BY id DESC LIMIT 2000', [status]);
+  const groups = new Map();
+  for (const r of rows) {
+    const g = groups.get(r.normalized) || { normalized: r.normalized, question: r.question, count: 0, roles: new Set(), outcomes: new Set(), last: r.created_at, ids: [], faq_slug: r.faq_slug };
+    g.count++; g.roles.add(r.portal ? 'Customer' : r.user_role || '?'); g.outcomes.add(r.outcome || ''); g.ids.push(r.id); if (r.created_at > g.last) g.last = r.created_at;
+    groups.set(r.normalized, g);
+  }
+  return { status, items: [...groups.values()].sort((a, b) => b.count - a.count || String(b.last).localeCompare(String(a.last))).slice(0, 200).map((g) => ({ ...g, roles: [...g.roles], outcomes: [...g.outcomes].filter(Boolean), ids: g.ids.slice(0, 500) })) };
+}
+async function unansweredResolve(body, user) {
+  const b = body || {};
+  const status = ['answered', 'dismissed', 'open'].includes(b.status) ? b.status : null; if (!status) throw bad('Choose answered, dismissed or open.');
+  const text = normQ(b.normalized || ''); if (!text) throw bad('Which question?');
+  const slug = b.faq_slug ? clip(String(b.faq_slug), 60) : null;
+  const r = await run('UPDATE support_unanswered SET status = ?, faq_slug = ?, updated_at = CURRENT_TIMESTAMP WHERE normalized = ?', [status, slug, text]);
+  await log(user, 'SUPPORT_UNANSWERED_' + status.toUpperCase(), text.slice(0, 60), { faq: slug });
+  return { updated: r.changes || 0 };
+}
+
 // ---------------------------------------------------------------- FAQs (administrators)
-async function faqAdminList() {
+async function faqAdminList(query = {}) {
+  await ensureFaqs();
   const rows = (await all('SELECT * FROM support_faqs ORDER BY updated_at DESC, id DESC')).map(faqRow);
   const own = new Map(rows.map((r) => [r.slug, r]));
-  const builtIn = ARTICLES.map((a) => {
-    const o = own.get(a.id);
-    return { slug: a.id, source: 'built-in', category: a.category, question: o && !o.removed ? o.question : a.q, answer: o && !o.removed ? o.answer : a.a, status: o ? (o.removed ? 'removed' : o.status === 'published' ? 'edited' : 'built-in (edit in draft)') : 'built-in', updated: o ? o.updated_at : a.updated, id: o ? o.id : null };
-  });
-  const custom = rows.filter((r) => !ARTICLES.some((a) => a.id === r.slug)).map((r) => ({ slug: r.slug, source: 'faq', category: r.category, question: r.question, answer: r.answer, status: r.removed ? 'removed' : r.status, updated: r.updated_at, id: r.id }));
-  return { categories: CATEGORIES, modules: Object.entries(MODULES).map(([k, m]) => ({ id: k, label: m.label })), who: WHO, items: custom.concat(builtIn) };
+  const sourceOf = (r) => (r.created_by === PREBUILT ? (r.updated_by ? 'prebuilt (edited)' : 'prebuilt') : ARTICLES.some((a) => a.id === r.slug) ? 'built-in (edited)' : 'added');
+  const fromDb = rows.map((r) => ({ slug: r.slug, source: sourceOf(r), category: r.category, question: r.question, answer: r.answer, alt: r.alt, status: r.removed ? 'removed' : r.status, updated: r.updated_at, id: r.id }));
+  const builtIn = ARTICLES.filter((a) => !own.has(a.id)).map((a) => ({ slug: a.id, source: 'built-in', category: a.category, question: a.q, answer: a.a, alt: a.alt || [], status: 'published', updated: a.updated, id: null }));
+  let items = fromDb.concat(builtIn);
+  const qq = normQ(query.q || '');
+  if (qq) items = items.filter((f) => normQ(`${f.question} ${f.answer} ${(f.alt || []).join(' ')} ${f.category}`).includes(qq));
+  if (query.category) items = items.filter((f) => f.category === query.category);
+  if (query.status) items = items.filter((f) => f.status === query.status);
+  const cats = [...new Set(CATEGORIES.concat(rows.map((r) => r.category).filter(Boolean)))];
+  const open = Number(((await get("SELECT COUNT(DISTINCT normalized) AS n FROM support_unanswered WHERE status = 'open'").catch(() => null)) || {}).n) || 0;
+  return { categories: cats, modules: Object.entries(MODULES).map(([k, m]) => ({ id: k, label: m.label })), who: WHO, items: items.map(({ alt, ...x }) => ({ ...x, phrasings: (alt || []).length })), total: fromDb.length + builtIn.length, unanswered_open: open };
 }
 async function faqGet(slug) {
   const r = await get('SELECT * FROM support_faqs WHERE slug = ?', [slug]);
@@ -84,7 +137,7 @@ function cleanFaq(b) {
   const question = clip(String(b.question || '').trim(), 300), answer = clip(String(b.answer || '').trim(), 4000);
   if (question.length < 5) throw bad('Write the question (at least 5 characters).');
   if (answer.length < 5) throw bad('Write the answer.');
-  const category = CATEGORIES.includes(b.category) ? b.category : null; if (!category) throw bad('Choose a category.');
+  const category = String(b.category || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (category.length < 2) throw bad('Choose a category (or type a new one).');
   const module = b.module && MODULES[b.module] ? b.module : 'getting_started';
   const w = WHO.includes(b.who) ? b.who : 'all';
   const steps = (Array.isArray(b.steps) ? b.steps : String(b.steps || '').split(/\r?\n/)).map((x) => clip(String(x).replace(/^\s*\d+[.)]\s*/, '').trim(), 500)).filter(Boolean).slice(0, 20);
@@ -124,7 +177,12 @@ async function faqRemove(slug, user) {
   await reloadFaqs(); await log(user, 'SUPPORT_FAQ_REMOVE', slug, {});
   return { removed: slug };
 }
-async function faqRestore(slug, user) { await run('DELETE FROM support_faqs WHERE slug = ? AND removed = 1', [slug]); await reloadFaqs(); await log(user, 'SUPPORT_FAQ_RESTORE', slug, {}); return faqGet(slug); }
+async function faqRestore(slug, user) {
+  const r = await get('SELECT created_by FROM support_faqs WHERE slug = ? AND removed = 1', [slug]);
+  if (r && r.created_by === PREBUILT) await run('UPDATE support_faqs SET removed = 0, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ?', [who(user).username, slug]);
+  else await run('DELETE FROM support_faqs WHERE slug = ? AND removed = 1', [slug]);
+  await reloadFaqs(); await log(user, 'SUPPORT_FAQ_RESTORE', slug, {}); return faqGet(slug);
+}
 async function reloadFaqs() { engine.setFaqs((await all('SELECT * FROM support_faqs')).map(faqRow), company()); }
 
 // ---------------------------------------------------------------- tickets
@@ -234,4 +292,4 @@ async function log(user, action, entityId, details) {
   try { await require('../auth').logActivity({ user, action, entity: 'support', entityId, details }); } catch (e) { /* the audit log is best effort here */ }
 }
 
-module.exports = { ask, faqs, articleById, suggest, faqAdminList, faqGet, faqSave, faqSetStatus, faqRemove, faqRestore, createTicket, getTicket, listTickets, replyTicket, setTicketStatus, ticketAttachment, feedback, feedbackReport, redact, isManager, STATUSES };
+module.exports = { ask, faqs, articleById, suggest, unansweredList, unansweredResolve, seedPrebuilt, faqAdminList, faqGet, faqSave, faqSetStatus, faqRemove, faqRestore, createTicket, getTicket, listTickets, replyTicket, setTicketStatus, ticketAttachment, feedback, feedbackReport, redact, isManager, STATUSES };

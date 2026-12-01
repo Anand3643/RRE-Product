@@ -61,7 +61,7 @@ const A = [
     steps: ['Press F1 (or Help in the top bar) to see the full list of keys.', 'Inside a voucher, Ctrl+A or Enter accepts (saves) it.', 'Esc goes back one screen; on the Gateway it leaves the company.'],
     open: { fn: 'openHelpModal' }, related: ['start-gateway', 'vch-create'] },
   { id: 'start-first-setup', category: 'Getting Started', module: 'getting_started', who: 'admin', perm: 'canAlterCompany',
-    q: 'What should I set up first?', alt: ['new company setup', 'first time setup', 'initial setup', 'start using'],
+    q: 'What should I set up first?', alt: ['new company setup', 'first time setup', 'initial setup', 'what should i set up first'],
     a: 'Set your company details and GSTIN, check the financial year, create your ledgers (customers, suppliers, bank) and stock items, then enter vouchers.',
     steps: ['Company (Alt+K in the top bar, or F3): fill in the company name, address, GSTIN and state.', 'F2 / Alt+F2: check the current date and the financial period.', 'Masters > Create (Alt+C): create customer, supplier and bank ledgers with their opening balances.', 'Masters > Create > Stock Item for the goods you buy and sell.', 'Transactions > Vouchers (F8 Sales, F9 Purchase …) to start entering.', 'Or bring existing data in with Import Documents (Alt+O).'],
     related: ['co-details', 'led-create', 'inv-stock-item', 'imp-upload'] },
@@ -88,7 +88,7 @@ const A = [
     steps: ['Click Company (Alt+K) in the top bar, or press F3.', 'Edit the name, address, GSTIN and state.', 'Save. GST invoices, GST reports and document import (telling your sales from purchases) use this GSTIN.'],
     open: { fn: 'openAlterCompany' }, related: ['co-switch', 'gst-not-calculating'] },
   { id: 'co-switch', category: 'Company Management', module: 'company', who: 'staff',
-    q: 'How do I switch to another company or create a new one?', alt: ['multiple companies', 'change company', 'new company', 'another company', 'switch company'],
+    q: 'How do I switch to another company or create a new one?', alt: ['multiple companies', 'change company', 'another company', 'switch company'],
     a: 'Use the "⇄ Companies" button beside the company name to list, switch or create companies. Each company has its own books.',
     steps: ['Click "⇄ Companies" beside the company name at the top.', 'Pick a company to switch to, or create a new one (administrators).', 'Switching signs everyone out of the previous company; sign in again.', 'Ctrl+F3 also switches / shuts the company.'],
     related: ['co-details'] },
@@ -256,7 +256,7 @@ const A = [
     steps: ['Go To (Alt+G) > Bills Outstandings (Ageing).', 'Receivables (customers) and payables (suppliers) are listed bill by bill with how long they are overdue.', 'Settle a bill with a Receipt / Payment using Agst Ref.'],
     open: { goto: 'Bills Outstandings (Ageing)' }, related: ['sales-receipt', 'pur-payment'] },
   { id: 'rep-ratio', category: 'Reports', module: 'reports', who: 'staff', perm: 'canViewFinancials', concepts: ['REPORT'],
-    q: 'Which other reports are there and how do I print or export them?', alt: ['reports list', 'ratio analysis', 'export report', 'report generator', 'print report', 'pdf report', 'csv export'],
+    q: 'Which other reports are there and how do I print or export them?', alt: ['reports list', 'ratio analysis', 'report generator', 'which reports are there'],
     a: 'Reports: Balance Sheet, Profit & Loss A/c, Stock Summary, Ratio Analysis and Display More Reports (Trial Balance, Day Book, Cash/Bank Books, Account Books, Outstandings, GST Portal, BRS). Report Generator (Transactions) makes PDF / CSV reports; Alt+P prints, Data (Alt+Y) exports CSV.',
     steps: ['On the Gateway look at the Reports section, or Display More Reports.', 'Report Generator: choose the report and period, download PDF or CSV.', 'Alt+P prints the report on screen.'],
     open: { goto: 'Ratio Analysis' }, related: ['pl-view', 'bs-view', 'db-view'] },
@@ -276,14 +276,14 @@ const A = [
     steps: ['Go To (Alt+G) > Bank Reconciliation (BRS) and choose the bank.', 'Import the statement (CSV / Excel / PDF), or use Import Documents (Alt+O).', 'Review the suggested matches and confirm them.', 'Record statement lines that are not in your books as new vouchers.'],
     open: { goto: 'Bank Reconciliation (BRS)' }, related: ['imp-upload', 'sales-receipt'] },
   { id: 'quo-create', category: 'Sales', module: 'quotations', who: 'staff', concepts: ['QUOTATION', 'CREATE'],
-    q: 'How do I create a quotation?', alt: ['quotation', 'estimate', 'quote', 'proforma', 'send quotation', 'convert quotation to invoice'],
+    q: 'How do I create a quotation?', alt: ['quotation', 'estimate', 'quote', 'proforma', 'send quotation'],
     a: 'Transactions > Quotations / Estimates (Alt+N for a new one). A quotation is not a sale: nothing is posted until you convert it into an invoice.',
     steps: ['On the Gateway choose Transactions > Quotations / Estimates.', 'Press Alt+N for a new quotation.', 'Choose the customer, add items, quantities, rates and GST.', 'Save; set its status (Draft, Sent, Accepted …) and follow-up date.', 'When accepted, use Convert to Invoice to create the sales voucher.'],
     open: { fn: 'openQuotations' }, related: ['sales-invoice'] },
 
   // ---------------------------------------------------------------- Import
   { id: 'imp-upload', category: 'PDF and Excel Import', module: 'import', who: 'staff', perm: 'canCreateVouchers', concepts: ['INVOICE', 'PURCHASE', 'SALES'],
-    q: 'How do I upload a PDF or Excel file?', alt: ['import pdf', 'upload excel', 'import documents', 'upload invoice', 'import bill', 'scan bill', 'import excel', 'upload file', 'import data', 'zoho import', 'tally import'],
+    q: 'How do I upload a PDF or Excel file?', alt: ['import pdf', 'import documents', 'upload invoice', 'import bill', 'scan bill', 'upload file', 'import data', 'zoho import', 'tally import'],
     a: 'Import (Alt+O) in the top bar, or Utilities > Import Documents on the Gateway. RRE reads the PDF / Excel / CSV / scan, works out what it is (invoice, register, journal, bank statement, GSTR-2B …), shows a preview, and posts only when you click Import.',
     steps: ['Click Import (Alt+O) in the top bar.', 'Choose or drop the file (PDF, Excel, CSV, scanned image, GSTR-2B JSON).', 'Check "This document is a …", the status (Draft / Needs review) and "Goes to" (the books it updates).', 'Check the new ledgers it will create and any rows marked "needs review"; click a value to correct it, then Re-check.', 'Click Import. Every voucher goes to the Day Book, ledgers, GST and reports.', 'Import History lists every upload with its result.'],
     open: { fn: 'openDocImport' }, related: ['imp-failed', 'imp-no-date', 'imp-no-ledger', 'gst-2b'] },
@@ -317,7 +317,7 @@ const A = [
     steps: ['Open Users & Passwords (Go To "Users & Passwords (Security)", Alt+K) — administrators only.', 'Click to add a user: full name, username, e-mail.', 'Choose the role: Accountant (vouchers and reports), Data Entry (enter vouchers only), Auditor / Viewer (read-only).', 'Optionally limit the modules (Accounting, Reports, Inventory, Banking & GST, Quotations).', 'Save: a password link is e-mailed (or hand over a one-time temporary password they must change).', 'From the same list you can deactivate, unlock or send a new password link.'],
     open: { fn: 'openUserManagement' }, related: ['users-roles', 'login-reset'] },
   { id: 'users-roles', category: 'Employee Management', module: 'users', who: 'staff', concepts: ['PROFILE'],
-    q: 'What can each role do?', alt: ['roles', 'my role', 'permissions', 'access rights', 'why cant i see', 'not allowed', 'access denied', 'your role may not'],
+    q: 'What can each role do?', alt: ['roles', 'my role', 'permissions', 'access rights', 'not allowed', 'access denied', 'your role may not'],
     trouble: ['may not post', 'is not permitted to perform this action', 'not permitted', 'access denied', 'not allowed', 'permission', '403', 'ask your administrator'],
     a: 'Owner / Administrator: everything, including users and company. Accountant: create and edit vouchers, reports. Data Entry: create Sales, Purchase, Payment, Receipt and Contra vouchers; no financial reports. Auditor and Viewer: read-only. A user can also be limited to certain modules.',
     steps: ['If a screen says your role may not use it, ask your administrator to change your role or modules in Users & Passwords.'],
@@ -349,7 +349,7 @@ const A = [
 
   // ---------------------------------------------------------------- Troubleshooting: devices / database
   { id: 'trouble-other-device', category: 'Troubleshooting', module: 'settings', who: 'staff',
-    q: 'Why is my data not showing on another device?', alt: ['data not appearing on another device', 'other computer', 'not synced', 'different data on phone', 'second computer', 'other pc', 'not syncing'],
+    q: 'Why is my data not showing on another device?', alt: ['data not appearing on another device', 'not synced', 'different data on phone', 'not syncing', 'data missing on other computer'],
     trouble: ['another device', 'other device', 'not synced', 'not syncing'],
     a: 'RRE keeps the books in the database of the server you open. Another device sees the same data only when it opens THIS server\'s address and the same company.',
     causes: { confirmed_if: ['The other device opens a different address (e.g. its own copy of RRE), so it reads a different database.'],
@@ -400,4 +400,21 @@ const A = [
 // the functions "Open this screen" may call in the browser (nothing else is ever called)
 const OPEN_FUNCTIONS = ['openGoToModal', 'openHelpModal', 'openAlterCompany', 'openDataMenuModal', 'openDocImport', 'openQuotations', 'openUserManagement', 'toggleAiCopilot', 'openOmniSearchModal', 'openVoice', 'RREInventoryGo'];
 
-module.exports = { ARTICLES: A.map((x) => ({ updated: UPDATED, related: [], ...x })), CATEGORIES, MODULES, OPEN_FUNCTIONS, UPDATED };
+// ---------------------------------------------------------------- the prebuilt FAQ (faqSeed.js) merged in: one answer per question
+const SEED = require('./faqSeed');
+function merged() {
+  const out = new Map();
+  for (const x of A) out.set(x.id, { updated: UPDATED, related: [], ...x, category: SEED.CATEGORY_OF[x.category] || x.category });
+  for (const f of SEED.ARTICLES) {
+    const base = f.base ? out.get(f.base) : null;
+    if (base) {
+      // the agreed FAQ wording; the built-in answer's question stays as another way of asking it, its screen / permission / causes stay
+      out.set(base.id, { ...base, n: f.n, category: f.category, q: f.q, alt: [...new Set([...(f.alt || []), base.q, ...(base.alt || [])])], a: f.a, steps: f.steps || base.steps,
+        who: base.who || f.who, perm: base.perm || f.perm, open: base.open || f.open, related: [...new Set([...(f.related || []), ...(base.related || [])])].filter((r) => r !== base.id), prebuilt: true });
+    } else out.set(f.id, { id: f.id, updated: UPDATED, n: f.n, category: f.category, q: f.q, alt: f.alt || [], a: f.a, steps: f.steps || [], module: f.module, who: f.who, perm: f.perm, open: f.open, related: f.related || [], prebuilt: true });
+  }
+  return [...out.values()];
+}
+const ALL_CATEGORIES = [...SEED.CATEGORIES, 'Employee Management', 'Settings'];
+
+module.exports = { ARTICLES: merged(), CATEGORIES: ALL_CATEGORIES, MODULES, OPEN_FUNCTIONS, UPDATED, BUILT_IN_CATEGORIES: CATEGORIES };

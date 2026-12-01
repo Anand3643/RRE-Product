@@ -720,6 +720,19 @@ const MIGRATIONS = [
        )`,
       'CREATE INDEX IF NOT EXISTS idx_support_feedback_article ON support_feedback(article_id)'
     ]
+  },
+  {
+    id: '029_support_unanswered',
+    description: 'Support Centre: questions the assistant could not answer (or had to ask about), for administrators to review and turn into FAQs. PostgreSQL: 013_support_unanswered.sql',
+    sqliteOnly: true, // PostgreSQL: db/postgres/migrations/013_support_unanswered.sql (row level security per company)
+    statements: [
+      `CREATE TABLE IF NOT EXISTS support_unanswered (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         question TEXT NOT NULL, normalized TEXT NOT NULL, username TEXT, user_role TEXT, portal INTEGER DEFAULT 0, outcome TEXT,
+         status TEXT NOT NULL DEFAULT 'open', faq_slug TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_support_unanswered ON support_unanswered(status, normalized)'
+    ]
   }
 ];
 

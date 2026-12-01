@@ -175,11 +175,15 @@
     if (a && r.status === 'answer') h += `<div class="sp-h">${esc(a.title)}</div><div class="sp-row" style="margin-bottom:4px"><span class="sp-pill">${esc(a.category)}</span>${a.module_label ? `<span class="sp-small">${esc(a.module_label)}</span>` : ''}${r.follow_up === 'simpler' ? '<span class="sp-pill ok">simpler</span>' : ''}</div>`;
     if (r.status === 'restricted') h += `<span class="sp-pill warn">Not available to you</span> `;
     if (r.status === 'refused') h += `<span class="sp-pill bad">Private information</span> `;
+    if (r.status === 'clarify') h += `<span class="sp-pill warn">Not sure what you mean</span> `;
     h += `<div>${esc(r.answer)}</div>`;
+    if (r.where) h += `<div class="sp-small" style="margin-top:4px"><b>Where:</b> ${esc(r.where)}</div>`;
+    if (r.requires) h += `<div class="sp-small"><b>Needs:</b> ${esc(r.requires)}</div>`;
     if (r.likely_cause) h += `<div class="aic-bubble ok" style="margin-top:6px;max-width:100%"><b>Your message matches:</b> ${esc(r.likely_cause)}</div>`;
     if (r.causes) h += `<div style="margin-top:6px">${r.causes.confirmed_if.length ? `<div class="sp-small"><b>It is this when you see:</b></div><ul>${r.causes.confirmed_if.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}${r.causes.possible.length ? `<div class="sp-small" style="margin-top:4px"><b>Possible causes to check:</b></div><ul>${r.causes.possible.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}</div>`;
     if (r.steps && r.steps.length) h += `<div class="sp-small" style="margin-top:6px"><b>${r.causes ? 'What to do' : 'Steps'}</b></div><ol class="sp-steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
     if (r.suggestions && r.suggestions.length) h += chips(r.suggestions);
+    if (r.status === 'clarify') h += '<div class="sp-small" style="margin-top:4px">Or ask again in other words.</div>';
     if (r.also && r.also.length) h += `<div class="sp-small" style="margin-top:6px">Did you mean:</div>${chips(r.also)}`;
     if (r.related && r.related.length) h += `<div class="sp-small" style="margin-top:6px">Related:</div>${chips(r.related)}`;
     const acts = [];
@@ -303,10 +307,11 @@
   // ------------------------------------------------------------------ Manage (administrators)
   async function renderManage() {
     const body = $('sp-body');
-    body.innerHTML = `<div class="sp-pad"><div class="sp-row">${[['tickets', 'Tickets'], ['faqs', 'FAQs'], ['feedback', 'Feedback']].map(([k, l]) => `<button type="button" class="aic-chip sp-m" data-m="${k}" aria-pressed="${S.manage === k}">${l}</button>`).join('')}</div><div id="sp-mbody" style="margin-top:8px"></div></div>`;
+    body.innerHTML = `<div class="sp-pad"><div class="sp-row">${[['tickets', 'Tickets'], ['faqs', 'FAQs'], ['unanswered', 'Unanswered'], ['feedback', 'Feedback']].map(([k, l]) => `<button type="button" class="aic-chip sp-m" data-m="${k}" aria-pressed="${S.manage === k}">${l}</button>`).join('')}</div><div id="sp-mbody" style="margin-top:8px"></div></div>`;
     body.querySelectorAll('.sp-m').forEach((b) => b.addEventListener('click', () => { S.manage = b.dataset.m; renderManage(); }));
     if (S.manage === 'tickets') { await renderTickets('all'); return; }
     const mb = $('sp-mbody');
+    if (S.manage === 'unanswered') { renderUnanswered(mb); return; }
     if (S.manage === 'feedback') {
       try {
         const d = await call('/admin/feedback');
@@ -317,15 +322,25 @@
       return;
     }
     try {
-      const d = await call('/admin/faqs');
+      const F = S.faqFilter || (S.faqFilter = { q: '', category: '', status: '' });
+      const d = await call(`/admin/faqs?q=${encodeURIComponent(F.q)}&category=${encodeURIComponent(F.category)}&status=${encodeURIComponent(F.status)}`);
       if (!mb.isConnected) return;
-      mb.innerHTML = `<div class="sp-row" style="justify-content:space-between"><div class="sp-h">FAQs</div><button type="button" id="sp-fnew" class="aic-btn aic-btn-primary" style="padding:5px 10px">Add FAQ</button></div>
-        <div class="sp-small" style="margin-bottom:6px">Built-in answers come with RRE Tally; editing one publishes your version for this company. Removed ones can be restored.</div>
+      mb.innerHTML = `<div class="sp-row" style="justify-content:space-between"><div class="sp-h">FAQs <span class="sp-small">(${d.items.length} of ${d.total})</span></div><button type="button" id="sp-fnew" class="aic-btn aic-btn-primary" style="padding:5px 10px">Add FAQ</button></div>
+        <div class="sp-row" style="margin:6px 0;flex-wrap:nowrap"><input id="sp-ffq" class="sp-in" placeholder="Search questions and answers" value="${esc(F.q)}" aria-label="Search FAQs">
+          <select id="sp-ffc" class="sp-in" style="width:auto" aria-label="Category"><option value="">All categories</option>${d.categories.map((c) => `<option ${c === F.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+          <select id="sp-ffs" class="sp-in" style="width:auto" aria-label="Status"><option value="">Any status</option>${['published', 'draft', 'removed'].map((x) => `<option ${x === F.status ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        ${d.unanswered_open ? `<div class="aic-bubble warn" style="max-width:100%;margin-bottom:6px"><b>${d.unanswered_open}</b> question(s) people asked are not answered yet. <button type="button" class="aic-linkbtn" id="sp-goun">Review them</button></div>` : ''}
+        <div class="sp-small" style="margin-bottom:6px">Prebuilt and built-in answers come with RRE Tally; editing one publishes your version for this company. Removed ones can be restored.</div>
         ${d.items.map((f) => `<div class="sp-card"><div class="sp-row" style="justify-content:space-between"><b>${esc(f.question)}</b><span class="sp-pill ${f.status === 'published' || f.status === 'edited' ? 'ok' : f.status === 'removed' ? 'bad' : f.status === 'draft' ? 'warn' : ''}">${esc(f.status)}</span></div>
-          <div class="sp-small">${esc(f.category)} · ${esc(f.source)} · ${esc(f.updated || '')}</div>
+          <div class="sp-small">${esc(f.category)} · ${esc(f.source)}${f.phrasings ? ` · ${f.phrasings} other phrasing(s)` : ''} · ${esc(f.updated || '')}</div>
           <div class="sp-row" style="margin-top:4px"><button type="button" class="aic-linkbtn sp-fedit" data-s="${esc(f.slug)}">Edit</button>
             ${f.status === 'removed' ? `<button type="button" class="aic-linkbtn sp-frestore" data-s="${esc(f.slug)}">Restore</button>` : `${f.status === 'draft' ? `<button type="button" class="aic-linkbtn sp-fpub" data-s="${esc(f.slug)}" data-st="published">Publish</button>` : f.status === 'published' || f.status === 'edited' ? `<button type="button" class="aic-linkbtn sp-fpub" data-s="${esc(f.slug)}" data-st="draft">Unpublish</button>` : ''}<button type="button" class="aic-linkbtn sp-fdel" data-s="${esc(f.slug)}">Remove</button>`}</div></div>`).join('')}`;
       $('sp-fnew').addEventListener('click', () => faqEditor(null, d));
+      let ft = null;
+      $('sp-ffq').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(() => { F.q = $('sp-ffq').value; renderManage().then(() => { const i = $('sp-ffq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 300); });
+      $('sp-ffc').addEventListener('change', () => { F.category = $('sp-ffc').value; renderManage(); });
+      $('sp-ffs').addEventListener('change', () => { F.status = $('sp-ffs').value; renderManage(); });
+      const gu = $('sp-goun'); if (gu) gu.addEventListener('click', () => { S.manage = 'unanswered'; renderManage(); });
       const act = async (fn) => { try { await fn(); renderManage(); } catch (e) { note(e.message); alert(e.message); } };
       mb.querySelectorAll('.sp-fedit').forEach((b) => b.addEventListener('click', async () => faqEditor(await call(`/admin/faqs/${b.dataset.s}`), d)));
       mb.querySelectorAll('.sp-fpub').forEach((b) => b.addEventListener('click', () => act(() => post(`/admin/faqs/${b.dataset.s}/status`, { status: b.dataset.st }))));
@@ -333,14 +348,37 @@
       mb.querySelectorAll('.sp-frestore').forEach((b) => b.addEventListener('click', () => act(() => post(`/admin/faqs/${b.dataset.s}/restore`))));
     } catch (e) { if (mb.isConnected) mb.innerHTML = `<div class="sp-small">${esc(e.message)}</div>`; }
   }
+  async function renderUnanswered(mb) {
+    const st = S.unStatus || 'open';
+    mb.innerHTML = '<div class="sp-small">Loading…</div>';
+    try {
+      const [d, meta] = await Promise.all([call(`/admin/unanswered?status=${st}`), call('/admin/faqs')]);
+      if (!mb.isConnected) return;
+      mb.innerHTML = `<div class="sp-row" style="justify-content:space-between"><div class="sp-h">Questions without an answer</div>
+          <select id="sp-unst" class="sp-in" style="width:auto">${[['open', 'To review'], ['answered', 'Answered'], ['dismissed', 'Dismissed']].map(([k, l]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="sp-small" style="margin:4px 0 8px">What people asked that the assistant could not answer, or had to ask "which do you mean". Most asked first; passwords and account numbers are removed.</div>
+        ${d.items.length ? d.items.map((g, i) => `<div class="sp-card"><div><b>${esc(g.question)}</b></div>
+          <div class="sp-small">asked ${g.count}× · ${esc(g.roles.join(', '))} · ${esc(g.outcomes.join(', '))} · last ${esc(g.last || '')}${g.faq_slug ? ' · answered by ' + esc(g.faq_slug) : ''}</div>
+          <div class="sp-row" style="margin-top:4px">${st === 'open' ? `<button type="button" class="aic-linkbtn sp-unfaq" data-i="${i}">Create an FAQ for it</button>
+            <select class="sp-in sp-unpick" data-i="${i}" style="width:auto;max-width:14rem" aria-label="Answered by"><option value="">Answered by an existing FAQ…</option>${meta.items.filter((f) => f.status === 'published').map((f) => `<option value="${esc(f.slug)}">${esc(f.question)}</option>`).join('')}</select>
+            <button type="button" class="aic-linkbtn sp-undis" data-i="${i}">Dismiss</button>` : `<button type="button" class="aic-linkbtn sp-unre" data-i="${i}">Back to review</button>`}</div></div>`).join('') : '<div class="sp-small">Nothing here.</div>'}`;
+      const g = (b) => d.items[+b.dataset.i];
+      const resolve = async (x, status, slug) => { try { await post('/admin/unanswered/resolve', { normalized: x.normalized, status, faq_slug: slug || null }); renderUnanswered(mb); } catch (e) { alert(e.message); } };
+      $('sp-unst').addEventListener('change', () => { S.unStatus = $('sp-unst').value; renderUnanswered(mb); });
+      mb.querySelectorAll('.sp-unfaq').forEach((b) => b.addEventListener('click', () => { const x = g(b); faqEditor({ question: x.question, alt: [], answer: '', steps: [], category: '', module: 'getting_started', who: 'all', related: [], fromUnanswered: x.normalized }, meta); }));
+      mb.querySelectorAll('.sp-unpick').forEach((b) => b.addEventListener('change', () => { if (b.value) resolve(g(b), 'answered', b.value); }));
+      mb.querySelectorAll('.sp-undis').forEach((b) => b.addEventListener('click', () => resolve(g(b), 'dismissed')));
+      mb.querySelectorAll('.sp-unre').forEach((b) => b.addEventListener('click', () => resolve(g(b), 'open')));
+    } catch (e) { if (mb.isConnected) mb.innerHTML = `<div class="sp-small">${esc(e.message)}</div>`; }
+  }
   function faqEditor(f, meta) {
     const mb = $('sp-mbody'); const v = f || { category: meta.categories[0], who: 'all', module: 'getting_started', steps: [], alt: [], related: [] };
-    mb.innerHTML = `<form id="sp-fform"><div class="sp-h">${f ? 'Edit FAQ' : 'Add FAQ'}</div>
+    mb.innerHTML = `<form id="sp-fform"><div class="sp-h">${f && f.slug ? 'Edit FAQ' : 'Add FAQ'}</div>
       <label class="sp-lbl" for="sp-fqq">Question *</label><input id="sp-fqq" class="sp-in" maxlength="300" required value="${esc(v.question || '')}">
       <label class="sp-lbl" for="sp-falt">Other ways people ask it (one per line)</label><textarea id="sp-falt" class="sp-in" rows="2">${esc((v.alt || []).join('\n'))}</textarea>
       <label class="sp-lbl" for="sp-fa">Answer *</label><textarea id="sp-fa" class="sp-in" rows="3" maxlength="4000" required>${esc(v.answer || '')}</textarea>
       <label class="sp-lbl" for="sp-fs">Steps (one per line, use the real menu names)</label><textarea id="sp-fs" class="sp-in" rows="5">${esc((v.steps || []).join('\n'))}</textarea>
-      <div class="sp-row"><div style="flex:1"><label class="sp-lbl" for="sp-fcat">Category</label><select id="sp-fcat" class="sp-in">${meta.categories.map((c) => `<option ${c === v.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="sp-row"><div style="flex:1"><label class="sp-lbl" for="sp-fcat">Category (pick one, or type a new one)</label><input id="sp-fcat" class="sp-in" list="sp-fcats" maxlength="60" value="${esc(v.category || '')}"><datalist id="sp-fcats">${meta.categories.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
         <div style="flex:1"><label class="sp-lbl" for="sp-fmod">Module</label><select id="sp-fmod" class="sp-in">${meta.modules.map((m) => `<option value="${esc(m.id)}" ${m.id === v.module ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></div></div>
       <div class="sp-row"><div style="flex:1"><label class="sp-lbl" for="sp-fwho">Who sees it</label><select id="sp-fwho" class="sp-in">${[['all', 'Everyone'], ['staff', 'Staff'], ['admin', 'Administrators'], ['customer', 'Customers (portal)']].map(([k, l]) => `<option value="${k}" ${k === v.who ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div style="flex:1"><label class="sp-lbl" for="sp-frel">Related FAQ ids</label><input id="sp-frel" class="sp-in" value="${esc((v.related || []).join(', '))}"></div></div>
@@ -351,7 +389,11 @@
     $('sp-fform').addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = { question: $('sp-fqq').value, alt: $('sp-falt').value, answer: $('sp-fa').value, steps: $('sp-fs').value, category: $('sp-fcat').value, module: $('sp-fmod').value, who: $('sp-fwho').value, related: $('sp-frel').value, status: st };
-      try { if (f && f.slug) await call(`/admin/faqs/${f.slug}`, { method: 'PUT', body: JSON.stringify(body) }); else await post('/admin/faqs', body); renderManage(); }
+      try {
+        const saved = f && f.slug ? await call(`/admin/faqs/${f.slug}`, { method: 'PUT', body: JSON.stringify(body) }) : await post('/admin/faqs', body);
+        if (f && f.fromUnanswered) await post('/admin/unanswered/resolve', { normalized: f.fromUnanswered, status: 'answered', faq_slug: saved.slug }).catch(() => null);
+        renderManage();
+      }
       catch (err) { $('sp-fmsg').textContent = err.message; }
     });
   }
