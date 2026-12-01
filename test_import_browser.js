@@ -147,6 +147,27 @@ async function main() {
   assert(await until("/record\\(s\\) imported/i.test((document.getElementById('di-review') || {}).innerText || '')", 30000), 'Posted');
   assert((await get("SELECT date FROM vouchers WHERE reference_no = 'TT-555'") || {}).date === '2026-11-19', 'on the chosen date');
 
+  console.log('\n--- A draft left from earlier (read as the wrong type): Continue from Import History, Import, the Dashboard ---');
+  {
+    const OURS = gstin('33', 'AABCR1234F'), CUST = gstin('33', 'AAKCS5555T');
+    const lines = ['RRE ENTRIES', `GSTIN: ${OURS}`, 'TAX INVOICE', 'Invoice No: RRE-TEST-INV-001', 'Invoice Date: 30-11-2026', 'Bill To: Sample Technologies', `GSTIN: ${CUST}`, 'GST Summary', 'Taxable Value  7300.00', 'CGST @ 9%  657.00', 'SGST @ 9%  657.00', 'Grand Total  8614.00', 'IFSC: DEMO0000123'];
+    const buf = F.makePdf([lines.map((t, i) => ({ x: 40, y: 770 - i * 16, text: t }))]);
+    const up = await new Promise((resolve, reject) => { const r = http.request(base + '/api/doc-import/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + la.token, 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length, 'X-File-Name': 'RRE_Tally_Test_Sales_Invoice.pdf' } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve(JSON.parse(b))); }); r.on('error', reject); r.write(buf); r.end(); });
+    const did = up.data.id;
+    await api('POST', `/api/doc-import/${did}/preview`, la.token, { settings: { category: 'gst_report' } }); // as an older version left it: saved as a GST report, never imported
+    const salesBefore = (await api('GET', '/api/dashboard/tiles?from=2026-04-01&date=2027-03-31', la.token)).data.profit_loss_tile.sales;
+    await ev("(() => { const b = [...document.querySelectorAll('#view-doc-import button')].find((x) => /^History$/.test(x.textContent.trim())); if (b) b.click(); return !!b; })()");
+    assert(await until(`!!document.querySelector('.di-cont[data-id="${did}"]')`, 10000), 'Import History offers Continue for the draft');
+    await ev(`document.querySelector('.di-cont[data-id="${did}"]').click(), true`);
+    assert(await until("/Sales invoice/i.test((document.getElementById('di-review') || {}).innerText || '') && !!document.getElementById('di-import') && !document.getElementById('di-import').disabled", 20000), 'Continue reads it again: a sales invoice, ready to import', (await reviewText()).slice(0, 300));
+    await ev("document.getElementById('di-import').click(), true");
+    assert(await until("/record\\(s\\) imported/i.test((document.getElementById('di-review') || {}).innerText || '')", 30000), 'Imported');
+    const salesAfter = (await api('GET', '/api/dashboard/tiles?from=2026-04-01&date=2027-03-31', la.token)).data.profit_loss_tile.sales;
+    assert(Math.abs(salesAfter - salesBefore - 7300) < 0.01, 'The dashboard\'s sales grow by the invoice\'s ₹7,300', `${salesBefore} -> ${salesAfter}`);
+    await ev("document.getElementById('di-go-dash').click(), true");
+    assert(await until(`(() => { const t = (document.getElementById('dash-pl-sales') || {}).textContent || ''; return Math.abs(Number(t.replace(/[^0-9.]/g, '')) - ${salesAfter}) < 1; })()`, 15000), 'and the Dashboard on screen shows it', await ev("(document.getElementById('dash-pl-sales') || {}).textContent"));
+  }
+
   assert(errors.length === 0, 'No script errors in the page', errors.slice(0, 3).join(' | '));
   ws.close(); edge.kill();
   console.log(`\n=== ${passed} passed, ${failed} failed ===`);

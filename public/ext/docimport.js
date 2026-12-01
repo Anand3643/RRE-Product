@@ -426,11 +426,24 @@
           <td class="p-2 text-right">${h.detected || 0}</td><td class="p-2 text-right">${h.imported || 0}</td><td class="p-2 text-right">${h.rejected || 0}</td>
           <td class="p-2">${statusChip(h.status)}${h.status === 'imported' && h.rejected ? `<div class="text-[10px] text-amber-700">${h.rejected} need review</div>` : ''}${h.status === 'failed' && h.error ? `<div class="text-[10px] text-red-700 max-w-[14rem] truncate" title="${esc(h.error)}">${esc(h.error)}</div>` : ''}${h.imported_at ? `<div class="text-[10px] text-slate-500">${esc(h.imported_by || '')} ${esc(h.imported_at)}</div>` : ''}</td>
           <td class="p-2 text-red-700 max-w-[16rem]">${esc(h.error || '')}</td>
-          <td class="p-2 whitespace-nowrap"><button type="button" class="di-dl px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold" data-id="${h.id}" data-name="${esc(h.file_name)}">Original</button> ${h.status === 'imported' ? `<button type="button" class="di-res px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold" data-id="${h.id}">Result</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11" class="p-4 text-center text-slate-400">No documents imported yet.</td></tr>'}
+          <td class="p-2 whitespace-nowrap"><button type="button" class="di-dl px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold" data-id="${h.id}" data-name="${esc(h.file_name)}">Original</button> ${['read', 'draft', 'needs_review', 'failed'].includes(h.status) ? `<button type="button" class="di-cont px-1.5 py-0.5 rounded border border-indigo-300 text-indigo-700 text-[10px] font-bold" data-id="${h.id}" title="Open it again, check it and import">Continue</button> ` : ''}${h.status === 'imported' ? `<button type="button" class="di-res px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold" data-id="${h.id}">Result</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11" class="p-4 text-center text-slate-400">No documents imported yet.</td></tr>'}
       </tbody></table></div>`;
       box.querySelectorAll('.di-dl').forEach((b) => b.addEventListener('click', async () => {
         const res = await fetch(`${API()}/${b.dataset.id}/file`); if (!res.ok) { alert('The original file could not be opened.'); return; }
         const blob = await res.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = b.dataset.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      }));
+      // a document uploaded but not posted yet: read again with today's rules (the type is worked out again), checked, then Import
+      box.querySelectorAll('.di-cont').forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        try {
+          const d = await api(`/${b.dataset.id}`);
+          const entry = { key: 'c' + d.id + Date.now(), file: { name: d.file_name, size: d.size || 0 }, id: d.id, status: 'Read', settings: {}, stages: {} };
+          files.unshift(entry); active = entry; tab('import');
+          stage(entry, 'uploaded', 'done'); stage(entry, 'reading', 'done'); stage(entry, 'extracting', 'run', 'Reading it again…'); renderList(); renderReview();
+          entry.preview = await api(`/${d.id}/preview`, { method: 'POST', body: JSON.stringify({ settings: { category: null } }) });
+          markChecked(entry);
+        } catch (e) { if (active) failStage(active, e.message); }
+        renderList(); renderReview();
       }));
       box.querySelectorAll('.di-res').forEach((b) => b.addEventListener('click', async () => {
         const d = await api(`/${b.dataset.id}`); const entry = { key: 'h' + d.id, file: { name: d.file_name, size: d.size || 0 }, id: d.id, status: `Imported ${d.imported} record(s)`, result: d.result, settings: {} };
