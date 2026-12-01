@@ -101,7 +101,7 @@
 
   // ---------------------------------------------------------------------------------------------------------------- rendering
   const STATUS_CLASS = { ok: 'bg-emerald-100 text-emerald-800', error: 'bg-red-100 text-red-800', duplicate: 'bg-amber-100 text-amber-800', exists: 'bg-slate-200 text-slate-700', reference: 'bg-indigo-100 text-indigo-800' };
-  const STATUS_LABEL = { ok: 'valid', error: 'error', duplicate: 'duplicate', exists: 'exists', reference: 'compared' };
+  const STATUS_LABEL = { ok: 'valid', error: 'needs review', duplicate: 'duplicate', exists: 'exists', reference: 'compared' };
   function renderList() {
     const box = $('#di-files'); if (!box) return;
     box.innerHTML = files.length ? files.map((f) => `<button type="button" data-key="${f.key}" class="di-file w-full text-left p-2.5 rounded-lg border ${active === f ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 bg-white hover:border-indigo-300'}">
@@ -163,7 +163,7 @@
         ${settingsHtml(f)}
         ${p.unknown_ledgers && p.unknown_ledgers.length ? unknownHtml(f) : ''}
         <div id="di-summary" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded p-2">
-          <span><b>${s.records || 0}</b> record(s)</span><span class="text-emerald-700"><b>${s.valid || 0}</b> valid</span><span class="text-red-700"><b>${s.errors || 0}</b> with errors</span><span class="text-amber-700"><b>${s.duplicates || 0}</b> duplicate(s)</span>${s.existing ? `<span><b>${s.existing}</b> already exist</span>` : ''}
+          <span><b>${s.records || 0}</b> record(s)</span><span class="text-emerald-700"><b>${s.valid || 0}</b> valid</span><span class="text-red-700"><b>${s.errors || 0}</b> need review</span><span class="text-amber-700"><b>${s.duplicates || 0}</b> duplicate(s)</span>${s.existing ? `<span><b>${s.existing}</b> already exist</span>` : ''}
           ${p.kind === 'post' ? `<span>Total Dr <b class="font-mono">${money(s.total_debit)}</b></span><span>Total Cr <b class="font-mono">${money(s.total_credit)}</b></span>` : ''}
           ${s.sales_total ? `<span>Sales <b class="font-mono">${money(s.sales_total)}</b></span>` : ''}${s.purchase_total ? `<span>Purchases <b class="font-mono">${money(s.purchase_total)}</b></span>` : ''}${s.quotation_total ? `<span>Quoted <b class="font-mono">${money(s.quotation_total)}</b> (not revenue)</span>` : ''}${s.item_lines ? `<span><b>${s.item_lines}</b> item line(s) → stock</span>` : ''}${s.payments_to_record ? `<span><b>${s.payments_to_record}</b> payment(s) recorded with the invoices</span>` : ''}
           ${s.gst ? `<span>GST <b class="font-mono">${money(s.gst)}</b></span>` : ''}${s.invoice_total ? `<span>Invoice total <b class="font-mono">${money(s.invoice_total)}</b></span>` : ''}
@@ -331,7 +331,7 @@
     const r = f.result, c = r.created || {}, t = r.totals || {}, v = r.verification || null;
     const stat = (label, val, cls = '') => `<div class="border border-slate-200 rounded p-2 bg-white"><div class="text-[10px] uppercase tracking-wide text-slate-500">${label}</div><div class="font-bold text-sm font-mono ${cls}">${val}</div></div>`;
     return `<div class="space-y-3 text-xs">
-      <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">${r.replayed ? 'Already imported earlier: ' : ''}${r.imported} record(s) imported from ${esc(r.file_name)} (${esc(r.category_label)}). ${r.rejected ? `${r.rejected} not imported (reasons below).` : ''}</div>
+      <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">${r.replayed ? 'Already imported earlier: ' : ''}${r.imported} record(s) imported from ${esc(r.file_name)} (${esc(r.category_label)}). ${r.rejected ? `${r.rejected} not imported (reasons below).` : ''}${r.no_entry ? ` ${r.no_entry} needed no entry (already in the books, or an advance applied to an invoice).` : ''}</div>
       <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
         ${stat('Records found', r.records != null ? r.records : (r.summary || {}).records || 0)}${stat('Valid', r.valid != null ? r.valid : (r.summary || {}).valid || 0, 'text-emerald-700')}
         ${stat('Imported', r.imported, 'text-emerald-700')}${stat('Duplicates', r.duplicates != null ? r.duplicates : (r.summary || {}).duplicates || 0, 'text-amber-700')}${stat('Rejected', r.rejected || 0, r.rejected ? 'text-red-700' : '')}

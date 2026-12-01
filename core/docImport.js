@@ -58,7 +58,7 @@ const FIELDS = {
   invoice_no: ['invoice no', 'invoice number', 'inv no', 'bill no', 'bill number', 'invoice', 'document no', 'doc no', 'supplier invoice no', 'invoice ref'],
   voucher_type: ['voucher type', 'vch type', 'type', 'transaction type', 'entry type'],
   party: ['party', 'party name', 'customer', 'customer name', 'supplier', 'supplier name', 'vendor', 'vendor name', 'name of party', 'trade legal name', 'trade name', 'legal name', 'trade name of supplier', 'buyer', 'buyer name', 'seller', 'paid to', 'received from', 'name', 'billed to', 'party account'],
-  ledger: ['ledger', 'ledger name', 'account', 'account head', 'particulars', 'head of account', 'gl account', 'account name', 'ledger account'],
+  ledger: ['ledger', 'ledger name', 'expense account', 'expense head', 'expense type', 'account', 'account head', 'particulars', 'head of account', 'gl account', 'account name', 'ledger account'],
   debit: ['debit', 'dr', 'debit amount', 'dr amount', 'withdrawal', 'withdrawals', 'withdrawal amt', 'withdrawal amount', 'paid out', 'debit rs', 'debits'],
   credit: ['credit', 'cr', 'credit amount', 'cr amount', 'deposit', 'deposits', 'deposit amt', 'deposit amount', 'paid in', 'credit rs', 'credits'],
   amount: ['amount', 'net amount', 'amt', 'amount rs', 'paid amount', 'received amount', 'payment amount', 'receipt amount'],
@@ -66,10 +66,11 @@ const FIELDS = {
   cgst: ['cgst', 'cgst amount', 'central tax', 'cgst amt'],
   sgst: ['sgst', 'sgst amount', 'state tax', 'sgst amt', 'utgst', 'sgst utgst', 'state ut tax', 'state tax ut tax', 'state ut tax rs'],
   cess: ['cess', 'cess amount', 'cess rs'],
+  tax_total: ['tax amount', 'tax', 'total tax', 'gst amount', 'tax amt', 'tax value', 'total gst', 'gst amt', 'tax total'],
   igst: ['igst', 'igst amount', 'integrated tax', 'igst amt'],
   gst_rate: ['gst rate', 'gst %', 'tax rate', 'rate of tax', 'gst', 'tax %', 'gst rate %'],
   total: ['total', 'invoice total', 'invoice value', 'grand total', 'total amount', 'bill amount', 'net payable', 'total value', 'invoice amount'],
-  narration: ['narration', 'description', 'remarks', 'details', 'memo', 'transaction details', 'narrative', 'transaction remarks'],
+  narration: ['narration', 'description', 'remarks', 'details', 'memo', 'notes', 'note', 'transaction details', 'narrative', 'transaction remarks'],
   reference: ['reference', 'ref', 'cheque no', 'chq no', 'utr', 'reference no', 'chq ref no', 'instrument no', 'ref no', 'cheque number'],
   balance: ['balance', 'closing balance', 'running balance', 'balance rs'],
   gstin: ['gstin', 'gst no', 'gstin uin', 'gst number', 'gstin of supplier', 'supplier gstin', 'customer gstin', 'gstin of customer'],
@@ -97,7 +98,7 @@ const FIELD_LOOKUP = new Map();
 for (const [f, names] of Object.entries(FIELDS)) for (const n of names) if (!FIELD_LOOKUP.has(norm(n))) FIELD_LOOKUP.set(norm(n), f);
 // a word that means different things in different documents
 const CONTEXT_FIELD = {
-  particulars: { bank_statement: 'narration', stock_statement: 'item', quotation: 'item', default: 'ledger' },
+  particulars: { bank_statement: 'narration', stock_statement: 'item', quotation: 'item', sales_register: 'party', purchase_register: 'party', default: 'ledger' },
   description: { stock_statement: 'item', quotation: 'item', default: 'narration' },
   name: { party_list: 'party', stock_statement: 'item', default: 'party' },
   amount: { trial_balance: 'amount', default: 'amount' },
@@ -163,7 +164,7 @@ const KEYWORDS = [
   ['trial_balance', /\btrial balance\b/], ['balance_sheet', /\bbalance sheet\b/], ['profit_loss', /\bprofit\s*(&|and)\s*loss\b|\bincome statement\b|\bp\s*&\s*l\b/],
   ['gstr2b', /\bgstr[- ]?2\s?[ab]\b/],
   ['gst_report', /\bgstr[- ]?(1|3b|9)\b|\bgst (summary|report|return)\b/], ['bank_statement', /\b(bank statement|statement of account|account statement)\b|\bifsc\b/],
-  ['transactions', /\bday ?book\b|\bjournal (register|book)\b|\bvoucher register\b/], ['ledger_report', /\bledger (account|statement|report)\b|\bledger:/],
+  ['transactions', /\bday ?book\b|\bjournal (register|book|report)\b|\bvoucher register\b/], ['ledger_report', /\bledger (account|statement|report)\b|\bledger:/],
   ['stock_statement', /\bstock (summary|statement|report|register)\b|\binventory (statement|report|summary)\b|\bclosing stock\b/],
   ['party_list', /\b(customer|supplier|vendor|party|debtor|creditor)s? (list|master|details|directory)\b/],
   ['sales_register', /\bsales (register|report|book|statement|summary)\b/], ['purchase_register', /\bpurchase (register|report|book|statement|summary)\b/],
@@ -198,6 +199,7 @@ function classify(doc, company) {
     else if (f.has('ledger') && f.has('debit') && f.has('credit')) category = f.has('date') ? 'transactions' : 'trial_balance';
     else if ((f.has('taxable') || f.has('cgst') || f.has('igst')) && (f.has('invoice_no') || f.has('party'))) category = /purchase|supplier|vendor|bill/.test(head) ? 'purchase_register' : 'sales_register';
     else if (f.has('item') && f.has('qty')) category = 'stock_statement';
+    else if (f.has('ledger') && (f.has('amount') || f.has('total')) && f.has('date') && !f.has('debit') && !f.has('credit')) category = /receipt|received|income|collection/.test(head) ? 'receipts' : 'payments';
     else if (f.has('party') && (f.has('gstin') || f.has('phone') || f.has('email')) && !f.has('amount') && !f.has('total')) category = 'party_list';
     else if (f.has('party') && (f.has('amount') || f.has('total')) && f.has('date')) category = /receipt|received|collection/.test(head) ? 'receipts' : /payment|paid/.test(head) ? 'payments' : (/purchase|supplier|vendor/.test(head) ? 'purchase_register' : 'sales_register');
     if (category) reasons.push(`columns: ${[...f].join(', ')}`);
@@ -268,13 +270,20 @@ const EXPENSES = [
 function suggestGroup(name) {
   const n = String(name || '').toLowerCase().trim();
   if (!n) return null;
+  if (/\b(tds|tcs)\s*receivable\b/.test(n)) return { group: 'Loans & Advances (Asset)', reason: 'tax deducted, to be recovered' };
   if (/\b(cgst|sgst|igst|utgst|gst|tds|tcs|cess)\b/.test(n)) return { group: 'Duties & Taxes', reason: 'a tax' };
+  if (/\bmutual\s*funds?\b|\binvestments?\b|\bfixed\s*deposit\b|\bshares\b/.test(n)) return { group: 'Investments', reason: 'an investment' };
+  if (/\bdrawings?\b/.test(n)) return { group: 'Capital Account', reason: 'the owner’s drawings' };
+  if (/\bbank\b.*\b(od|overdraft|cc|cash\s*credit)\b|\b(od|overdraft)\b.*\bbank\b/.test(n)) return { group: 'Bank OD A/c', reason: 'a bank overdraft' };
+  if (/\badvance\b/.test(n) && !/received|from\s*customer/.test(n)) return { group: 'Loans & Advances (Asset)', reason: 'an advance paid' };
   if (/\b(bank|hdfc|icici|sbi|axis|kotak|canara|iob|idbi|indusind|federal|karur vysya|kvb|city union|cub|tmb)\b/.test(n) && !/charges|interest|commission|loan|\bod\b|overdraft/.test(n)) return { group: 'Bank Accounts', reason: 'a bank account' };
   if (/^(petty\s*)?cash(\s*(in\s*hand|account|a\s*c|book))?$/.test(n.replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' '))) return { group: 'Cash-in-hand', reason: 'cash' };
   if (/\b(interest|commission|discount|rent)\s*(received|earned|income)\b|\bother\s*income\b/.test(n)) return { group: 'Indirect Incomes', reason: 'an income' };
   const e = EXPENSES.find((x) => x.re.test(n)); if (e) return { group: e.group, reason: 'an expense' };
-  if (/\b(wages|freight\s*inward|carriage\s*inward|power\s*and\s*fuel)\b/.test(n)) return { group: 'Direct Expenses', reason: 'a direct expense' };
-  if (/\b(expenses?|charges|salary|salaries|bonus|fees|allowance|conveyance)\b/.test(n)) return { group: 'Indirect Expenses', reason: 'an expense' };
+  if (/\bsalar(y|ies)\b/.test(n)) return { group: 'Indirect Expenses', reason: 'salaries' };
+  if (/welfare|\bcommission\b(?!\s*(received|earned|income))|\bcomm\b/.test(n)) return { group: 'Indirect Expenses', reason: 'an expense' };
+  if (/\b(wages|freight\s*-?\s*inward|carriage\s*inward|power\s*and\s*fuel|job\s*work|cost\s*of\s*goods)\b/.test(n)) return { group: 'Direct Expenses', reason: 'a direct expense' };
+  if (/\b(expenses?|exp|charges?|salary|salaries|bonus|fees|allowance|conveyance|welfare|donations?|promotion|renewal|maintenance|supplies|subscription|software|freight\s*-?\s*outward)\b/.test(n)) return { group: 'Indirect Expenses', reason: 'an expense' };
   if (/\bsales?\b/.test(n) && !/return/.test(n)) return { group: 'Sales Accounts', reason: 'sales' };
   if (/\bpurchases?\b/.test(n) && !/return/.test(n)) return { group: 'Purchase Accounts', reason: 'purchases' };
   return null;
@@ -344,7 +353,54 @@ function groupItemRows(records) {
   records.length = 0; keep.forEach((r, i) => { r.n = i + 1; records.push(r); });
 }
 
+/**
+ * A journal exported as blocks (Zoho Books "Journal Report" and similar): one block per entry,
+ *   "01/11/2026 - Invoice 00372/2026-2027 (M/s.Sri Luxmi Tulasi Agro Paper (P) Ltd) | Debit | Credit"
+ *   then a row per account (account, debit, credit), then a total row with no account.
+ * Returns the entries, or null when the document is not laid out like that.
+ */
+const ENTRY_TYPES = ['Invoice Payment', 'Customer Payment', 'Vendor Payment', 'Payments Made', 'Bill Payment', 'Owners Drawings', 'Owner Contribution', 'Transfer Fund', 'Credit Note', 'Vendor Credits', 'Vendor Credit', 'Sales Receipt', 'Inventory Adjustment', 'Opening Balance', 'Refund', 'Deposit', 'Expense', 'Invoice', 'Bill', 'Journal'];
+const cleanPartyName = (s) => String(s || '').replace(/^\s*(m\/s\.?|messrs\.?)\s*/i, '').replace(/[\s,.;]+$/, '').trim();
+function journalBlocks(doc) {
+  const HEAD = /^(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\s*-\s*(.+)$/;
+  const out = [];
+  for (const sh of doc.sheets || []) {
+    const rows = sh.rows || [];
+    const isHead = (r) => r && HEAD.test(String(r[0] || '').trim()) && r.some((c) => norm(c) === 'debit') && r.some((c) => norm(c) === 'credit');
+    if (rows.filter(isHead).length < 2) continue;
+    let cur = null, di = 1, ci = 2;
+    const flush = () => { if (cur) out.push(cur); cur = null; };
+    rows.forEach((r, i) => {
+      if (isHead(r)) {
+        flush();
+        di = r.findIndex((c) => norm(c) === 'debit'); ci = r.findIndex((c) => norm(c) === 'credit');
+        const m = HEAD.exec(String(r[0]).trim());
+        const title = m[2].trim();
+        const type = ENTRY_TYPES.find((t) => title.toLowerCase().startsWith(t.toLowerCase())) || title.split(/\s+/)[0];
+        let rest = title.slice(type.length).trim(), number = '', party = '';
+        if (rest && !rest.startsWith('(')) { number = rest.split(/\s+/)[0]; rest = rest.slice(number.length).trim(); }
+        if (rest.startsWith('(') && rest.endsWith(')')) party = rest.slice(1, -1); else if (rest) party = rest.replace(/^\(/, '');
+        const date = toDate(m[1]);
+        cur = { src: { _sheet: sh.name, _row: i + 1 }, data: { voucher_type: null, zoho: { type, number, party: cleanPartyName(party), title }, date, voucher_no: number || null, reference: number || '', narration: title, lines: [] }, problems: date ? [] : [`Invalid date "${m[1]}"`] };
+        return;
+      }
+      if (!cur) return;
+      const name = String(r[0] == null ? '' : r[0]).trim();
+      const dr = amount(r[di]), cr = amount(r[ci]);
+      if (!name) return; // the block's total row
+      if (Number.isNaN(dr) || Number.isNaN(cr)) { cur.problems.push(`Row ${i + 1}: amount is not a number`); return; }
+      cur.data.lines.push({ ledger: name, debit: r2(dr || 0), credit: r2(cr || 0), row: i + 1 });
+    });
+    flush();
+  }
+  return out.length ? out : null;
+}
+
 function buildRecords(doc, category, mapping) {
+  if (category === 'transactions' && !mapping) {
+    const blocks = journalBlocks(doc);
+    if (blocks) return { records: blocks.map((b, i) => ({ n: i + 1, sheet: b.src._sheet, row: b.src._row, data: b.data, problems: b.problems })), meta: { headers: [], fields: [], totals_in_file: [], journal_blocks: blocks.length } };
+  }
   const { rows, headers, fields } = tableRows(doc, category, mapping);
   const records = [];
   const meta = { headers, fields, totals_in_file: [] };
@@ -380,6 +436,8 @@ function buildRecords(doc, category, mapping) {
         if (q && g != null && base != null && !Number.isNaN(q) && !Number.isNaN(g) && Math.abs(q * g - base) <= Math.max(1, base * 0.2) && (g > 28 || !GST_RATES.includes(g))) { r.rate = r.gst_rate; delete r.gst_rate; }
       }
       let taxable = num('taxable'), cgst = num('cgst'), sgst = num('sgst'), igst = num('igst'), total = num('total'), rate = num('gst_rate'), amt = num('amount');
+      const taxTotal = num('tax_total'); // one GST figure (split by state when the voucher is built)
+      if (taxable == null && total != null && taxTotal != null && !Number.isNaN(taxTotal) && cgst == null && igst == null) taxable = r2(total - taxTotal);
       for (const [k, v] of Object.entries({ taxable, cgst, sgst, igst, total, rate, amount: amt })) if (Number.isNaN(v)) p.push(`${k} is not a number ("${r[k]}")`);
       if (taxable == null && amt != null && !Number.isNaN(amt)) {
         // "Amount" next to "Total": the amount before tax when amount + GST = total; the total itself when it already includes GST
@@ -390,10 +448,10 @@ function buildRecords(doc, category, mapping) {
       if (taxable == null && total != null && rate != null && cgst == null && igst == null) { taxable = r2(total / (1 + rate / 100)); }
       if (cgst == null && sgst == null && igst == null && rate != null && taxable != null) { cgst = r2(taxable * rate / 200); sgst = cgst; }
       if (total == null && taxable != null) total = r2(taxable + (cgst || 0) + (sgst || 0) + (igst || 0));
-      if (taxable == null && total != null && cgst == null && sgst == null && igst == null) { taxable = total; }
+      if (taxable == null && total != null && cgst == null && sgst == null && igst == null && taxTotal == null) { taxable = total; }
       if (taxable == null) p.push('Taxable value / amount is missing');
       const items = r.item && r.qty != null ? itemsFromRows([{ ...r, gst_rate: rate, amount: r.amount != null ? r.amount : r.taxable }], numOrNull) : [];
-      push(r, { date, invoice_no: r.invoice_no != null ? String(r.invoice_no).trim() : (r.voucher_no != null ? String(r.voucher_no).trim() : ''), party, gstin: r.gstin ? String(r.gstin).trim().toUpperCase() : '', taxable, cgst: cgst || 0, sgst: sgst || 0, igst: igst || 0, total, gst_rate: rate, narration: r.narration ? String(r.narration) : '', items, payment_status: PAYMENT_STATUS(r.status) }, p);
+      push(r, { date, invoice_no: r.invoice_no != null ? String(r.invoice_no).trim() : (r.voucher_no != null ? String(r.voucher_no).trim() : ''), party, gstin: r.gstin ? String(r.gstin).trim().toUpperCase() : '', taxable, cgst: cgst || 0, sgst: sgst || 0, igst: igst || 0, total, gst_rate: rate, tax_total: taxTotal != null && !Number.isNaN(taxTotal) && cgst == null && sgst == null && igst == null ? taxTotal : null, narration: r.narration ? String(r.narration) : '', items, payment_status: PAYMENT_STATUS(r.status) }, p);
     }
     groupItemRows(records);
   } else if (category === 'quotation') {
@@ -697,9 +755,10 @@ async function evaluate(docRow, extraction, settings = {}) {
     const k = companyKey(name) || norm(name);
     const same = pendingByKey.get(k);
     if (same && same.name !== name && map[same.name] === undefined) { unknown.get(same.name).records++; unknown.get(same.name).spellings = [...new Set([...(unknown.get(same.name).spellings || []), name])]; return same.result; }
-    const sug = suggest || suggestGroup(name);
-    // a customer / supplier on an invoice, payment or receipt is created when missing (unless switched off); another ledger only when
-    // its name says plainly what it is (a bank, cash, an expense ...): otherwise the person decides (or parks it in Suspense)
+    // a customer / supplier on an invoice, payment or receipt is created when missing (unless switched off); another ledger under the
+    // group its name says plainly (a bank, cash, an expense ...). A name that says nothing about what it is goes to Suspense A/c - the
+    // accepted place for an account not yet classified - so the entry is posted and the ledger is moved to its group later.
+    const sug = suggest || suggestGroup(name) || (gid('Suspense A/c') ? { group: 'Suspense A/c', reason: 'not clear what it is: parked in Suspense A/c - move it to its group in Masters' } : null);
     const willCreate = !!(sug && gid(sug.group || sug) && (suggest ? settings.create_missing_parties !== false : settings.create_missing_ledgers !== false));
     const group = sug ? (sug.group || sug) : null;
     if (!unknown.has(name)) unknown.set(name, { name, suggest: group, reason: sug && sug.reason, records: 0, will_create: willCreate, gstin: gstin || null }); unknown.get(name).records++;
@@ -728,6 +787,34 @@ async function evaluate(docRow, extraction, settings = {}) {
   const salesRetL = inGroup('Sales Accounts', /return/i)[0] || null, purchRetL = inGroup('Purchase Accounts', /return/i)[0] || null;
   const bankL = pickDefault(settings.bank_ledger_id) || idx.rows.find((l) => l.group_name === 'Bank Accounts') || idx.rows.find((l) => l.group_name === 'Cash-in-hand');
   const roundL = idx.rows.find((l) => /^round off/i.test(l.name));
+  // an expense / income account written differently from the one in the books: "Telephone Expense" is "Telephone Exp",
+  // "Bank Fees and Charges" is "Bank Charges", "Salaries and Employee Wages" is "Staff Salaries & Wages". Only within the group the name
+  // belongs to, and only when ONE ledger is clearly the closest (a tie is left to the person).
+  const STOP = new Set(['and', 'the', 'a', 'c', 'ac', 'of', 'on', 'for', 'to', 'account', 'accounts', 'expense', 'expenses', 'exp', 'charges', 'charge', 'other', 'misc', 'general']);
+  const toks = (x) => [...new Set(norm(x).split(' ').filter((t) => t && !STOP.has(t) && !/^\d+$/.test(t)).map((t) => t.replace(/ies$/, 'y').replace(/s$/, '')))];
+  const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && a.slice(0, Math.min(6, a.length, b.length)) === b.slice(0, Math.min(6, a.length, b.length)));
+  const PL_GROUPS = ['Indirect Expenses', 'Direct Expenses', 'Indirect Incomes', 'Direct Incomes'];
+  const semanticFind = (name, group) => {
+    const t = toks(name); if (!t.length) return null;
+    const pool = idx.rows.filter((l) => (group ? l.group_name === group : PL_GROUPS.includes(l.group_name)) && (!group || PL_GROUPS.includes(group) || group === 'Duties & Taxes'));
+    let best = [], bestO = 0, bestJ = 0;
+    for (const l of pool) {
+      const u = toks(l.name); if (!u.length) continue;
+      const o = t.filter((x) => u.some((y) => same(x, y))).length; if (!o) continue;
+      const j = o / (t.length + u.length - o);
+      // close enough: half the words agree, or every word of the ledger is in the name ("Conveyance Expenses" in "Local Conveyance (Fuel)")
+      if (j < 0.5 && !u.every((y) => t.some((x) => same(x, y)))) continue;
+      if (o > bestO || (o === bestO && j > bestJ + 1e-9)) { best = [l]; bestO = o; bestJ = j; } else if (o === bestO && Math.abs(j - bestJ) < 1e-9) best.push(l);
+    }
+    return best.length === 1 ? best[0] : null;
+  };
+  const findLedger = (name) => {
+    const ex = idx.find(name); if (ex) return ex;
+    const sug = suggestGroup(name);
+    const sem = sug && (PL_GROUPS.includes(sug.group) || sug.group === 'Duties & Taxes') ? semanticFind(name, sug.group) : null;
+    if (sem) return sem;
+    return resolve(name, null, null);
+  };
   // a date the person chose for documents that have none printed (never taken silently: only when they choose it)
   const fallbackDate = settings.missing_date ? toDate(settings.missing_date) : null;
   // stock items of invoice / quotation lines
@@ -767,6 +854,7 @@ async function evaluate(docRow, extraction, settings = {}) {
     const d = rec.data;
     const errors = [...rec.problems], warnings = [...(rec.warnings || [])];
     let voucher = null, action = null;
+    try { // one record that cannot be understood never stops the others
     const checkDate = (date) => {
       if (!date) return;
       if (date > today) errors.push(`Date ${date} is in the future`);
@@ -782,6 +870,13 @@ async function evaluate(docRow, extraction, settings = {}) {
     if (['sales_register', 'purchase_register', 'sales_invoice', 'purchase_invoice', 'expense_bill', 'credit_note', 'debit_note'].includes(category)) {
       const sales = docSide(d) === 'sales';
       const vtype = d.voucher_type || (sales ? 'Sales' : 'Purchase');
+      if (d.tax_total && !d.cgst && !d.sgst && !d.igst) {
+        const known = idx.find(d.party, d.gstin);
+        const st = (d.gstin || (known && known.gstin) || '').slice(0, 2) || (known && known.state_code) || '';
+        const inter = !!(st && company.state_code && st !== String(company.state_code));
+        if (inter) d.igst = r2(d.tax_total); else { d.cgst = r2(d.tax_total / 2); d.sgst = r2(d.tax_total - d.cgst); }
+        warnings.push(`The file has one tax figure (₹${d.tax_total}): ${inter ? 'IGST (the party is in another state)' : st ? 'CGST + SGST (the party is in your state)' : 'CGST + SGST (no GSTIN / state: taken as within your state)'}`);
+      }
       const isReturn = vtype === 'Credit Note' || vtype === 'Debit Note';
       checkDate(d.date);
       const taxes = r2((d.cgst || 0) + (d.sgst || 0) + (d.igst || 0));
@@ -939,14 +1034,17 @@ async function evaluate(docRow, extraction, settings = {}) {
     } else if (['payments', 'receipts'].includes(category)) {
       checkDate(d.date);
       const pay = category === 'payments';
-      const party = d.party ? resolve(d.party, null, pay ? 'Sundry Creditors' : 'Sundry Debtors') : null;
-      const via = d.mode ? (idx.find(d.mode) || null) : null;
-      const cashbank = via && ['Bank Accounts', 'Cash-in-hand', 'Bank OD A/c'].includes(via.group_name) ? via : /cash/i.test(d.mode || '') ? idx.rows.find((l) => l.group_name === 'Cash-in-hand') : bankL;
+      const named = d.party && !idx.find(d.party) && suggestGroup(d.party);
+      const party = d.party ? (named ? findLedger(d.party) : resolve(d.party, null, pay ? 'Sundry Creditors' : 'Sundry Debtors')) : null;
+      let via = d.mode ? (idx.find(d.mode) || null) : null;
+      const modeGroup = d.mode && !via ? suggestGroup(d.mode) : null;
+      if (!via && modeGroup && ['Bank Accounts', 'Cash-in-hand', 'Bank OD A/c'].includes(modeGroup.group)) via = resolve(d.mode, null, null);
+      const cashbank = via && (['Bank Accounts', 'Cash-in-hand', 'Bank OD A/c'].includes(via.group_name) || via.create) ? via : /cash/i.test(d.mode || '') ? idx.rows.find((l) => l.group_name === 'Cash-in-hand') : bankL;
       if (!cashbank) errors.push('Choose the bank / cash ledger the money went through');
       if (!errors.length && party) {
         const pName = party.name;
-        const lines = pay ? [{ ledger: pName, ledger_id: party.id, debit: d.amount, credit: 0 }, { ledger: cashbank.name, ledger_id: cashbank.id, debit: 0, credit: d.amount }]
-          : [{ ledger: cashbank.name, ledger_id: cashbank.id, debit: d.amount, credit: 0 }, { ledger: pName, ledger_id: party.id, debit: 0, credit: d.amount }];
+        const cb = { ledger: cashbank.name, ledger_id: cashbank.id, create: cashbank.create ? cashbank : null }, pl = { ledger: pName, ledger_id: party.id, create: party.create ? party : null };
+        const lines = pay ? [{ ...pl, debit: d.amount, credit: 0 }, { ...cb, debit: 0, credit: d.amount }] : [{ ...cb, debit: d.amount, credit: 0 }, { ...pl, debit: 0, credit: d.amount }];
         voucher = { voucher_type: pay ? 'Payment' : 'Receipt', date: d.date, reference_no: d.reference || '', narration: d.narration || `${pay ? 'Payment to' : 'Receipt from'} ${pName} (imported from ${docRow.file_name})`, party: pName, party_create: party.create ? party : null, lines };
       } else if (!errors.length && !party) errors.push(`"${d.party}" is not a ledger yet: choose an existing ledger or let it be created`);
       const key = `${category}|${d.date}|${norm(d.party)}|${d.amount}|${norm(d.reference)}`;
@@ -956,16 +1054,99 @@ async function evaluate(docRow, extraction, settings = {}) {
         const inBooks = await get('SELECT v.voucher_no FROM vouchers v WHERE v.voucher_type = ? AND v.reference_no = ? AND v.date = ? AND ABS(v.total_amount - ?) < 0.01 LIMIT 1', [pay ? 'Payment' : 'Receipt', d.reference, d.date, d.amount]);
         if (inBooks) { action = 'duplicate'; warnings.push(`Already in the books as ${inBooks.voucher_no}`); }
       }
+    } else if (category === 'transactions' && d.zoho) {
+      // an entry of an exported journal (Zoho Books): its accounts mapped to RRE's ledgers, and the voucher it really is
+      checkDate(d.date);
+      if (!d.date) errors.push('Date is missing');
+      const z = d.zoho, T = z.type.toLowerCase();
+      const PARTY_ACC = { 'accounts receivable': 'Sundry Debtors', 'unearned revenue': 'Sundry Debtors', 'accounts payable': 'Sundry Creditors', 'prepaid expenses': 'Sundry Creditors' };
+      let party = null;
+      const mapped = [];
+      for (const l of d.lines) {
+        const n = norm(l.ledger), net = r2(l.debit - l.credit);
+        if (!net) continue;
+        let t = null, role = 'other';
+        if (PARTY_ACC[n] && z.party && (n !== 'prepaid expenses' || /vendor|payments made|bill/.test(T))) {
+          party = party || resolve(z.party, null, PARTY_ACC[n]);
+          t = party; role = 'party';
+          if (!party) errors.push(`"${z.party}" is not in your ledgers: choose it, or let it be created`);
+        } else if (PARTY_ACC[n] && !z.party && n !== 'prepaid expenses') { errors.push(`"${l.ledger}" without a party name in the heading: choose the party ledger`); continue; }
+        else if (n === 'cost of goods sold' || n === 'inventory asset') role = 'stock';
+        else if (n === 'sales' || n === 'sales income') { t = T === 'credit note' ? (salesRetL || needLedger('Sales Return', 'Sales Accounts', 'a sales return')) : (idx.find('Sales') || salesL || needLedger('Sales', 'Sales Accounts', 'sales')); role = 'base'; }
+        else if (/^(output|input)\s+(cgst|sgst|igst|utgst)$/.test(n)) role = 'tax';
+        else if ((n === 'other charges' || n === 'other expenses' || n === 'rounding' || n === 'round off') && Math.abs(net) <= 1) { t = roundL || needLedger('Round Off A/c', 'Indirect Expenses', 'rounding'); role = 'round'; }
+        else if (/^shipping charges?$/.test(n) && net < 0) { t = idx.find(l.ledger) || idx.rows.find((x) => x.group_name === 'Indirect Incomes' && /shipping|freight|delivery/i.test(x.name)) || needLedger('Shipping Charges', 'Indirect Incomes', 'shipping charged to customers'); role = 'base'; }
+        else { t = findLedger(l.ledger); role = 'base'; if (!t) errors.push(`Ledger "${l.ledger}": choose an existing ledger, or the group to create it under ("New ledgers" above)`); }
+        mapped.push({ l, t, role, net });
+      }
+      // Zoho's own stock valuation on a sale (Dr Cost of Goods Sold / Cr Inventory Asset) is left out: RRE values stock itself.
+      // On a bill, those accounts are the purchase.
+      const stock = mapped.filter((m) => m.role === 'stock');
+      if (stock.length && Math.abs(r2(stock.reduce((a, m) => a + m.net, 0))) < 0.01) { for (const m of stock) mapped.splice(mapped.indexOf(m), 1); if (T === 'invoice') warnings.push('Zoho’s cost of goods sold entry is left out: RRE values the stock itself'); }
+      else for (const m of stock) { m.t = idx.find('Purchase') || purchL || needLedger('Purchase', 'Purchase Accounts', 'purchases'); m.role = 'base'; }
+      // GST: the rate's own ledger, worked out from the amounts in the entry
+      const base = Math.abs(r2(mapped.filter((m) => m.role === 'base' && m.t && !['Bank Accounts', 'Cash-in-hand', 'Bank OD A/c'].includes(m.t.group_name)).reduce((a, m) => a + m.net, 0)));
+      for (const m of mapped.filter((x) => x.role === 'tax')) {
+        const [, io, part0] = /^(output|input)\s+(cgst|sgst|igst|utgst)$/.exec(norm(m.l.ledger)); const part = part0 === 'utgst' ? 'sgst' : part0;
+        const full = base ? Math.abs(m.net) / base * 100 * (part === 'igst' ? 1 : 2) : null;
+        const std = full != null ? GST_RATES.find((g) => g > 0 && Math.abs(g - full) <= 0.15) : undefined;
+        const out = io === 'output';
+        m.t = taxLedger(idx, out, part, std != null ? std : null) || needLedger(taxLedgerName(out, part, std != null ? std : null), 'Duties & Taxes', `${part.toUpperCase()}${std != null ? ' at ' + std + '% GST' : ''} in the journal`);
+      }
+      // one line per ledger (an advance applied to an invoice is the same party on both sides: no entry is needed)
+      const key = (t) => (t.id ? 'id:' + t.id : 'new:' + norm(t.name));
+      const merged = new Map();
+      for (const m of mapped) { if (!m.t) continue; const k = key(m.t); const e = merged.get(k) || { t: m.t, net: 0 }; e.net = r2(e.net + m.net); merged.set(k, e); }
+      const linesZ = [...merged.values()].filter((e) => Math.abs(e.net) >= 0.005).map((e) => ({ ledger: e.t.name, ledger_id: e.t.id, create: e.t.create ? e.t : null, debit: e.net > 0 ? e.net : 0, credit: e.net < 0 ? -e.net : 0 }));
+      const isCash = (t) => t && (['Bank Accounts', 'Cash-in-hand', 'Bank OD A/c'].includes(t.group_name) || (t.create && [gid('Bank Accounts'), gid('Cash-in-hand'), gid('Bank OD A/c')].includes(t.group_id)));
+      const cashNet = r2([...merged.values()].filter((e) => isCash(e.t)).reduce((a, e) => a + e.net, 0));
+      const allCash = merged.size > 0 && [...merged.values()].every((e) => isCash(e.t) || Math.abs(e.net) < 0.005);
+      const vtype = T === 'invoice' ? 'Sales' : T === 'bill' ? 'Purchase' : T === 'credit note' ? 'Credit Note' : /vendor credit/.test(T) ? 'Debit Note'
+        : allCash ? 'Contra' : cashNet > 0 ? 'Receipt' : cashNet < 0 ? 'Payment' : 'Journal';
+      d.voucher_type = vtype;
+      if (!errors.length && !linesZ.length) { action = 'exists'; warnings.push(`${z.title}: ${party ? 'an amount already received / paid applied to an invoice' : 'nothing to post'} - no entry is needed (the balance is already right)`); }
+      else if (!errors.length) {
+        const dr = r2(linesZ.reduce((a, l) => a + l.debit, 0)), cr = r2(linesZ.reduce((a, l) => a + l.credit, 0));
+        if (dr !== cr) errors.push(`Debits ₹${dr} and credits ₹${cr} are not equal`);
+        else {
+          const pLine = party && linesZ.find((l) => (party.id ? l.ledger_id === party.id : norm(l.ledger) === norm(party.name)));
+          voucher = { voucher_type: vtype, voucher_no: null, date: d.date, reference_no: z.number || '', narration: `${z.title} (imported from ${docRow.file_name})`, lines: linesZ,
+            party: party ? party.name : undefined, party_create: party && party.create ? party : null,
+            bill: ['Sales', 'Purchase', 'Credit Note', 'Debit Note'].includes(vtype) && pLine && z.number ? { ref: z.number, amount: pLine.debit || pLine.credit } : undefined,
+            bill_against: ['Receipt', 'Payment'].includes(vtype) && pLine && z.number && /invoice payment|payments made|bill payment/.test(T) ? { ref: z.number, amount: pLine.debit || pLine.credit } : undefined };
+        }
+      }
+      if (z.number || d.date) {
+        const k = `${vtype}|${d.date}|${z.number}|${norm(z.party)}|${r2(d.lines.reduce((a, l) => a + l.debit, 0))}`;
+        if (seen.has(k)) { action = 'duplicate'; warnings.push('The same entry appears twice in this file: only the first is imported'); }
+        seen.add(k);
+        if (z.number && voucher && await get('SELECT id FROM vouchers WHERE voucher_type = ? AND reference_no = ? AND date = ? LIMIT 1', [vtype, z.number, d.date])) { action = 'duplicate'; warnings.push(`Already in the books (${vtype} ${z.number} of ${d.date})`); }
+      }
     } else if (category === 'transactions') {
       checkDate(d.date);
       if (!d.date) errors.push('Date is missing');
       if (!d.lines.length) errors.push('No ledger lines');
       const type = d.voucher_type || settings.default_voucher_type || 'Journal';
       if (!d.voucher_type) warnings.push(`No voucher type in the file: posted as ${type}`);
+      // a Day Book exported one line per voucher (Tally): the party / account and its amount; the other side is what the type says
+      const COUNTER = { Sales: () => salesL || needLedger('Sales', 'Sales Accounts', 'sales'), Purchase: () => purchL || needLedger('Purchase', 'Purchase Accounts', 'purchases'),
+        Receipt: () => bankL, Payment: () => bankL, 'Credit Note': () => salesRetL || needLedger('Sales Return', 'Sales Accounts', 'a sales return'), 'Debit Note': () => purchRetL || needLedger('Purchase Return', 'Purchase Accounts', 'a purchase return') };
+      let partyOf = null;
+      if (d.lines.length === 1 && COUNTER[type] && (d.lines[0].debit || d.lines[0].credit)) {
+        const one = d.lines[0], other = COUNTER[type]();
+        if (!other) errors.push(`Choose the bank / cash ledger for this ${type.toLowerCase()} ("Bank / cash ledger" above)`);
+        else {
+          const amt = one.debit || one.credit;
+          d.lines = [one, { ledger: other.name, debit: one.debit ? 0 : amt, credit: one.debit ? amt : 0, _counter: other }];
+          partyOf = ['Sales', 'Receipt', 'Credit Note'].includes(type) ? 'Sundry Debtors' : 'Sundry Creditors';
+          if (type === 'Sales' || type === 'Purchase') warnings.push(`A Day Book line has no GST break-up: the full ₹${amt} is posted to ${other.name}. Import the ${type} Register for GST.`);
+          if ((type === 'Receipt' || type === 'Payment') && !settings.bank_ledger_id) warnings.push(`Through ${other.name} (the file does not say the bank / cash): change it above if different`);
+        }
+      }
       const dr = r2(d.lines.reduce((t, l) => t + l.debit, 0)), cr = r2(d.lines.reduce((t, l) => t + l.credit, 0));
       if (dr !== cr) errors.push(`Debits ₹${dr} and credits ₹${cr} are not equal`);
       if (d.lines.length < 2) errors.push('A voucher needs at least two ledger lines');
-      const lines = d.lines.map((l) => { const led = resolve(l.ledger, null, null); return { ledger: led ? led.name : l.ledger, ledger_id: led && led.id, create: led && led.create ? led : null, debit: l.debit, credit: l.credit, missing: !led }; });
+      const lines = d.lines.map((l, i) => { const led = l._counter || (i === 0 && partyOf ? resolve(l.ledger, null, suggestGroup(l.ledger) ? null : partyOf) : resolve(l.ledger, null, null)); return { ledger: led ? led.name : l.ledger, ledger_id: led && led.id, create: led && led.create ? led : null, debit: l.debit, credit: l.credit, missing: !led }; });
       for (const l of lines) if (l.missing) errors.push(`Ledger "${l.ledger}" does not exist: choose an existing ledger or create it`);
       if (!errors.length) voucher = { voucher_type: type, voucher_no: d.voucher_no || null, date: d.date, reference_no: d.voucher_no || '', narration: d.narration || `Imported from ${docRow.file_name}`, lines };
       if (d.voucher_no) {
@@ -1006,6 +1187,7 @@ async function evaluate(docRow, extraction, settings = {}) {
         rec.compare = { ledger: l.name, in_books: mine, in_file: theirs, difference: r2(theirs - mine) };
       } else if (!d.total_row) rec.compare = { ledger: null, in_file: r2((d.debit || 0) - (d.credit || 0)), note: 'no ledger of this name in the books' };
     }
+    } catch (e) { errors.push(`This row could not be read (${e.message}): correct it or leave it out`); voucher = null; }
     const status = errors.length ? 'error' : action === 'duplicate' ? 'duplicate' : action === 'exists' ? 'exists' : CATEGORIES[category].kind === 'report' ? 'reference' : 'ok';
     out.push({ n: rec.n, sheet: rec.sheet, row: rec.row, data: d, edited: !!rec.edited, status, errors, warnings, voucher, master: rec.master || null, quotation: rec.quotation || null, order: rec.order || null, compare: rec.compare || null });
   }
@@ -1061,7 +1243,7 @@ function destinationsOf(category, out) {
   const DEFAULT_TYPE = { sales_register: 'Sales', sales_invoice: 'Sales', purchase_register: 'Purchase', purchase_invoice: 'Purchase', expense_bill: 'Purchase', payments: 'Payment', receipts: 'Receipt' };
   const vt = new Set(out.map((r) => (r.voucher && r.voucher.voucher_type) || (r.data && r.data.voucher_type) || DEFAULT_TYPE[category]).filter(Boolean));
   const stock = out.some((r) => r.voucher && r.voucher.inventory && r.voucher.inventory.length);
-  const gst = out.some((r) => r.data && ((r.data.cgst || 0) + (r.data.sgst || 0) + (r.data.igst || 0)) > 0);
+  const gst = out.some((r) => (r.data && ((r.data.cgst || 0) + (r.data.sgst || 0) + (r.data.igst || 0)) > 0) || (r.voucher && r.voucher.lines.some((l) => /^(output|input)\s+(cgst|sgst|igst)/i.test(l.ledger))));
   const D = [];
   if (vt.has('Sales')) D.push('Sales vouchers', 'Customer ledgers', 'Outstanding receivables');
   if (vt.has('Purchase')) D.push(category === 'expense_bill' ? 'Expense ledger' : 'Purchase vouchers', 'Supplier ledgers', 'Outstanding payables');
@@ -1235,6 +1417,13 @@ async function preview(id, settings = {}) {
   if (d.status === 'needs_ocr') throw bad(409, 'The scanned pages are still being read (OCR).');
   const ex = JSON.parse(d.extraction);
   const merged = { ...(d.settings ? JSON.parse(d.settings) : {}), ...settings };
+  // read again with today's rules (a file uploaded before a layout was understood is recognised now); the person's own choice of type wins
+  if (ex.doc && ex.doc.sheets && !ex.doc.needs_ocr) {
+    try {
+      const again = classify(ex.doc, (await get('SELECT gstin, name FROM company_info LIMIT 1')) || {});
+      if (again.category && again.category !== (ex.classification || {}).category) { ex.classification = again; ex.tableLike = !!ex.doc.sheets.find((s) => findTable(s.rows || [], again.category)) && !SINGLE_DOC.test(again.category); }
+    } catch (e) { /* keep what was read at upload */ }
+  }
   const p = await evaluate(d, ex, merged);
   const review = p.records.filter((r) => r.status === 'error').length;
   const st = ['read', 'draft', 'needs_review'].includes(d.status) ? (!p.category || review ? 'needs_review' : 'draft') : d.status;
@@ -1266,7 +1455,10 @@ async function commitOnce(id, settings = {}, user) {
   if (p.kind === 'order' && !(require('./db').getRolePermissions((user && user.role) || 'Owner').allowedVoucherTypes || []).includes(p.category === 'sales_order' ? 'Sales' : 'Purchase')) throw bad(403, 'Your role may not create orders.');
   const only = Array.isArray(settings.only) ? new Set(settings.only.map(String)) : null; // the records the person kept (default: every valid one)
   const take = p.records.filter((r) => r.status === 'ok' && !done.has(String(r.n)) && (!only || only.has(String(r.n))));
-  const rejected = p.records.filter((r) => !take.includes(r) && !done.has(String(r.n))).map((r) => ({ n: r.n, row: r.row, status: r.status, reason: r.errors.concat(r.warnings).join('; ') || (only && !only.has(String(r.n)) ? 'left out by you' : '') }));
+  // records that need no entry (already in the books, or an advance applied to an invoice) are not "rejected"
+  const notTaken = p.records.filter((r) => !take.includes(r) && !done.has(String(r.n)));
+  const noEntry = notTaken.filter((r) => r.status === 'exists').length;
+  const rejected = notTaken.filter((r) => r.status !== 'exists').map((r) => ({ n: r.n, row: r.row, status: r.status, reason: r.errors.concat(r.warnings).join('; ') || (only && !only.has(String(r.n)) ? 'left out by you' : '') }));
   if (!take.length) throw bad(400, 'Nothing to import: no valid record is selected.', { preview: p });
   // the role may post these voucher types?
   const perms = require('./db').getRolePermissions((user && user.role) || 'Owner');
@@ -1381,7 +1573,8 @@ async function commitOnce(id, settings = {}, user) {
           }
           const payload = { voucher_type: v.voucher_type, voucher_no: v.voucher_no || undefined, date: v.date, reference_no: v.reference_no, narration: v.narration, party_ledger_id: partyId, inventory,
             entries: v.lines.map((l) => ({ ledger_id: l.ledger_id, debit_amount: l.debit, credit_amount: l.credit, particulars: l.ledger })),
-            bill_allocations: v.bill && partyId ? [{ ledger_id: partyId, bill_type: 'New Ref', bill_ref: v.bill.ref || undefined, amount: v.bill.amount }] : undefined };
+            bill_allocations: v.bill && partyId ? [{ ledger_id: partyId, bill_type: 'New Ref', bill_ref: v.bill.ref || undefined, amount: v.bill.amount }]
+              : v.bill_against && partyId && await get("SELECT id FROM bill_allocations WHERE ledger_id = ? AND bill_ref = ? AND bill_type = 'New Ref' LIMIT 1", [partyId, v.bill_against.ref]) ? [{ ledger_id: partyId, bill_type: 'Agst Ref', bill_ref: v.bill_against.ref, amount: v.bill_against.amount }] : undefined };
           const res = await postVoucher(payload, { inTransaction: true, userId: user && user.userId });
           created.vouchers.push({ n: r.n, id: res.id, voucher_no: res.voucher_no, voucher_type: res.voucher_type, total: res.total_amount, items: inventory ? inventory.length : 0 });
           if (v.payment && partyId) { // the invoice says Paid: the receipt / payment that settles it (against this bill)
@@ -1412,7 +1605,7 @@ async function commitOnce(id, settings = {}, user) {
   const ex = JSON.parse(d.extraction);
   const result = { id, file_name: d.file_name, file_info: fileInfo(d, ex), category: p.category, category_label: p.category_label, kind: p.kind,
     records: p.records.length, valid: done.size + p.records.filter((r) => r.status === 'ok' && !done.has(String(r.n))).length, duplicates: p.records.filter((r) => r.status === 'duplicate' && !done.has(String(r.n))).length, imported: importedNs.length, imported_now: take.length, imported_ns: importedNs,
-    rejected: rejected.length, rejected_records: rejected, created, totals, summary: p.summary, verification: await verifySaved({ vouchers: (created.vouchers || []).concat(created.payments || []) }) };
+    rejected: rejected.length, rejected_records: rejected, no_entry: noEntry, created, totals, summary: p.summary, verification: await verifySaved({ vouchers: (created.vouchers || []).concat(created.payments || []) }) };
   await run('UPDATE import_documents SET status = ?, imported = ?, rejected = ?, result = ?, imported_by = ?, imported_at = CURRENT_TIMESTAMP, error = NULL WHERE id = ?',
     ['imported', importedNs.length, rejected.length, JSON.stringify(result), userName(user), id]);
   return result;

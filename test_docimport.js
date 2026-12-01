@@ -408,6 +408,62 @@ async function main() {
   }
   assert(await unbalanced() === 0, 'the books balance after the new imports');
 
+  console.log('\n--- 10. A journal exported from Zoho Books (one block per entry, Zoho account names) ---');
+  {
+    const H = (t) => [t, 'Debit', 'Credit'];
+    const zoho = F.workbook({ 'Journal Report': [
+      ['M/s.RRE ENTRIES Journal Report Basis: Accrual From 01/11/2026 To 30/11/2026'],
+      H('03/11/2026 - Expense 15049'), ['Telephone Expense', 1180, 0], ['AXIS BANK CURRENT A/C (286)', 0, 1180], ['', 1180, 1180],
+      H('04/11/2026 - Invoice 00372/2026-2027 (M/s.Zeta Paper Mills (P) Ltd)'), ['Accounts Receivable', 112360, 0], ['Discount', 10580, 0], ['Cost of Goods Sold', 50000, 0], ['Inventory Asset', 0, 50000], ['Other Charges', 0, 0.4], ['Output IGST', 0, 17139.6], ['Sales', 0, 105800], ['', 172940, 172940],
+      H('05/11/2026 - Customer Payment 3059 (M/s.Zeta Paper Mills (P) Ltd)'), ['AXIS BANK CURRENT A/C (286)', 100000, 0], ['Unearned Revenue', 0, 100000], ['', 100000, 100000],
+      H('05/11/2026 - Invoice Payment 00372/2026-2027 (M/s.Zeta Paper Mills (P) Ltd)'), ['Unearned Revenue', 100000, 0], ['Accounts Receivable', 0, 100000], ['', 100000, 100000],
+      H('06/11/2026 - Transfer Fund 733'), ['AXIS BANK CURRENT A/C (286)', 5000, 0], ['AXIS BANK OD A/C', 0, 5000], ['', 5000, 5000],
+      H('07/11/2026 - Bill 1816 (M.K.ENGINEERING)'), ['Cost of Goods Sold', 60400, 0], ['Input IGST', 11484, 0], ['Inventory Asset', 3400, 0], ['Accounts Payable', 0, 75284], ['', 75284, 75284]
+    ] });
+    const u = await upload(zoho, 'zoho-journal-nov.xlsx');
+    const pz = (await preview(u.json.data.id)).json.data;
+    const by = (t) => pz.records.find((r) => r.data.zoho && r.data.zoho.title.startsWith(t));
+    assert(pz.category === 'transactions' && pz.records.length === 6, 'a Zoho "Journal Report" is a day book of 6 entries (not "payment records")', JSON.stringify([pz.category, pz.records.length]));
+    const inv = by('Invoice 00372');
+    assert(inv.voucher && inv.voucher.voucher_type === 'Sales' && inv.voucher.party === 'Zeta Paper Mills (P) Ltd' && inv.voucher.lines.some((l) => l.ledger === 'Output IGST 18%' && l.credit === 17139.6) && !inv.voucher.lines.some((l) => /cost of goods|inventory/i.test(l.ledger)),
+      'Invoice: a Sales voucher to the customer named in the heading, IGST in Output IGST 18%, Zoho’s cost-of-goods lines left out', JSON.stringify(inv.voucher && inv.voucher.lines));
+    assert(by('Expense 15049').voucher.voucher_type === 'Payment' && by('Expense 15049').voucher.lines.some((l) => l.ledger === 'Telephone Exp'), 'Expense: a Payment; "Telephone Expense" is the existing "Telephone Exp" ledger (no near-duplicate)');
+    assert(by('Customer Payment').voucher.voucher_type === 'Receipt' && by('Invoice Payment').status === 'exists', 'Customer Payment: a Receipt; the advance applied to the invoice needs no entry');
+    assert(by('Transfer Fund').voucher.voucher_type === 'Contra', 'Transfer Fund between two bank accounts: a Contra');
+    const bill = by('Bill 1816');
+    assert(bill.voucher.voucher_type === 'Purchase' && bill.voucher.lines.some((l) => /^purchase/i.test(l.ledger) && l.debit === 63800), 'Bill: a Purchase of 63,800 (Zoho’s cost of goods + inventory asset are the purchase)', JSON.stringify(bill.voucher.lines));
+    const zc = await commit(u.json.data.id);
+    assert(zc.status === 200 && zc.json.data.imported === 5 && zc.json.data.no_entry === 1 && zc.json.data.rejected === 0, 'posted 5 vouchers; 1 needed no entry; nothing "rejected"', JSON.stringify(zc.json.data && { i: zc.json.data.imported, n: zc.json.data.no_entry, r: zc.json.data.rejected }));
+    const zeta = await get("SELECT l.id, g.name grp FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.name = 'Zeta Paper Mills (P) Ltd'");
+    const zbal = await get('SELECT ROUND(SUM(debit_amount - credit_amount), 2) b FROM ledger_entries WHERE ledger_id = ?', [zeta.id]);
+    assert(zeta.grp === 'Sundry Debtors' && Number(zbal.b) === 12360, 'the customer owes 1,12,360 - 1,00,000 = 12,360', JSON.stringify(zbal));
+    assert((await get("SELECT g.name grp FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.name = 'AXIS BANK OD A/C'")).grp === 'Bank OD A/c', 'the OD account is created under Bank OD A/c');
+  }
+  assert(await unbalanced() === 0, 'the books balance after the Zoho journal');
+
+  console.log('\n--- 11. Other common exports read without anything to fix ---');
+  {
+    const go = async (buf, name) => { const u = await upload(buf, name); const p = (await preview(u.json.data.id)).json.data; return { id: u.json.data.id, p }; };
+    const noReview = (p) => p.records.length > 0 && p.records.every((r) => r.status === 'ok');
+    const db1 = await go(F.workbook({ 'Day Book': [['RRE ENTRIES'], ['Day Book'], ['Date', 'Particulars', 'Vch Type', 'Vch No.', 'Debit Amount', 'Credit Amount'],
+      ['3-Nov-26', 'Omega Pumps Pvt Ltd', 'Sales', 'T-101', 11800, ''], ['6-Nov-26', 'Electricity Charges', 'Payment', 'T-9', 2500, ''], ['', 'Grand Total', '', '', 14300, '']] }), 'tally-daybook.xlsx');
+    assert(db1.p.category === 'transactions' && noReview(db1.p) && db1.p.records[0].voucher.lines.length === 2 && db1.p.records[1].voucher.lines.some((l) => l.ledger === 'Electricity Charges' && l.debit === 2500),
+      'Tally Day Book (one line per voucher): the other side comes from the voucher type; nothing to fix', JSON.stringify(db1.p.records.map((r) => r.errors)));
+    const tr = await go(F.workbook({ 'Sales Register': [['Sales Register'], ['Date', 'Particulars', 'Voucher Type', 'Voucher No.', 'Value', 'Output CGST 9%', 'Output SGST 9%', 'Gross Total'], ['8-Nov-26', 'Omega Pumps Pvt Ltd', 'Sales', 'T-102', 5000, 450, 450, 5900]] }), 'tally-sales-register.xlsx');
+    assert(tr.p.category === 'sales_register' && noReview(tr.p) && tr.p.records[0].data.party === 'Omega Pumps Pvt Ltd', 'Tally Sales Register: "Particulars" is the customer');
+    const zi = await go(F.workbook({ Invoices: [['Invoice Date', 'Invoice#', 'Customer Name', 'Status', 'Sub Total', 'Tax Amount', 'Total'], ['04/11/2026', 'ZI-372', 'Kappa Mills', 'Paid', 10000, 1800, 11800]] }), 'zoho-invoices.xlsx');
+    assert(noReview(zi.p) && zi.p.records[0].voucher.lines.some((l) => l.ledger === 'Output CGST 9%' && l.credit === 900) && zi.p.records[0].warnings.some((w) => /one tax figure/.test(w)), 'Zoho invoice list with one "Tax Amount": split into CGST + SGST (and said)');
+    const ex = await go(F.workbook({ Expenses: [['Date', 'Expense Account', 'Paid Through', 'Amount', 'Notes'], ['01/11/2026', 'Staff Welfare', 'Kotak Bank', 1200, 'tea'], ['02/11/2026', 'Courier Charges', 'Petty Cash', 300, '']] }), 'expenses.xlsx');
+    assert(ex.p.category === 'payments' && noReview(ex.p) && ex.p.records[0].voucher.lines.some((l) => l.ledger === 'Kotak Bank' && l.credit === 1200), 'an expense list: payments through the bank / cash it names (not the default bank)', JSON.stringify(ex.p.records.map((r) => r.errors)));
+    const exc = await commit(ex.id);
+    assert(exc.status === 200 && (await get("SELECT g.name grp FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.name = 'Staff Welfare'")).grp === 'Indirect Expenses' && (await get("SELECT g.name grp FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.name = 'Kotak Bank'")).grp === 'Bank Accounts',
+      'posted: Staff Welfare is an expense (not a supplier), Kotak Bank a bank account');
+    const sj = await go(F.workbook({ Journal: [['Date', 'Voucher No', 'Ledger', 'Debit', 'Credit'], ['10/11/2026', 'SJ-1', 'Ganesh Ramasamy', 5000, ''], ['10/11/2026', 'SJ-1', 'Cash', '', 5000]] }), 'journal-unknown.xlsx');
+    const sus = (sj.p.unknown_ledgers || []).find((u) => u.name === 'Ganesh Ramasamy');
+    assert(noReview(sj.p) && sus && sus.suggest === 'Suspense A/c' && sus.will_create, 'an account whose name does not say what it is: parked in Suspense A/c (the entry posts; move it later), not an error', JSON.stringify([sj.p.records[0].errors, sus]));
+  }
+  assert(await unbalanced() === 0, 'the books balance after the other exports');
+
   console.log(`\nDocument import: ${passed} passed, ${failed} failed  (database: ${db.isPostgres() ? 'PostgreSQL' : 'SQLite'})`);
   process.exit(failed ? 1 : 0);
 }
