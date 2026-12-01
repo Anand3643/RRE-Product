@@ -53,4 +53,18 @@ router.post('/voice/execute', handle((req) => {
 }));
 router.post('/voice/transcribe', voiceApi.rawAudio, voiceApi.transcribeHandler({ withNames: false }));
 
+// ---- help for customers: the same Support Centre, portal topics only, and only THIS customer's own tickets
+const support = require('../../core/support');
+const me = (req) => ({ username: req.portal.username, userId: req.portal.userId, role: 'Customer' });
+router.post('/support/ask', handle((req) => support.ask(req.body || {}, me(req), true)));
+router.get('/support/suggest', handle((req) => support.suggest({ view: req.query.view }, me(req), true)));
+router.get('/support/faqs', handle((req) => support.faqs(req.query || {}, me(req), true)));
+router.get('/support/faqs/:aid', handle((req) => support.articleById(req.params.aid, me(req), true)));
+router.post('/support/feedback', handle((req) => support.feedback(req.body, me(req), true)));
+router.get('/support/tickets', handle((req) => support.listTickets(req.query || {}, me(req), true)));
+router.post('/support/tickets', handle((req) => support.createTicket(req.body, me(req), true)));
+router.get('/support/tickets/:id', handle((req) => support.getTicket(id(req), me(req), true)));
+router.post('/support/tickets/:id/reply', handle((req) => support.replyTicket(id(req), req.body, me(req), true)));
+router.post('/support/tickets/:id/status', handle((req) => support.setTicketStatus(id(req), req.body, me(req), true)));
+
 module.exports = router;

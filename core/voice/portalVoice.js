@@ -56,6 +56,11 @@ async function handle(text, context, p, user, { asrConfidence = null } = {}) {
     interpretation: { intent: { kind: 'portal' }, concepts: n.concepts, period: n.period, confidence: n.confidence, corrections: n.corrections || [] },
     reply: '', speak: prefs.speak_replies, action: null, context: { ...(voice.cleanContext(context) || {}), language: detected || (voice.cleanContext(context) || {}).language }
   };
+  // "how do I …" / "why …": the Support Centre's answer for customers (portal topics only)
+  if (n.supported && require('../support/engine').isHelpQuestion(text)) {
+    const a = await require('../support').ask({ text }, { username: p.username, userId: p.userId, role: 'Customer' }, true);
+    if (['answer', 'restricted', 'refused'].includes(a.status)) { out.status = 'help'; out.reply = a.status === 'answer' ? `${a.article.title} ${a.answer}` : a.answer; out.action = { type: 'help', help: a }; return out; }
+  }
   const has = (k) => !!(n.matched && n.matched[k]);
   const lower = String(text).toLowerCase();
   const answer = (route, md, table = null) => {

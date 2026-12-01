@@ -687,6 +687,39 @@ const MIGRATIONS = [
        )`,
       'CREATE INDEX IF NOT EXISTS idx_voice_history_user ON voice_history(username, id)'
     ]
+  },
+  {
+    id: '028_support_centre',
+    description: 'Support Centre: administrators\u2019 FAQs (add / edit / publish / remove, or override a built-in answer), support tickets with their messages and an optional attachment, and Helpful / Not helpful feedback. PostgreSQL: 012_support_centre.sql',
+    sqliteOnly: true, // PostgreSQL: db/postgres/migrations/012_support_centre.sql (row level security per company)
+    statements: [
+      `CREATE TABLE IF NOT EXISTS support_faqs (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         slug TEXT NOT NULL UNIQUE, category TEXT, question TEXT NOT NULL, alt TEXT, answer TEXT NOT NULL, steps TEXT, module TEXT,
+         who TEXT DEFAULT 'all', related TEXT, status TEXT NOT NULL DEFAULT 'draft', removed INTEGER DEFAULT 0,
+         created_by TEXT, updated_by TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+       )`,
+      `CREATE TABLE IF NOT EXISTS support_tickets (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         title TEXT NOT NULL, description TEXT, username TEXT NOT NULL, user_role TEXT, user_id TEXT, portal INTEGER DEFAULT 0,
+         module TEXT, error_message TEXT, conversation TEXT, status TEXT NOT NULL DEFAULT 'Open', priority TEXT DEFAULT 'Normal', assigned_to TEXT,
+         attachment_name TEXT, attachment_mime TEXT, attachment BLOB,
+         created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, resolved_at DATETIME
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_support_tickets_user ON support_tickets(username, id)',
+      'CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status, id)',
+      `CREATE TABLE IF NOT EXISTS support_ticket_messages (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         ticket_id INTEGER NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+         author TEXT NOT NULL, author_role TEXT, body TEXT NOT NULL, internal INTEGER DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_support_ticket_messages ON support_ticket_messages(ticket_id, id)',
+      `CREATE TABLE IF NOT EXISTS support_feedback (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         username TEXT, user_role TEXT, question TEXT, article_id TEXT, helpful INTEGER NOT NULL, comment TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_support_feedback_article ON support_feedback(article_id)'
+    ]
   }
 ];
 

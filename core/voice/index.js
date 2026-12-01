@@ -176,6 +176,15 @@ async function handle(text, context, user, { confirmed = false, confirmToken = n
   const say = (k, v) => phrase(lang, k, v);
   const withFallback = (s) => (rl.fellBackFrom && registry.languages[rl.fellBackFrom] ? `${s} ${phrase('en', 'fallback', { language: registry.languages[rl.fellBackFrom].name })}` : s);
 
+  // "how do I …", "why is … not …": a help question, answered by the Support Centre (the same answers as the Help button)
+  const helpQ = n.supported && require('../support/engine').isHelpQuestion(text) && !['create_voucher', 'query', 'history', 'find_party'].includes(intent.kind);
+  if (helpQ) {
+    const a = await require('../support').ask({ text, context: { view: (cleanContext(context) || {}).view } }, user);
+    if (['answer', 'restricted', 'refused'].includes(a.status)) {
+      out.status = 'help'; out.reply = a.status === 'answer' ? `${a.article.title} ${a.answer}` : a.answer; out.action = { type: 'help', help: a };
+      return out;
+    }
+  }
   if (!n.supported) {
     out.status = 'unsupported_language'; out.language.reply = 'en';
     out.reply = phrase('en', 'unsupported', { script: (n.unsupported_scripts[0] || 'that').replace(/^./, (c) => c.toUpperCase()) });

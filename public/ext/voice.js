@@ -90,7 +90,13 @@
       pending = null; $('vx-confirm').classList.add('hidden');
       const corr = (r.interpretation && r.interpretation.corrections) || [];
       if (corr.length) log('bot', `<span class="aic-muted" style="font-size:12px">I took ${corr.map((c) => `“${esc(c.heard)}” as <b>${esc(c.meant)}</b>`).join(', ')}. If that is wrong, correct the text and run it again.</span>`);
-      if (r.status === 'needs_confirmation') {
+      if (r.status === 'help' && r.action && r.action.help) {
+        // a how-to / why question: the Support Centre's answer (the same as the Help & Support panel), with the steps
+        const h = r.action.help;
+        log('bot', `${esc(r.reply)}${h.steps && h.steps.length ? `<ol style="margin:6px 0 0 18px;font-size:12px">${h.steps.slice(0, 8).map((s) => `<li style="list-style:decimal">${esc(s)}</li>`).join('')}</ol>` : ''}${window.RRESupport ? '<div class="aic-bubble-actions"><button type="button" class="vx-help aic-linkbtn">Open in Help &amp; Support</button></div>' : ''}`);
+        const hb = $('vx-log').lastElementChild && $('vx-log').lastElementChild.querySelector('.vx-help');
+        if (hb) hb.addEventListener('click', () => window.RRESupport.showAnswer(h, lastText));
+      } else if (r.status === 'needs_confirmation') {
         pending = text; $('vx-confirm').classList.remove('hidden');
         log('bot', `${esc(r.reply)}<div class="text-[10px] text-slate-500 mt-0.5">Understood as: ${esc(r.interpretation.intent.title || r.interpretation.intent.query || r.interpretation.intent.kind)}. Correct the text above if it is wrong, then press Confirm.</div>`);
       } else if (r.status === 'ok' && r.action && r.action.type === 'navigate') {
