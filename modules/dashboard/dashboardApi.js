@@ -19,7 +19,10 @@ async function financialSummary(pl, date = null) {
   return {
     total_sales: r2(pl.trading.sales), total_purchases: r2(pl.trading.purchases), cost_of_goods_sold: r2(pl.cogs),
     gross_profit: r2(pl.trading.gross_profit), operating_expenses: r2(pl.indirect.indirect_expenses), other_income: r2(pl.indirect.indirect_incomes), net_profit: r2(pl.indirect.net_profit),
-    receivables: sum((l) => l.group_name === 'Sundry Debtors'), payables: r2(-sum((l) => l.group_name === 'Sundry Creditors')),
+    // what customers owe / what you owe suppliers (the same figures as the debtors / creditors tiles and the Outstandings report);
+    // advances (a customer who paid ahead, a supplier you paid ahead) are shown apart, not netted
+    receivables: sum((l) => l.group_name === 'Sundry Debtors' && dr(l) > 0), payables: r2(-sum((l) => l.group_name === 'Sundry Creditors' && dr(l) < 0)),
+    customer_advances: r2(-sum((l) => l.group_name === 'Sundry Debtors' && dr(l) < 0)), supplier_advances: sum((l) => l.group_name === 'Sundry Creditors' && dr(l) > 0),
     cash_balance: sum((l) => l.group_name === 'Cash-in-hand'), bank_balance: sum((l) => ['Bank Accounts', 'Bank OD A/c'].includes(l.group_name)),
     gst_output: r2(gstOutput), gst_input_credit: r2(gstInput), gst_payable: r2(gstOutput - gstInput), inventory_value: r2(pl.trading.closing_stock)
   };

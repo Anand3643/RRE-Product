@@ -225,60 +225,18 @@ router.get('/gst', async (req, res) => {
 // 8. Outstandings (Receivables & Payables Ageing)
 router.get('/outstandings', async (req, res) => {
   try {
-    const allocations = await all(`
-      SELECT b.*, v.voucher_no, v.date, v.voucher_type, l.name as ledger_name, g.name as group_name
-      FROM bill_allocations b
-      JOIN vouchers v ON b.voucher_id = v.id
-      JOIN ledgers l ON b.ledger_id = l.id
-      JOIN account_groups g ON l.group_id = g.id
-      ORDER BY b.bill_ref, b.id ASC
-    `);
-
-    const bills = {};
-    allocations.forEach((a) => {
-      if (!bills[a.bill_ref]) {
-        bills[a.bill_ref] = {
-          bill_ref: a.bill_ref,
-          ledger_id: a.ledger_id,
-          ledger_name: a.ledger_name,
-          group_name: a.group_name,
-          bill_date: a.date,
-          due_date: a.due_date || a.date,
-          original_amount: 0,
-          cleared_amount: 0,
-          pending_amount: 0
-        };
-      }
-
-      if (a.bill_type === 'New Ref') {
-        bills[a.bill_ref].original_amount += a.amount;
-        if (!bills[a.bill_ref].voucher_id) bills[a.bill_ref].voucher_id = a.voucher_id; // the voucher that raised the bill
-      } else if (a.bill_type === 'Agst Ref') {
-        bills[a.bill_ref].cleared_amount += a.amount;
-      }
-    });
-
-    const receivables = [];
-    const payables = [];
-
-    Object.values(bills).forEach((b) => {
-      b.pending_amount = b.original_amount - b.cleared_amount;
-      if (b.pending_amount > 0) {
-        if (b.group_name === 'Sundry Debtors') {
-          receivables.push(b);
-        } else {
-          payables.push(b);
-        }
-      }
-    });
-
+    // bills per party (the same bill number of two parties is two bills) + each party's "On account" amount, so the totals are
+    // exactly what the customers / suppliers owe by their ledgers - the same figures as the dashboard
+    const { receivables, payables, totals } = await require('../../core/analytics').getOpenBills({ withOnAccount: true });
     res.json({
       success: true,
       data: {
         receivables,
         payables,
-        total_receivable: receivables.reduce((sum, r) => sum + r.pending_amount, 0),
-        total_payable: payables.reduce((sum, p) => sum + p.pending_amount, 0)
+        total_receivable: totals.receivable,
+        total_payable: totals.payable,
+        customer_advances: totals.customer_advances,
+        supplier_advances: totals.supplier_advances
       }
     });
   } catch (err) {

@@ -32,10 +32,13 @@ const ITEMS_SQL = `SELECT s.id, s.name, s.sku, s.is_active, s.opening_qty, s.ope
 async function stateAsOf(asOf, { categoryId = null } = {}) {
   const dg = await defaultGodown();
   const items = await all(`${ITEMS_SQL} ${categoryId ? 'WHERE s.stock_group_id = ?' : ''} ORDER BY s.name`, categoryId ? [categoryId] : []);
-  const rows = await all(`SELECT ie.stock_item_id AS id, COALESCE(ie.godown_id, ?) AS gid, ie.direction AS dir, SUM(ie.quantity) AS q, SUM(ie.amount) AS a
-    FROM inventory_entries ie JOIN vouchers v ON v.id = ie.voucher_id WHERE v.date <= ? GROUP BY ie.stock_item_id, COALESCE(ie.godown_id, ?), ie.direction`, [dg, asOf, dg]);
+  // ret = goods a customer returned (Credit Note): they add quantity at cost and never set the cost rate (as RRE's own valuation)
+  const rows = await all(`SELECT ie.stock_item_id AS id, COALESCE(ie.godown_id, ?) AS gid, ie.direction AS dir, SUM(ie.quantity) AS q, SUM(ie.amount) AS a,
+      CASE WHEN ie.direction = 'IN' AND v.voucher_type = 'Credit Note' THEN 1 ELSE 0 END AS ret
+    FROM inventory_entries ie JOIN vouchers v ON v.id = ie.voucher_id WHERE v.date <= ?
+    GROUP BY ie.stock_item_id, COALESCE(ie.godown_id, ?), ie.direction, CASE WHEN ie.direction = 'IN' AND v.voucher_type = 'Credit Note' THEN 1 ELSE 0 END`, [dg, asOf, dg]);
   const by = new Map(items.map((it) => [it.id, { item: it, per: new Map([[dg, it.opening_qty || 0]]), inQ: 0, inA: 0 }]));
-  for (const r of rows) { const st = by.get(r.id); if (!st) continue; st.per.set(r.gid, (st.per.get(r.gid) || 0) + (r.dir === 'IN' ? r.q : -r.q)); if (r.dir === 'IN') { st.inQ += r.q; st.inA += r.a; } }
+  for (const r of rows) { const st = by.get(r.id); if (!st) continue; st.per.set(r.gid, (st.per.get(r.gid) || 0) + (r.dir === 'IN' ? r.q : -r.q)); if (r.dir === 'IN' && !Number(r.ret)) { st.inQ += r.q; st.inA += r.a; } }
   for (const st of by.values()) { const q = (st.item.opening_qty || 0) + st.inQ, v = (st.item.opening_val || 0) + st.inA; st.rate = q > 0 ? v / q : (st.item.opening_rate || st.item.standard_cost || 0); st.qty = r3([...st.per.values()].reduce((t, x) => t + x, 0)); }
   return { by, dg };
 }

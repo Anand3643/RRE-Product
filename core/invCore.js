@@ -47,8 +47,10 @@ const ITEM_SQL = `SELECT s.id, s.name, s.sku, s.barcode, s.brand, s.description,
 async function stockState({ itemId = null } = {}) {
   const dg = await defaultGodown();
   const items = await all(`${ITEM_SQL} ${itemId ? 'WHERE s.id = ?' : ''} ORDER BY s.name`, itemId ? [itemId] : []);
-  const agg = await all(`SELECT stock_item_id AS id, COALESCE(godown_id, ?) AS gid, direction AS dir, SUM(quantity) AS q, SUM(amount) AS a
-                         FROM inventory_entries ${itemId ? 'WHERE stock_item_id = ?' : ''} GROUP BY stock_item_id, 2, direction`, itemId ? [dg, itemId] : [dg]); // "2" = the gid column (one parameter, valid in SQLite and PostgreSQL)
+  // ret = goods a customer returned (Credit Note): quantity back at cost, never part of the cost rate (as the books' valuation)
+  const agg = await all(`SELECT ie.stock_item_id AS id, COALESCE(ie.godown_id, ?) AS gid, ie.direction AS dir, SUM(ie.quantity) AS q, SUM(ie.amount) AS a,
+                           CASE WHEN ie.direction = 'IN' AND v.voucher_type = 'Credit Note' THEN 1 ELSE 0 END AS ret
+                         FROM inventory_entries ie LEFT JOIN vouchers v ON v.id = ie.voucher_id ${itemId ? 'WHERE ie.stock_item_id = ?' : ''} GROUP BY ie.stock_item_id, 2, ie.direction, 6`, itemId ? [dg, itemId] : [dg]); // "2" / "6" = the gid / ret columns (valid in SQLite and PostgreSQL)
   const res = await all(`SELECT item_id AS id, godown_id AS gid, SUM(qty) AS q FROM inv_reservations ${itemId ? 'WHERE item_id = ?' : ''} GROUP BY item_id, godown_id`, itemId ? [itemId] : []);
   const by = new Map();
   for (const it of items) by.set(it.id, { item: it, perGodown: new Map([[dg, it.opening_qty || 0]]), inQty: 0, inAmt: 0, reserved: new Map() });
@@ -56,7 +58,7 @@ async function stockState({ itemId = null } = {}) {
     const st = by.get(a.id); if (!st) continue;
     const cur = st.perGodown.get(a.gid) || 0;
     st.perGodown.set(a.gid, cur + (a.dir === 'IN' ? a.q : -a.q));
-    if (a.dir === 'IN') { st.inQty += a.q; st.inAmt += a.a; }
+    if (a.dir === 'IN' && !Number(a.ret)) { st.inQty += a.q; st.inAmt += a.a; }
   }
   for (const r of res) { const st = by.get(r.id); if (st) st.reserved.set(r.gid, r.q); }
   for (const st of by.values()) {

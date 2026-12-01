@@ -148,7 +148,7 @@ async function main() {
   assert(await until("!!document.getElementById('voucherDetailModal') && !document.getElementById('voucherDetailModal').classList.contains('hidden') && /Voucher/.test(document.getElementById('voucherDetailModal').innerText)"), 'A Day Book ledger line opens its voucher (inside the app)');
   const vLedger = await ev("(() => { const r = document.querySelector('#voucherDetailModal tr[data-drill^=\"ledger:\"]'); return r ? r.cells[0].innerText : null; })()");
   await click('#voucherDetailModal tr[data-drill^="ledger:"]');
-  await until("!document.getElementById('view-ledger-vouchers').classList.contains('hidden')");
+  await until(`!document.getElementById('view-ledger-vouchers').classList.contains('hidden') && document.getElementById('lv-title').textContent.includes(${JSON.stringify(String(vLedger).trim())})`);
   assert((await ev("document.getElementById('lv-title').textContent")).includes(String(vLedger).trim()) && !(await modalOpen('voucherDetailModal')), `A ledger line of the voucher opens that ledger (${vLedger && vLedger.trim()})`);
   assert(/Back to Day Book/.test(await ev("document.getElementById('lv-back').innerText")), 'Back is offered to the Day Book');
   await open("openReport('daybook')");
@@ -167,12 +167,16 @@ async function main() {
   if (await ev("!!document.querySelector('#gst-b2b-tbody tr[data-drill]')")) assert(await until("!document.getElementById('voucherDetailModal').classList.contains('hidden')"), 'A GST invoice opens its voucher');
   await closeAll();
   await open("openReport('outstandings')");
-  const outRow = await ev("(() => { const r = document.querySelector('#out-rec-tbody tr[data-drill]'); return r ? r.getAttribute('data-drill') : null; })()");
+  // a bill row (an "On account" row has no single voucher: it opens the party's ledger)
+  const outRow = await ev("(() => { const r = document.querySelector('#out-rec-tbody tr[data-drill^=\"voucher:\"]'); return r ? r.getAttribute('data-drill') : null; })()");
   assert(outRow && outRow.startsWith('voucher:'), 'An outstanding bill opens the voucher that raised it', outRow);
-  await click('#out-rec-tbody tr[data-drill] td:last-child');
+  await click('#out-rec-tbody tr[data-drill^="voucher:"] td:last-child');
   assert(await until("!document.getElementById('voucherDetailModal').classList.contains('hidden')"), 'Clicking the pending amount opens that voucher');
   await closeAll(); await open("openReport('outstandings')");
-  await click('#out-rec-tbody tr[data-drill] span[data-drill^="ledger:"]');
+  await click('#out-rec-tbody tr[data-drill^="voucher:"] span[data-drill^="ledger:"]');
+  // and an "On account" row (money not matched to a bill) opens the party's ledger
+  const onAcc = await ev("(() => { const r = [...document.querySelectorAll('#out-rec-tbody tr')].find((x) => /^On account/.test(x.textContent.trim())); return r ? r.getAttribute('data-drill') : 'none'; })()");
+  assert(onAcc === 'none' || /^ledger:/.test(onAcc), 'An "On account" line opens the party’s ledger', onAcc);
   assert(await until("!document.getElementById('view-ledger-vouchers').classList.contains('hidden')"), 'The customer’s name opens the customer’s ledger');
   await open("openReport('bank-recon')");
   if (await ev("!!document.querySelector('#brs-tbody tr[data-drill]')")) { await click('#brs-tbody tr[data-drill] td:nth-child(2)'); assert(await until("!document.getElementById('voucherDetailModal').classList.contains('hidden')"), 'A bank line opens its voucher'); await closeAll(); }

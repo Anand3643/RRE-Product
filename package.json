@@ -68,7 +68,9 @@
     "db:verify": "node scripts/pg-verify.js",
     "test:import-browser": "node test_import_browser.js",
     "test:support": "node test_support.js",
-    "test:support-browser": "node test_support_browser.js"
+    "test:support-browser": "node test_support_browser.js",
+    "test:workflow": "node test_workflow.js",
+    "test:workflow-live": "node -e \"process.env.RRE_WORKFLOW_LIVE='1';require('./test_workflow.js')\""
   },
   "repository": {
     "type": "git",

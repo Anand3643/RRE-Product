@@ -2420,8 +2420,9 @@ async function loadOutstandings() {
     if (!json.success) return;
 
     const d = json.data;
-    document.getElementById('out-total-rec').textContent = `Total Receivables: ${formatCurrency(d.total_receivable)}`;
-    document.getElementById('out-total-pay').textContent = `Total Payables: ${formatCurrency(d.total_payable)}`;
+    // what is owed (bills + "On account" amounts not matched to a bill); advances are shown apart, not netted
+    document.getElementById('out-total-rec').textContent = `Total Receivables: ${formatCurrency(d.total_receivable)}${d.customer_advances ? ` (advances from customers: ${formatCurrency(d.customer_advances)})` : ''}`;
+    document.getElementById('out-total-pay').textContent = `Total Payables: ${formatCurrency(d.total_payable)}${d.supplier_advances ? ` (advances to suppliers: ${formatCurrency(d.supplier_advances)})` : ''}`;
     document.getElementById('out-total-rec').setAttribute('data-drill', 'group:Sundry Debtors');
     document.getElementById('out-total-pay').setAttribute('data-drill', 'group:Sundry Creditors');
 

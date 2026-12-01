@@ -64,18 +64,23 @@ async function calculateClosingStockValuation(asOfDate = null) {
       COALESCE(SUM(CASE WHEN i.direction = 'IN' THEN i.quantity ELSE 0 END), 0) as inward_qty,
       COALESCE(SUM(CASE WHEN i.direction = 'IN' THEN i.amount ELSE 0 END), 0) as inward_val,
       COALESCE(SUM(CASE WHEN i.direction = 'OUT' THEN i.quantity ELSE 0 END), 0) as outward_qty,
-      COALESCE(SUM(CASE WHEN i.direction = 'OUT' THEN i.amount ELSE 0 END), 0) as outward_val
+      COALESCE(SUM(CASE WHEN i.direction = 'OUT' THEN i.amount ELSE 0 END), 0) as outward_val,
+      COALESCE(SUM(CASE WHEN i.direction = 'IN' AND v.voucher_type = 'Credit Note' THEN i.quantity ELSE 0 END), 0) as return_qty,
+      COALESCE(SUM(CASE WHEN i.direction = 'IN' AND v.voucher_type = 'Credit Note' THEN i.amount ELSE 0 END), 0) as return_val
     FROM stock_items s
     JOIN units_of_measure u ON s.uom_id = u.id
     LEFT JOIN inventory_entries i ON s.id = i.stock_item_id ${upTo}
+    LEFT JOIN vouchers v ON v.id = i.voucher_id
     GROUP BY s.id
   `, asOfDate ? [asOfDate] : []);
 
   let totalStockValuation = 0;
   const detailed = items.map((it) => {
     const closingQty = it.opening_qty + it.inward_qty - it.outward_qty;
-    const totalAvailQty = it.opening_qty + it.inward_qty;
-    const totalAvailVal = it.opening_val + it.inward_val;
+    // the cost rate: opening stock and what was bought / made in. Goods a customer returns (Credit Note) come back at their COST, not at
+    // the price they were sold for: they add quantity, never raise the rate (otherwise a return would inflate stock and profit)
+    const totalAvailQty = it.opening_qty + it.inward_qty - it.return_qty;
+    const totalAvailVal = it.opening_val + it.inward_val - it.return_val;
     const weightedAvgRate = totalAvailQty > 0 ? (totalAvailVal / totalAvailQty) : (it.opening_rate || it.standard_cost || 0);
 
     const valuation = closingQty * weightedAvgRate;

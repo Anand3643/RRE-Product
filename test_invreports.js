@@ -95,7 +95,9 @@ async function main() {
   assert(ma.opening === 0 && ma.received === 70 && ma.issued === 2 && ma.closing === 68, 'Warehouse 2 only: opening 0, received 70, issued 2, closing 68');
   ms = (await R('movement-summary', 'from=2026-07-11&to=2026-07-31')).json.data; ma = ms.rows.find((r) => r.item === 'Report Item A');
   assert(ma.opening === 120 && ma.received === 25 && ma.issued === 22 && ma.closing === 123, 'From 11 July: opening 120 (everything before), received 25, issued 22, closing 123');
-  assert(near(ma.received_value, 100 + 20 * 1700 / 155, 0.05), 'The Owner also sees received/issued values', JSON.stringify(ma));
+  // the 20 moved in are valued at the average COST: the 5 a customer returned (₹100 at the selling price) add quantity at cost but
+  // are not part of the cost rate -> (1700 - 100) / (155 - 5); the return itself is received at its own ₹100
+  assert(near(ma.received_value, 100 + 20 * 1600 / 150, 0.1), 'The Owner also sees received/issued values' /* the transfer is stored at the rate rounded to paise: 20 x 10.67 */, JSON.stringify(ma));
   const msClerk = (await R('movement-summary', 'from=2026-07-01&to=2026-07-31', clerk)).json.data;
   assert(!msClerk.columns.some((c) => /value/i.test(c.label)) && msClerk.rows[0].received_value === undefined, 'Data Entry gets quantities only (no value columns, no value data)');
   assert((await R('movement-summary', 'from=2026-08-01&to=2026-07-01')).status === 400, 'A From date after the To date is refused');

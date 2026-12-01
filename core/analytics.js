@@ -25,10 +25,12 @@ async function getStockPositions() {
 }
 
 /**
- * Open (pending) bills. Mirrors the grouping used by the existing Outstandings
- * report (/api/reports/outstandings) so numbers agree with it.
+ * Open (pending) bills - the one calculation behind the Outstandings report, the dashboard, the assistants and the exports.
+ * A bill is one party's bill: the same bill number of two different parties is two bills (they were merged before).
+ * withOnAccount: also each party's amount NOT matched to a bill ("On account": an advance, a payment recorded without a bill, an
+ * opening balance), so every party's lines add up to its ledger balance and the totals agree with the ledgers and the dashboard.
  */
-async function getOpenBills() {
+async function getOpenBills({ withOnAccount = false } = {}) {
   const allocations = await all(`
     SELECT b.*, v.date, l.name AS ledger_name, g.name AS group_name
     FROM bill_allocations b
@@ -40,8 +42,9 @@ async function getOpenBills() {
 
   const bills = {};
   for (const a of allocations) {
-    if (!bills[a.bill_ref]) {
-      bills[a.bill_ref] = {
+    const key = `${a.ledger_id}|${a.bill_ref}`;
+    if (!bills[key]) {
+      bills[key] = {
         bill_ref: a.bill_ref,
         ledger_id: a.ledger_id,
         ledger_name: a.ledger_name,
@@ -52,11 +55,12 @@ async function getOpenBills() {
         cleared_amount: 0
       };
     }
-    const b = bills[a.bill_ref];
+    const b = bills[key];
     if (a.bill_type === 'New Ref') {
       b.original_amount += a.amount;
       b.bill_date = a.date;
       if (a.due_date) b.due_date = a.due_date;
+      if (!b.voucher_id) b.voucher_id = a.voucher_id;
     } else if (a.bill_type === 'Agst Ref') {
       b.cleared_amount += a.amount;
     }
@@ -71,7 +75,32 @@ async function getOpenBills() {
       (b.group_name === 'Sundry Debtors' ? receivables : payables).push(b);
     }
   }
-  return { receivables, payables };
+  if (!withOnAccount) return { receivables, payables };
+
+  // every customer / supplier: its ledger balance (what is owed: + = they owe us / we owe them) against its open bills
+  const parties = await all(`
+    SELECT l.id, l.name, g.name AS group_name,
+      (CASE WHEN l.opening_balance_type = 'Cr' THEN -COALESCE(l.opening_balance, 0) ELSE COALESCE(l.opening_balance, 0) END)
+        + COALESCE((SELECT SUM(e.debit_amount - e.credit_amount) FROM ledger_entries e WHERE e.ledger_id = l.id), 0) AS dr
+    FROM ledgers l JOIN account_groups g ON g.id = l.group_id
+    WHERE g.name IN ('Sundry Debtors', 'Sundry Creditors')`);
+  const billed = new Map();
+  for (const b of receivables.concat(payables)) billed.set(Number(b.ledger_id), round2((billed.get(Number(b.ledger_id)) || 0) + b.pending_amount));
+  const totals = { receivable: 0, payable: 0, customer_advances: 0, supplier_advances: 0 };
+  for (const p of parties) {
+    const debtor = p.group_name === 'Sundry Debtors';
+    const owed = round2(debtor ? Number(p.dr) : -Number(p.dr));
+    const onAccount = round2(owed - (billed.get(Number(p.id)) || 0));
+    if (Math.abs(onAccount) >= 0.01) {
+      (debtor ? receivables : payables).push({ bill_ref: 'On account', on_account: true, ledger_id: p.id, ledger_name: p.name, group_name: p.group_name, bill_date: null, due_date: null,
+        original_amount: onAccount > 0 ? onAccount : 0, cleared_amount: onAccount < 0 ? -onAccount : 0, pending_amount: onAccount });
+    }
+    if (owed > 0) totals[debtor ? 'receivable' : 'payable'] += owed; else totals[debtor ? 'customer_advances' : 'supplier_advances'] += -owed;
+  }
+  const byParty = (x, y) => String(x.ledger_name).localeCompare(String(y.ledger_name)) || (x.on_account ? 1 : 0) - (y.on_account ? 1 : 0) || String(x.bill_date || '').localeCompare(String(y.bill_date || ''));
+  receivables.sort(byParty); payables.sort(byParty);
+  for (const k of Object.keys(totals)) totals[k] = round2(totals[k]);
+  return { receivables, payables, totals };
 }
 
 function daysBetween(fromIso, toIso) {
