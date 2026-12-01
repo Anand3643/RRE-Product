@@ -88,7 +88,7 @@
     railEl = doc.createElement('nav'); railEl.id = 'au-rail'; railEl.setAttribute('aria-label', 'Main navigation');
     const logo = 'rre_icon.png';
     railEl.innerHTML = `<div class="brand"><img src="${logo}" alt=""><span class="lbl">RRE Entries</span></div><div class="au-collapse-row"><button type="button" class="au-collapse" data-act="collapse" title="Collapse / expand the menu" aria-label="Collapse or expand the menu"><i data-lucide="panel-left-close" class="when-open"></i><i data-lucide="panel-left-open" class="when-closed"></i><span class="lbl">Collapse</span></button></div><div class="nav"><div class="ind"></div>${ITEMS.map(railItem).join('')}</div>
-      <div class="foot"><button type="button" class="item rre-auth-only" data-act="users" title="Users & security"><i data-lucide="users"></i><span class="lbl">Users</span></button><button type="button" class="item" data-act="theme" title="Theme (Alt+T)"><i data-lucide="palette"></i><span class="lbl">Theme</span></button></div>`;
+      <div class="foot"><button type="button" class="item" data-act="help" id="au-help" title="Help & Support (Shift+F1)"><i data-lucide="life-buoy"></i><span class="lbl">Help &amp; Support</span></button><button type="button" class="item rre-auth-only" data-act="users" title="Users & security"><i data-lucide="users"></i><span class="lbl">Users</span></button><button type="button" class="item" data-act="theme" title="Theme (Alt+T)"><i data-lucide="palette"></i><span class="lbl">Theme</span></button></div>`;
     doc.body.appendChild(railEl);
     if (store.get('au_rail_open') === '1') doc.body.classList.add('au-rail-open');
     // the toggle says what it will do (screen readers); the icon itself follows body.au-rail-open in CSS
@@ -102,6 +102,7 @@
       if (b.dataset.act === 'collapse') { doc.body.classList.toggle('au-rail-open'); store.set('au_rail_open', doc.body.classList.contains('au-rail-open') ? '1' : '0'); setTimeout(moveInd, 380); return; }
       if (b.dataset.act === 'users') { if (window.__RRE_AUTH_ENABLED === true && typeof openUserManagement === 'function') openUserManagement(); return; }
       if (b.dataset.act === 'theme') { if (typeof openThemeSelectorModal === 'function') openThemeSelectorModal(); return; }
+      if (b.dataset.act === 'help') { if (window.RRESupport) window.RRESupport.open('ask'); return; }
       const it = ITEMS[+b.dataset.i]; if (window.RREInventory) window.RREInventory.close(); try { it[2](); } catch (err) { console.warn('[Aurora] navigation:', err.message); }
     });
     icons(railEl); moveInd();

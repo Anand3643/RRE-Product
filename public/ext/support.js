@@ -85,6 +85,8 @@
       .sp-in{width:100%;border:1px solid var(--aic-line);border-radius:10px;padding:7px 9px;background:var(--aic-bg);color:var(--aic-ink);font-size:13px}
       .sp-lbl{display:block;font-size:11px;font-weight:700;color:var(--aic-ink-2);margin:8px 0 3px}.sp-msg{border-left:3px solid var(--aic-line);padding:4px 8px;margin:6px 0}
       .sp-msg.staff{border-color:var(--aic-accent)}.sp-msg.internal{border-color:#d97706;background:var(--aic-warn-soft)}#sp-fab{position:fixed;left:4.25rem;bottom:.75rem;z-index:120;width:2.75rem;height:2.75rem;border-radius:999px;font-size:1.15rem;font-weight:800;display:flex;align-items:center;justify-content:center}
+      #sp-panel{background:var(--aic-bg)!important;color:var(--aic-ink)!important;border-left:1px solid var(--aic-line-strong)!important;box-shadow:-18px 0 48px -12px rgba(15,23,42,.45)!important;opacity:1!important;backdrop-filter:none!important}
+      #sp-fab[hidden]{display:none!important}
       @media print{#sp-fab,#sp-panel{display:none!important}}`;
     document.head.appendChild(css);
     const fab = document.createElement('button');
@@ -92,7 +94,7 @@
     fab.title = 'Help & Support (Shift+F1)'; fab.setAttribute('aria-label', 'Open Help & Support'); fab.setAttribute('aria-haspopup', 'dialog'); fab.setAttribute('aria-controls', 'sp-panel');
     fab.addEventListener('click', () => toggle());
     const panel = document.createElement('div');
-    panel.id = 'sp-panel'; panel.className = 'aic-drawer'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Help & Support');
+    panel.id = 'sp-panel'; panel.className = 'aic aic-drawer'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Help & Support');
     panel.innerHTML = `<div class="aic-head"><div><div class="aic-title">Help &amp; Support</div><div class="aic-sub">Ask how to do anything, or what an error means</div></div>
         <button type="button" class="aic-iconbtn" id="sp-close" aria-label="Close Help & Support">✕</button></div>
       <div id="sp-tabs" role="tablist"></div><div id="sp-body"></div>`;
@@ -419,7 +421,17 @@
     wrapHelp();
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'F1' && e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggle(); } });
-  function boot() { build(); hookEntryPoints(); }
+  // with the sidebar on screen, Help & Support is its bottom item; the floating "?" stays for screens without it (phones, other themes)
+  function placeFab() {
+    const fab = $('sp-fab'); if (!fab) return;
+    const rail = document.getElementById('au-rail');
+    const railShown = !!(rail && rail.offsetWidth > 0 && getComputedStyle(rail).display !== 'none' && getComputedStyle(rail).visibility !== 'hidden');
+    // the customer portal (or the full-screen inventory) covers the sidebar: the floating ? stays
+    const covered = !!document.getElementById('pt-app') || !!(document.getElementById('sp-app') && document.getElementById('sp-app').classList.contains('open'));
+    fab.hidden = railShown && !covered;
+    const item = document.getElementById('au-help'); if (item) item.setAttribute('aria-expanded', String(!!($('sp-panel') && !$('sp-panel').hidden)));
+  }
+  function boot() { build(); hookEntryPoints(); placeFab(); new MutationObserver(placeFab).observe(document.body, { childList: true, attributes: true, attributeFilter: ['class', 'data-theme'] }); new MutationObserver(placeFab).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-au'] }); window.addEventListener('resize', placeFab); document.addEventListener('rre-inventory', () => setTimeout(placeFab, 50)); setInterval(placeFab, 1500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.addEventListener('load', () => setTimeout(hookEntryPoints, 300));
 

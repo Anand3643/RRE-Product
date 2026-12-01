@@ -75,9 +75,18 @@ async function main() {
 
   console.log('\n--- Staff: the Help & Support panel ---');
   await signInBrowser(la, "typeof openReport === 'function' && !!document.getElementById('sp-fab')");
-  assert(await ev("(() => { const r = document.getElementById('sp-fab').getBoundingClientRect(); return r.width > 20 && r.bottom <= innerHeight && getComputedStyle(document.getElementById('sp-fab')).display !== 'none'; })()"), 'The "?" Help & Support button is on screen');
-  await ev("document.getElementById('sp-fab').click(), true");
+  // with the sidebar on screen, Help & Support is its bottom item (and the floating ? is not shown); without it, the floating ?
+  const rail = await ev("(() => { const r = document.getElementById('au-rail'); return !!(r && r.offsetWidth > 0 && getComputedStyle(r).display !== 'none'); })()");
+  if (rail) {
+    assert(await ev("(() => { const b = document.getElementById('au-help'), f = document.querySelector('#au-rail .foot'); if (!b || !f || !f.contains(b)) return false; const r = b.getBoundingClientRect(), rr = document.getElementById('au-rail').getBoundingClientRect(); return r.width > 20 && r.bottom <= innerHeight && r.top > rr.top + rr.height / 2; })()"), 'Help & Support is an item at the bottom of the sidebar');
+    assert(await ev("!!document.getElementById('sp-fab').hidden"), 'and the floating ? is not shown on top of the page');
+    await ev("document.getElementById('au-help').click(), true");
+  } else {
+    assert(await ev("(() => { const r = document.getElementById('sp-fab').getBoundingClientRect(); return r.width > 20 && r.bottom <= innerHeight; })()"), 'No sidebar here: the floating Help & Support button is on screen');
+    await ev("document.getElementById('sp-fab').click(), true");
+  }
   assert(await until("!document.getElementById('sp-panel').hidden && document.querySelectorAll('#sp-thread .sp-sug').length > 0"), 'It opens the panel with suggested questions');
+  assert(await ev("(() => { const c = getComputedStyle(document.getElementById('sp-panel')).backgroundColor; const m = /rgba?\(([^)]+)\)/.exec(c); const a = m ? m[1].split(',').map(Number) : []; return c !== 'transparent' && (a.length === 3 || a[3] === 1); })()"), 'The panel is solid (not see-through)', await ev("getComputedStyle(document.getElementById('sp-panel')).backgroundColor"));
   assert(await until("[...document.querySelectorAll('#sp-tabs button')].some((b) => b.dataset.tab === 'manage')", 8000), 'An administrator gets the Manage tab');
   await askUi('how do i creat a ledgr');
   assert(await until(async () => /How do I create a ledger\?/.test(await lastBubble()) && /Ledger Name/.test(await lastBubble()), 15000), 'A misspelt question gets the ledger steps', (await lastBubble()).slice(0, 200));
