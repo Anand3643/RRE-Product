@@ -121,6 +121,16 @@ async function main() {
   assert(await until("/Sales register/i.test((document.getElementById('di-review') || {}).innerText || '') && !!document.getElementById('di-import') && !document.getElementById('di-import').disabled", 30000), 'A sales register is read');
   await ev("document.getElementById('di-import').click(), true");
   assert(await until("!!document.getElementById('di-go-gst')", 30000), 'Imported; "Open the GST Portal" offered');
+  // the dashboard shows the imported sale (the figures come from the same posted vouchers)
+  const tiles = async () => (await api('GET', '/api/dashboard/tiles?from=2026-04-01&date=2027-03-31', la.token)).data.profit_loss_tile.sales;
+  assert(await ev("!!document.getElementById('di-go-dash')"), 'and "Open the Dashboard"');
+  await ev("document.getElementById('di-go-dash').click(), true");
+  const salesNow = await tiles();
+  assert(await until(`(() => { const v = [...document.querySelectorAll('section[id^=view-]')].find((s) => !s.classList.contains('hidden')); const t = (document.getElementById('dash-pl-sales') || {}).textContent || ''; return v && v.id === 'view-dashboard' && t.replace(/[^0-9.]/g, '') !== '' && Math.abs(Number(t.replace(/[^0-9.]/g, '')) - ${salesNow}) < 1; })()`, 15000),
+    'The Dashboard opens and its sales figure includes the imported invoice', await ev("(document.getElementById('dash-pl-sales') || {}).textContent") + ' vs ' + salesNow);
+  assert(salesNow >= 10000, 'the sales total counts the ₹10,000 imported', salesNow);
+  await ev("openDocImport(), true"); await until(importOpen);
+  assert(await until("!!document.getElementById('di-go-gst')", 8000), 'Back in Import Documents, the result is still shown');
   await ev("document.getElementById('di-go-gst').click(), true");
   assert(await until("!document.getElementById('view-gst').classList.contains('hidden') && /Coimbatore Pumps/.test(document.getElementById('gst-b2b-tbody').innerText)", 20000), 'The GST Portal’s GSTR-1 lists the imported invoice (Coimbatore Pumps)');
 

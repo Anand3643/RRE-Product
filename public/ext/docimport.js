@@ -322,6 +322,9 @@
         alert(`Nothing was imported: ${e.message}`); imp.disabled = false; if (impBot) impBot.disabled = false; $('#di-busy').textContent = ''; return;
       }
       f.correcting = false;
+      // the books changed: this screen's own lists (parties, items, Gateway totals, an open dashboard) load the new figures too
+      // (other screens and devices are told by the server's live updates)
+      try { if (f.result && f.result.imported_now && window.RRESync && typeof window.RRESync.refresh === 'function') window.RRESync.refresh(); } catch (e) { /* the next screen opened loads fresh data anyway */ }
       stage(f, 'saving', 'done'); stage(f, 'updating', 'run', 'Updating the books…');
       await updateModules(f);
       renderList(); renderReview();
@@ -382,12 +385,13 @@
     const h = $('#di-history-btn', box); if (h) h.addEventListener('click', () => tab('history'));
     const gr = $('#di-gst-run', box); if (gr) gr.addEventListener('click', () => { if (window.RREGst) window.RREGst.showRun(parseInt(gr.dataset.id, 10)); else openReport('gst'); });
     const go = (sel, fn) => { const b = $(sel, box); if (b) b.addEventListener('click', fn); };
+    go('#di-go-dash', () => { if (typeof showView === 'function') showView('view-dashboard'); if (typeof loadDashboard === 'function') loadDashboard(); });
     go('#di-go-gst', () => openReport('gst')); go('#di-go-stock', () => openReport('stock-summary')); go('#di-go-parties', () => openReport('chart-accounts'));
   }
   /** where an import's records went: GST (when they carry GST), stock, customers / suppliers */
   function goButtons(r) {
     const c = r.created || {}, t = r.totals || {}, b = (id, label) => `<button type="button" id="${id}" class="px-3 py-1.5 rounded border border-indigo-300 bg-white font-bold text-indigo-700 hover:bg-indigo-50">${label}</button>`;
-    return [t.gst > 0 && !c.gst_run ? b('di-go-gst', 'Open the GST Portal (GSTR-1 / 3B include these)') : '', c.items && c.items.length ? b('di-go-stock', 'Open the Stock Summary') : '', (c.parties && c.parties.length) || (c.ledgers && c.ledgers.length) ? b('di-go-parties', 'Open the Chart of Accounts') : ''].join('');
+    return [c.vouchers && c.vouchers.length ? b('di-go-dash', 'Open the Dashboard') : '', t.gst > 0 && !c.gst_run ? b('di-go-gst', 'Open the GST Portal (GSTR-1 / 3B include these)') : '', c.items && c.items.length ? b('di-go-stock', 'Open the Stock Summary') : '', (c.parties && c.parties.length) || (c.ledgers && c.ledgers.length) ? b('di-go-parties', 'Open the Chart of Accounts') : ''].join('');
   }
   /** a GSTR-2B's reconciliation with the purchase vouchers, before it is saved */
   function gstr2bHtml(g) {
