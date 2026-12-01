@@ -87,8 +87,8 @@
     entry.status = !p.category ? 'Choose what kind of document this is'
       : p.kind === 'report' ? `Report compared with the books (${s.differences || 0} difference(s))`
       : p.kind === 'gst2b' ? (s.gst2b ? `GSTR-2B: ${s.gst2b.matched} matched, ${s.gst2b.in_2b_not_in_books} not in your books — review and save to the GST Portal` : `${s.valid || 0} valid invoice line(s) — review`)
-      : s.valid ? `${s.valid} valid of ${s.records} — review and Import` : `${s.records || 0} record(s), none valid yet — correct them`;
-    if (p.category && p.kind !== 'report') entry.stages.saving = 'wait';
+      : s.valid ? `${s.valid} valid of ${s.records} — review and click Import below` : `${s.records || 0} record(s), none valid yet — correct them`;
+    if (p.category && p.kind !== 'report') entry.stages.saving = 'todo';
     if (p.kind === 'report') { entry.stages.saving = 'skip'; entry.stages.updating = 'skip'; entry.stages.completed = 'done'; } // a report is never saved as vouchers
   }
   const STAGE_STYLE = { done: 'bg-emerald-600 text-white border-emerald-600', run: 'bg-indigo-600 text-white border-indigo-600 animate-pulse', wait: 'bg-amber-100 text-amber-900 border-amber-400', fail: 'bg-red-600 text-white border-red-600', skip: 'bg-slate-100 text-slate-400 border-slate-200 line-through', todo: 'bg-white text-slate-400 border-slate-300' };
@@ -152,6 +152,13 @@
             <select id="di-cat" class="border border-slate-300 rounded p-1.5 bg-white font-semibold">${!p.category ? '<option value="">-- choose --</option>' : ''}${p.categories.map((c) => `<option value="${c.id}" ${c.id === p.category ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
           <span class="text-[11px] text-slate-500 pb-1.5">${p.classification && p.classification.category === p.category ? `Recognised (${esc(p.classification.confidence)} confidence): ${esc((p.classification.reasons || []).join('; '))}` : p.category ? 'Chosen by you' : 'Could not tell what kind of document this is: choose it.'}</span>
         </div>
+        <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-lg border border-indigo-200 bg-indigo-50/70">
+          <button type="button" id="di-import" ${canImport ? '' : 'disabled'} class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs shadow-sm">${p.kind === 'gst2b' ? `Save reconciliation to the GST Portal (<span id="di-count" class="di-count">${only.size}</span> invoice(s))` : `Import ${p.kind === 'report' ? '' : `<span id="di-count" class="di-count">${only.size}</span> record(s)`}`}</button>
+          <button type="button" id="di-recheck" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100 text-xs">Re-check</button>
+          ${p.category === 'gst_report' || p.kind === 'gst2b' ? '<button type="button" id="di-open-gst" class="px-3 py-1.5 rounded border border-indigo-300 bg-white font-bold text-indigo-700 hover:bg-indigo-50 text-xs">Open the GST Portal</button>' : ''}
+          <span id="di-busy" class="text-[11px] text-indigo-700 font-semibold"></span>
+          <span class="text-[11px] text-slate-600 basis-full sm:basis-auto sm:ml-auto">${p.category === 'gst_report' ? 'GST return summary is compared only; nothing is posted.' : p.kind === 'gst2b' ? 'Matched with your purchases in the GST Portal. Nothing is posted.' : p.kind === 'report' ? 'Reports are compared, not imported.' : 'Valid ticked records post together cleanly. Click any cell below to edit, then Re-check.'}</span>
+        </div>
         ${routeHtml(p)}
         ${p.already_imported ? `<div class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs">This exact file was already imported (import #${p.already_imported.id}${p.already_imported.at ? ', ' + esc(p.already_imported.at) : ''}). Its records already in the books are marked as duplicates.</div>` : ''}
         ${(p.warnings || []).map((w) => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-slate-700 text-xs">${esc(w)}</div>`).join('')}
@@ -163,7 +170,7 @@
         ${settingsHtml(f)}
         ${p.unknown_ledgers && p.unknown_ledgers.length ? unknownHtml(f) : ''}
         <div id="di-summary" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded p-2">
-          <span><b>${s.records || 0}</b> record(s)</span><span class="text-emerald-700"><b>${s.valid || 0}</b> valid</span><span class="text-red-700"><b>${s.errors || 0}</b> need review</span><span class="text-amber-700"><b>${s.duplicates || 0}</b> duplicate(s)</span>${s.existing ? `<span><b>${s.existing}</b> already exist</span>` : ''}
+          <span><b>${s.records || 0}</b> record(s)</span><span class="text-emerald-700"><b>${s.valid || 0}</b> valid</span><span class="text-red-700"><b>${s.errors || 0}</b> need review</span><span class="text-amber-700"><b>${s.duplicates || 0}</b> duplicate(s)</span>${s.existing ? `<span><b>${s.existing}</b> already in books / no entry</span>` : ''}
           ${p.kind === 'post' ? `<span>Total Dr <b class="font-mono">${money(s.total_debit)}</b></span><span>Total Cr <b class="font-mono">${money(s.total_credit)}</b></span>` : ''}
           ${s.sales_total ? `<span>Sales <b class="font-mono">${money(s.sales_total)}</b></span>` : ''}${s.purchase_total ? `<span>Purchases <b class="font-mono">${money(s.purchase_total)}</b></span>` : ''}${s.quotation_total ? `<span>Quoted <b class="font-mono">${money(s.quotation_total)}</b> (not revenue)</span>` : ''}${s.item_lines ? `<span><b>${s.item_lines}</b> item line(s) → stock</span>` : ''}${s.payments_to_record ? `<span><b>${s.payments_to_record}</b> payment(s) recorded with the invoices</span>` : ''}
           ${s.gst ? `<span>GST <b class="font-mono">${money(s.gst)}</b></span>` : ''}${s.invoice_total ? `<span>Invoice total <b class="font-mono">${money(s.invoice_total)}</b></span>` : ''}
@@ -187,11 +194,8 @@
           </tr>`).join('') || `<tr><td colspan="9" class="p-4 text-center text-slate-400">${p.category ? 'No records found in this document for that type.' : 'Choose what kind of document this is.'}</td></tr>`}</tbody></table>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" id="di-recheck" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100 text-xs">Re-check</button>
-          <button type="button" id="di-import" ${canImport ? '' : 'disabled'} class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs">${p.kind === 'gst2b' ? `Save reconciliation to the GST Portal (<span id="di-count">${only.size}</span> invoice(s))` : `Import ${p.kind === 'report' ? '' : `<span id="di-count">${only.size}</span> record(s)`}`}</button>
-          ${p.category === 'gst_report' || p.kind === 'gst2b' ? '<button type="button" id="di-open-gst" class="px-3 py-1.5 rounded border border-indigo-300 bg-white font-bold text-indigo-700 hover:bg-indigo-50 text-xs">Open the GST Portal</button>' : ''}
-          <span class="text-[11px] text-slate-500">${p.category === 'gst_report' ? 'A GST return summary is compared with the GST in your books; nothing is posted.' : p.kind === 'gst2b' ? 'Your supplier invoices as the GST portal shows them are matched with your purchase vouchers. Nothing is posted.' : p.kind === 'report' ? 'Reports are compared, not imported.' : 'Only valid records are imported, all together or none. Click a value to correct it, then Re-check.'}</span>
-          <span id="di-busy" class="text-[11px] text-indigo-700 font-semibold"></span>
+          <button type="button" id="di-recheck-bottom" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100 text-xs">Re-check</button>
+          <button type="button" id="di-import-bottom" ${canImport ? '' : 'disabled'} class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs">${p.kind === 'gst2b' ? `Save reconciliation to the GST Portal (<span class="di-count">${only.size}</span> invoice(s))` : `Import ${p.kind === 'report' ? '' : `<span class="di-count">${only.size}</span> record(s)`}`}</button>
         </div>
       </div>`;
     bindReview(f);
@@ -206,10 +210,12 @@
     const dest = (s.destinations || []);
     const made = (p.new_ledgers || []);
     const parties = (p.unknown_ledgers || []).filter((u) => u.will_create);
+    const ledgerItems = parties.map((u) => `${esc(u.name)} <span class="text-slate-500">(${esc(u.suggest || '')}${u.gstin ? ', GSTIN ' + esc(u.gstin) : ''}${u.spellings ? ', also written ' + u.spellings.map(esc).join(' / ') : ''})</span>`)
+      .concat(made.map((m) => `${esc(m.name)} <span class="text-slate-500">(${esc(m.group)}: ${esc(m.why || '')})</span>`));
     return `<div class="p-2 rounded border border-slate-200 bg-white text-xs space-y-1">
-      <div class="flex flex-wrap items-center gap-2">${statusChip(st)}<span class="text-slate-700">${st === 'draft' ? 'Ready to post: nothing is saved until you click Import.' : !p.category ? 'Choose what kind of document this is.' : `${s.needs_review} record(s) need your attention (in red below); the rest can be posted now or later.`}</span></div>
+      <div class="flex flex-wrap items-center gap-2">${statusChip(st)}<span class="text-slate-700">${st === 'draft' ? 'Ready to post: click the Import button below to save into your books.' : !p.category ? 'Choose what kind of document this is.' : `${s.needs_review} record(s) need your attention (in red below); the rest can be posted now or later.`}</span></div>
       ${dest.length ? `<div><b class="text-slate-700">Goes to:</b> ${dest.map((d) => `<span class="inline-block px-1.5 py-0.5 m-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800">${esc(d)}</span>`).join('')}</div>` : ''}
-      ${parties.length || made.length ? `<div><b class="text-slate-700">New ledgers created when you import:</b> ${parties.map((u) => `${esc(u.name)} <span class="text-slate-500">(${esc(u.suggest || '')}${u.gstin ? ', GSTIN ' + esc(u.gstin) : ''}${u.spellings ? ', also written ' + u.spellings.map(esc).join(' / ') : ''})</span>`).concat(made.map((m) => `${esc(m.name)} <span class="text-slate-500">(${esc(m.group)}: ${esc(m.why || '')})</span>`)).join(', ')}</div>` : ''}
+      ${ledgerItems.length ? `<div><b class="text-slate-700">New ledgers created when you import (${ledgerItems.length}):</b> ${ledgerItems.slice(0, 6).join(', ')}${ledgerItems.length > 6 ? `<details class="inline-block ml-1"><summary class="cursor-pointer font-semibold text-indigo-700">+ ${ledgerItems.length - 6} more — show all</summary><div class="mt-1 leading-relaxed">${ledgerItems.slice(6).join(', ')}</div></details>` : ''}</div>` : ''}
     </div>`;
   }
 
@@ -253,11 +259,14 @@
   }
   function unknownHtml(f) {
     const p = f.preview, map = f.settings.ledger_map || {};
-    return `<div class="border border-amber-200 bg-amber-50 rounded p-2 text-xs space-y-1.5"><div class="font-bold text-amber-800">Ledgers in the file that are not in your books</div>
-      ${p.unknown_ledgers.map((u) => { const cur = map[u.name] || (u.will_create ? `create:${u.suggest_group_id}` : ''); return `<div class="flex flex-wrap items-center gap-2"><span class="font-semibold min-w-[10rem]">${esc(u.name)}</span><span class="text-slate-500">(${u.records} record(s))</span>
+    const needChoice = p.unknown_ledgers.some((u) => !map[u.name] && !u.will_create);
+    const open = needChoice || p.unknown_ledgers.length <= 6;
+    return `<details ${open ? 'open' : ''} class="border border-amber-200 bg-amber-50 rounded p-2 text-xs">
+      <summary class="font-bold text-amber-800 cursor-pointer">Ledgers in the file not yet in your books (${p.unknown_ledgers.length}${needChoice ? ' — map required' : ' — auto-created on import, click to remap'})</summary>
+      <div class="space-y-1.5 mt-2 max-h-56 overflow-y-auto pr-1">${p.unknown_ledgers.map((u) => { const cur = map[u.name] || (u.will_create ? `create:${u.suggest_group_id}` : ''); return `<div class="flex flex-wrap items-center gap-2"><span class="font-semibold min-w-[10rem]">${esc(u.name)}</span><span class="text-slate-500">(${u.records} record(s))</span>
         <select class="di-map border border-slate-300 rounded p-1 bg-white" data-name="${esc(u.name)}"><option value="">-- leave out (records stay as errors) --</option>
           <optgroup label="Create it under">${groups.map((g) => `<option value="create:${g.id}" ${cur === 'create:' + g.id ? 'selected' : ''}>Create under ${esc(g.name)}</option>`).join('')}</optgroup>
-          <optgroup label="It is an existing ledger">${ledgers.map((l) => `<option value="${l.id}" ${String(cur) === String(l.id) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</optgroup></select></div>`; }).join('')}</div>`;
+          <optgroup label="It is an existing ledger">${ledgers.map((l) => `<option value="${l.id}" ${String(cur) === String(l.id) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</optgroup></select></div>`; }).join('')}</div></details>`;
   }
 
   function collect(f) {
@@ -292,23 +301,25 @@
       el.classList.add('bg-indigo-50');
     }));
     const all = $('#di-all', box); if (all) all.addEventListener('change', () => { box.querySelectorAll('.di-take').forEach((c) => { c.checked = all.checked; }); count(); });
-    const count = () => { const c = $('#di-count', box); if (c) c.textContent = box.querySelectorAll('.di-take:checked').length; };
+    const count = () => { const n = box.querySelectorAll('.di-take:checked').length; box.querySelectorAll('.di-count').forEach((c) => { c.textContent = n; }); };
     box.querySelectorAll('.di-take').forEach((c) => c.addEventListener('change', count));
     $('#di-recheck', box).addEventListener('click', () => recheck(f));
+    const recheckBot = $('#di-recheck-bottom', box); if (recheckBot) recheckBot.addEventListener('click', () => recheck(f));
     const imp = $('#di-import', box);
+    const impBot = $('#di-import-bottom', box); if (impBot && imp) impBot.addEventListener('click', () => imp.click());
     if (imp) imp.addEventListener('click', async () => {
       collect(f);
       const n = (f.settings.only || []).length;
       if (!n) { alert('Tick at least one valid record to import.'); return; }
       if (!confirm(`Import ${n} record(s) from "${f.file.name}" into your books now?\n\nThey are saved together: if any one fails, none is saved.`)) return;
-      imp.disabled = true; $('#di-busy').textContent = 'Importing…';
+      imp.disabled = true; if (impBot) impBot.disabled = true; $('#di-busy').textContent = 'Importing…';
       if (!f.stages) f.stages = {};
       stage(f, 'saving', 'run', 'Saving…');
       try {
         f.result = await api(`/${f.id}/commit`, { method: 'POST', body: JSON.stringify({ settings: { ...f.settings, continue: !!f.correcting } }) });
       } catch (e) {
         stage(f, 'saving', 'wait', 'Nothing was imported');
-        alert(`Nothing was imported: ${e.message}`); imp.disabled = false; $('#di-busy').textContent = ''; return;
+        alert(`Nothing was imported: ${e.message}`); imp.disabled = false; if (impBot) impBot.disabled = false; $('#di-busy').textContent = ''; return;
       }
       f.correcting = false;
       stage(f, 'saving', 'done'); stage(f, 'updating', 'run', 'Updating the books…');
@@ -441,7 +452,7 @@
     sec.innerHTML = `
       <div class="bg-[#1f3a52] text-white px-5 py-2.5 flex flex-wrap gap-2 justify-between items-center">
         <div><h2 class="text-sm font-bold uppercase tracking-wider">Import Documents</h2><p class="text-[10px] text-slate-300">PDF · Excel · CSV · scanned documents → checked, previewed, then saved into the right place</p></div>
-        <div class="flex items-center gap-1.5"><button type="button" id="di-t1">Import</button><button type="button" id="di-t2">History</button>
+        <div class="flex items-center gap-1.5"><button type="button" id="di-t1">Upload &amp; Preview</button><button type="button" id="di-t2">History</button>
           <button type="button" onclick="showGateway()" class="ml-2 px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Esc</button></div>
       </div>
       <div id="di-tab-import" class="p-4 grid grid-cols-1 lg:grid-cols-[17rem_1fr] gap-4">
