@@ -464,6 +464,29 @@ async function main() {
   }
   assert(await unbalanced() === 0, 'the books balance after the other exports');
 
+  console.log('\n--- 12. A tax invoice laid out in two columns, with a GST summary table and bank details ---');
+  {
+    const L = (t, x = 40) => ({ x, y: 0, text: t });
+    const rows = [[L('TAX INVOICE')], [L('Seller: Demo Office Supplies Pvt. Ltd.'), L('Bill To: Sample Technologies', 320)], [L('GSTIN: 33ABCDE1234F1Z5'), L('GSTIN: 33PQRSX6789L1Z2', 320)],
+      [L('Invoice No.'), L('RRE-TEST-INV-001', 140), L('Invoice Date', 320), L('30-Nov-2026', 420)],
+      [L('#'), L('Item Description', 60), L('HSN/SAC', 250), L('Qty', 320), L('Unit Price', 360), L('Taxable Value', 430), L('GST', 520)],
+      [L('1'), L('A4 Copier Paper', 60), L('480256', 250), L('10', 320), L('n250.00', 360), L('n2,500.00', 430), L('12%', 520)],
+      [L('2'), L('Black Laser Toner Cartridge', 60), L('844399', 250), L('8', 320), L('n600.00', 360), L('n4,800.00', 430), L('18%', 520)],
+      [L('GST Summary (Intra-state: CGST + SGST)')], [L('Taxable value'), L('CGST', 160), L('SGST', 280), L('Total GST', 400)],
+      [L('n2,500.00'), L('n150.00 (6%)', 160), L('n150.00 (6%)', 280), L('n300.00', 400)], [L('n4,800.00'), L('n432.00 (9%)', 160), L('n432.00 (9%)', 280), L('n864.00', 400)],
+      [L('Subtotal / Taxable Value'), L('n7,300.00', 300)], [L('CGST'), L('n582.00', 300)], [L('SGST'), L('n582.00', 300)], [L('GRAND TOTAL'), L('n8,464.00', 300)],
+      [L('Bank: Demo Bank')], [L('IFSC: DEMO0000123')]];
+    const pdf = F.makePdf([rows.flatMap((r, i) => r.map((c) => ({ ...c, y: 770 - i * 18 })))]);
+    await run("UPDATE company_info SET gstin = ''"); // a company that has not set its GSTIN yet
+    const u = await upload(pdf, 'RRE_Tally_Test_Sales_Invoice.pdf');
+    const p = (await preview(u.json.data.id)).json.data, r = p.records[0];
+    await run('UPDATE company_info SET gstin = ?', [OURS]);
+    assert(p.category === 'sales_invoice', 'a TAX INVOICE with a "GST Summary" table and an IFSC is an invoice (not a GST report / bank statement); the file name says sales', JSON.stringify([p.category, p.classification && p.classification.reasons]));
+    assert(r.status === 'ok' && r.data.party === 'Sample Technologies' && r.data.gstin === '33PQRSX6789L1Z2' && r.data.date === '2026-11-30' && r.data.taxable === 7300 && r.data.total === 8464, 'seller and buyer side by side: the customer is "Bill To" with its GSTIN; "n2,500.00" read as ₹2,500', JSON.stringify([r.data.party, r.data.gstin, r.data.taxable, r.data.total, r.errors]));
+    const ln = r.voucher.lines.map((l) => `${l.ledger}=${l.debit || l.credit}`);
+    assert(['Output CGST 6%=150', 'Output SGST 6%=150', 'Output CGST 9%=432', 'Output SGST 9%=432'].every((x) => ln.includes(x)), 'the GST summary table: 12% and 18% each to its own ledger (not counted twice with the CGST / SGST totals)', JSON.stringify(ln));
+  }
+
   console.log(`\nDocument import: ${passed} passed, ${failed} failed  (database: ${db.isPostgres() ? 'PostgreSQL' : 'SQLite'})`);
   process.exit(failed ? 1 : 0);
 }

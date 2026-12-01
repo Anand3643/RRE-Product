@@ -171,6 +171,26 @@ async function extractInvoice(rawText, { ocrConfidence = null } = {}) {
     const rm = /@?\s*(\d+(?:\.\d+)?)\s*%/.exec(l);
     taxLines.push({ kind: k, rate: rm ? Number(rm[1]) : null, amount: r2(a.n), total: /\btotal\b/i.test(l) });
   });
+  // a GST summary TABLE: a header naming CGST / SGST / IGST columns, then a row per rate ("2,500.00  150.00 (6%)  150.00 (6%)  300.00")
+  const hdrAt = lines.findIndex((l) => /\b(cgst|igst)\b/i.test(l) && /taxable/i.test(l) && !/\d[\d,]*\.\d{2}/.test(l));
+  if (hdrAt >= 0) {
+    const cols = lines[hdrAt].split(/\s{2,}/).map((h) => (/\bcgst\b/i.test(h) ? 'cgst' : /\b(sgst|utgst)\b/i.test(h) ? 'sgst' : /\bigst\b/i.test(h) ? 'igst' : /taxable/i.test(h) ? 'taxable' : 'other'));
+    const tableLines = [];
+    for (let i = hdrAt + 1; i < lines.length && i <= hdrAt + 12; i++) {
+      const cells = lines[i].split(/\s{2,}/);
+      if (cells.length !== cols.length || /[a-z]{4}/i.test(lines[i].replace(/\b(cgst|sgst|igst|utgst)\b/ig, ''))) break;
+      cells.forEach((c, j) => {
+        const k = cols[j]; if (!['cgst', 'sgst', 'igst'].includes(k)) return;
+        const rm = /(\d+(?:\.\d+)?)\s*%/.exec(c); const a = amountsOn(c.replace(/\(?\s*\d+(?:\.\d+)?\s*%\s*\)?/g, ' ')).slice(-1)[0];
+        if (a && a.n >= 1) tableLines.push({ kind: k, rate: rm ? Number(rm[1]) : null, amount: r2(a.n), total: false, table: true });
+      });
+    }
+    if (tableLines.length) {
+      // the per-kind lines ("CGST 582.00") are those rows added up: not tax again
+      taxLines = taxLines.filter((t) => !tableLines.some((x) => x.kind === t.kind));
+      taxLines = taxLines.concat(tableLines);
+    }
+  }
   // a "Total CGST" line after the per-rate lines is the same tax again
   taxLines = taxLines.filter((t) => !t.total || !taxLines.some((o) => o.kind === t.kind && !o.total));
   for (const t of taxLines) tax[t.kind] = r2(tax[t.kind] + t.amount);
@@ -232,6 +252,26 @@ async function extractInvoice(rawText, { ocrConfidence = null } = {}) {
   const weAre = ownGstin && sellerGstin === ownGstin ? 'seller' : ownGstin && buyerGstin === ownGstin ? 'buyer'
     : ownKey && companyKey(sellerName) === ownKey ? 'seller' : ownKey && companyKey(buyerName) === ownKey ? 'buyer' : null;
   const parties = { seller: { name: sellerName || null, gstin: sellerGstin }, buyer: { name: buyerName || null, gstin: buyerGstin }, we_are: weAre };
+  const segsOf = (l) => String(l).split(/\s{2,}/).map((x) => x.trim()).filter(Boolean);
+  const SELLER_SEG = /^\s*(sold\s*by|supplier|seller|vendor|from|billed\s*by|details\s+of\s+(the\s+)?supplier)\s*[:\-]\s*(.*)$/i;
+  const BUYER_SEG = /^\s*(bill(ed)?\s*to|buyer|customer|sold\s*to|invoice\s*to|ship\s*to|consignee|details\s+of\s+(the\s+)?(buyer|receiver|recipient))\s*[:\-]\s*(.*)$/i;
+  const twoCol = lines.findIndex((l) => { const s2 = segsOf(l); return s2.length === 2 && SELLER_SEG.test(s2[0]) && BUYER_SEG.test(s2[1]); });
+  if (twoCol >= 0) {
+    const [l0, l1] = segsOf(lines[twoCol]);
+    const sN = nameOf(SELLER_SEG.exec(l0).pop()), bN = nameOf(BUYER_SEG.exec(l1).pop());
+    let sG = null, bG = null;
+    for (let i = twoCol + 1; i < Math.min(lines.length, twoCol + 8); i++) {
+      const s2 = segsOf(lines[i]); if (s2.length !== 2) continue;
+      const g0 = findGstins([s2[0]])[0], g1 = findGstins([s2[1]])[0];
+      if (g0 && !sG) sG = g0.value; if (g1 && !bG) bG = g1.value;
+    }
+    parties.seller = { name: sN || parties.seller.name, gstin: sG || parties.seller.gstin };
+    parties.buyer = { name: bN || parties.buyer.name, gstin: bG || parties.buyer.gstin };
+    parties.we_are = ownGstin && parties.seller.gstin === ownGstin ? 'seller' : ownGstin && parties.buyer.gstin === ownGstin ? 'buyer'
+      : ownKey && companyKey(parties.seller.name) === ownKey ? 'seller' : ownKey && companyKey(parties.buyer.name) === ownKey ? 'buyer' : null;
+    if (sG && (!fields.supplier_gstin || fields.supplier_gstin.value !== sG)) fields.supplier_gstin = { value: sG, confidence: 'high' };
+    if (bG) fields.buyer_gstin = { value: bG, confidence: 'high' };
+  }
   if (!supplier && firstLine) {
     const creditors = await all(`SELECT l.id, l.name FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE g.name = 'Sundry Creditors'`);
     const toks = (s) => String(s).toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !['ltd', 'pvt', 'private', 'limited', 'and', 'the', 'co'].includes(t));

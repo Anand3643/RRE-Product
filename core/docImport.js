@@ -146,7 +146,7 @@ const amount = (v) => {
   if (typeof v === 'number') return v;
   const s = String(v == null ? '' : v).trim();
   if (!s || s === '-' ) return null;
-  const n = csvAmount(s.replace(/\b(dr|cr)\b\.?/ig, '').trim()); // csv.parseAmount: ₹ / Rs / commas removed; (500) = -500
+  const n = csvAmount(s.replace(/\b(dr|cr)\b\.?/ig, '').replace(/^(?:n|`|₨)\s*(?=[\d(])/i, '').replace(/\s*%$/, '').trim()); // csv.parseAmount: ₹ / Rs / commas removed; (500) = -500; "n2,500.00" = a ₹ glyph read as "n"
   return Number.isNaN(n) ? NaN : n;
 };
 const drcrOf = (v) => (/\bcr\b/i.test(String(v)) ? 'Cr' : /\bdr\b/i.test(String(v)) ? 'Dr' : null);
@@ -190,7 +190,8 @@ function classify(doc, company) {
   const top = `${doc.sheets.map((s) => s.name).join(' ')}\n${doc.text.slice(0, 400)}`.toLowerCase();
   const qm = /\b(quotation|estimate|pro ?forma invoice|price quote)s?\b/.exec(top);
   if (qm) { category = 'quotation'; reasons.push(`title / words: "${qm[0]}"`); }
-  if (!category) for (const [c, re] of KEYWORDS) if (re.test(head)) { category = c; reasons.push(`title / words: "${(head.match(re) || [''])[0]}"`); break; }
+  const invoiceTitled = doc.text.split(/\r?\n/).slice(0, 8).flatMap((l) => l.split(/\s{2,}/)).some((x) => /^\s*(gst\s+|tax\s+|retail\s+|proforma\s+)?(invoice|bill\s+of\s+supply|tax\s+invoice\s*cum\s*bill)\s*$/i.test(x));
+  if (!category && !invoiceTitled) for (const [c, re] of KEYWORDS) if (re.test(head)) { category = c; reasons.push(`title / words: "${(head.match(re) || [''])[0]}"`); break; }
   const t = doc.sheets.map((s) => findTable(s.rows, category)).find(Boolean);
   const f = new Set(t ? t.fields.filter(Boolean) : []);
   if (!category) {
@@ -207,7 +208,7 @@ function classify(doc, company) {
   // a single invoice (not a register): an invoice title, invoice fields in the text, and no register-style table of many invoices.
   // Its item table (item / qty / rate / amount) must not make it a "stock statement"; a titled report (trial balance ...) stays a report.
   const titled = reasons.length && reasons[0].startsWith('title') && !['sales_register', 'purchase_register'].includes(category);
-  const single = /\b(tax invoice|invoice no|bill of supply|invoice number|invoice #)\b/.test(head) && (!t || !(t.fields.includes('invoice_no') && t.fields.includes('party')));
+  const single = (invoiceTitled || /\b(tax invoice|invoice no|bill of supply|invoice number|invoice #)\b/.test(head)) && (!t || !(t.fields.includes('invoice_no') && t.fields.includes('party')));
   const register = t && t.fields.includes('invoice_no') && t.fields.includes('party');
   const g = (head.match(/\b\d{2}[a-z]{5}\d{4}[a-z][1-9a-z]z[0-9a-z]\b/g) || []).map((x) => x.toUpperCase());
   const ours = company && company.gstin ? String(company.gstin).toUpperCase() : null;
@@ -232,8 +233,12 @@ function classify(doc, company) {
   const singleDoc = ['credit_note', 'debit_note', 'purchase_order', 'sales_order'].includes(category);
   if (!titled && single && !singleDoc && !(['payments', 'receipts'].includes(category) && reasons[0] && reasons[0].startsWith('title: '))) {
     reasons.length = 0;
-    category = ourPaper ? 'sales_invoice' : ours && g.includes(ours) ? 'purchase_invoice' : 'purchase_invoice';
-    reasons.push(ours || ourKey ? (category === 'sales_invoice' ? 'the invoice is on your letterhead (your GSTIN / name is the seller\'s)' : 'your GSTIN is the buyer\'s (or not on it)') : 'your company GSTIN is not set: treated as a purchase (change it if this is your sales invoice)');
+    const fname = String(doc.file_name || '').toLowerCase();
+    const ourBuyer = (ours && g.includes(ours)) || (!!ourKey && new RegExp(`(bill(ed)?\\s*to|buyer|customer|sold\\s*to)[^\\n]{0,8}${ourKey.split(' ')[0]}`, 'i').test(doc.text.toLowerCase()));
+    const nameSays = /sale|sales|outward|tax[_ -]?invoice[_ -]?(out|issued)/.test(fname) ? 'sales' : /purchase|bill|inward|supplier|vendor/.test(fname) ? 'purchase' : null;
+    category = ourPaper ? 'sales_invoice' : ourBuyer ? 'purchase_invoice' : nameSays === 'sales' ? 'sales_invoice' : 'purchase_invoice';
+    reasons.push(ourPaper ? 'the invoice is on your letterhead (your GSTIN / name is the seller\'s)' : ourBuyer ? 'your company is the buyer'
+      : `your company is neither the seller nor the buyer on it${ours ? '' : ' (your GSTIN is not set in Company Info)'}: ${nameSays === 'sales' ? 'taken as a sales invoice from the file name' : 'taken as a purchase'} - change the type above if that is wrong`);
     // a bill for a service you used (courier, rent, electricity ...) with no goods on it: an expense, not a purchase of stock
     const goods = t && t.fields.includes('item') && t.fields.includes('qty');
     const exp = category === 'purchase_invoice' && !goods ? expenseKind(doc.text) : null;
@@ -781,7 +786,10 @@ async function evaluate(docRow, extraction, settings = {}) {
     made.get(k).records++;
     return made.get(k);
   };
-  const inGroup = (g, re) => idx.rows.filter((l) => l.group_name === g && (re ? re.test(l.name) : !/return/i.test(l.name)));
+  // the ledger of the group this company uses most (then the plain "Sales" / "Purchase"), never a returns ledger for a sale
+  const used = new Map((await all("SELECT e.ledger_id, COUNT(*) AS n FROM ledger_entries e JOIN ledgers l ON l.id = e.ledger_id JOIN account_groups g ON g.id = l.group_id WHERE g.name IN ('Sales Accounts', 'Purchase Accounts') GROUP BY e.ledger_id")).map((r) => [Number(r.ledger_id), Number(r.n)]));
+  const inGroup = (g, re) => idx.rows.filter((l) => l.group_name === g && (re ? re.test(l.name) : !/return/i.test(l.name)))
+    .sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0) || (/^(sales|purchases?)$/i.test(b.name) ? 1 : 0) - (/^(sales|purchases?)$/i.test(a.name) ? 1 : 0));
   const salesL = pickDefault(settings.sales_ledger_id) || inGroup('Sales Accounts')[0] || null;
   const purchL = pickDefault(settings.purchase_ledger_id) || inGroup('Purchase Accounts')[0] || null;
   const salesRetL = inGroup('Sales Accounts', /return/i)[0] || null, purchRetL = inGroup('Purchase Accounts', /return/i)[0] || null;
@@ -1362,9 +1370,11 @@ async function upload({ buffer, fileName, mime }, user) {
   const name = String(fileName || 'document').replace(/[\\/\x00-\x1f]/g, '_').slice(0, 180);
   const doc = portalJson(buffer, name) || await readDocument(buffer, name); // throws a readable error for an unsupported / damaged file
   const company = (await get('SELECT gstin, name FROM company_info LIMIT 1')) || {};
+  doc.file_name = name;
   const classification = classify(doc, company);
   const hash = sha256(buffer);
   const prior = await get("SELECT id, status, imported_at FROM import_documents WHERE sha256 = ? ORDER BY id DESC LIMIT 1", [hash]);
+  doc.file_name = name;
   const extraction = { doc, classification, tableLike: !!doc.sheets.find((s) => findTable(s.rows, classification.category)) && !SINGLE_DOC.test(classification.category || '') };
   const status = doc.needs_ocr ? 'needs_ocr' : 'read';
   const id = await require('./tx').withTransaction(async () => {
@@ -1420,6 +1430,7 @@ async function preview(id, settings = {}) {
   // read again with today's rules (a file uploaded before a layout was understood is recognised now); the person's own choice of type wins
   if (ex.doc && ex.doc.sheets && !ex.doc.needs_ocr) {
     try {
+      ex.doc.file_name = ex.doc.file_name || d.file_name;
       const again = classify(ex.doc, (await get('SELECT gstin, name FROM company_info LIMIT 1')) || {});
       if (again.category && again.category !== (ex.classification || {}).category) { ex.classification = again; ex.tableLike = !!ex.doc.sheets.find((s) => findTable(s.rows || [], again.category)) && !SINGLE_DOC.test(again.category); }
     } catch (e) { /* keep what was read at upload */ }
