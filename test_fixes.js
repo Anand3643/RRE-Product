@@ -84,8 +84,11 @@ async function main() {
   const hdfc = (await get("SELECT id FROM ledgers WHERE name LIKE 'HDFC%'")).id;
   await run("UPDATE ledgers SET opening_balance_type = 'Cr' WHERE id = ?", [hdfc]);
   const bq = await ai.queryFinancialAgent('what is my bank balance');
-  const sbi = (await get("SELECT id FROM ledgers WHERE name LIKE 'State Bank%'")).id;
-  assert(Math.abs(bq.data.totalBank - ((await bal(hdfc)) + (await bal(sbi)))) < 0.01, 'Bank total honours Cr opening balances (HDFC set to Cr)', `${bq.data.totalBank}`);
+  // the bank accounts are the ledgers under Bank Accounts / Bank OD A/c (one level of sub-groups is enough for this company)
+  const banks = await all("SELECT l.id FROM ledgers l JOIN account_groups g ON g.id = l.group_id LEFT JOIN account_groups p ON p.id = g.parent_id WHERE g.name IN ('Bank Accounts', 'Bank OD A/c') OR p.name IN ('Bank Accounts', 'Bank OD A/c')");
+  let bankTotal = 0; for (const b of banks) bankTotal += await bal(b.id);
+  assert(banks.some((b) => b.id === hdfc) && Math.abs(bq.data.totalBank - bankTotal) < 0.01, 'Bank total honours Cr opening balances (HDFC set to Cr)', `${bq.data.totalBank} vs ${bankTotal}`);
+  assert(!bq.data.accounts.some((a) => /Charges|Interest|Mutual Fund/i.test(a.name)), 'Only bank accounts are counted (not Bank Charges, bank interest or a mutual fund)', bq.data.accounts.map((a) => a.name).join(', '));
   await run("UPDATE ledgers SET opening_balance_type = 'Dr' WHERE id = ?", [hdfc]);
 
   const debtor = (await get("SELECT id FROM ledgers WHERE name = 'Southern Textiles & Spinning Mills'")).id;

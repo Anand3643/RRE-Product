@@ -44,15 +44,22 @@ async function main() {
 
   console.log('\n--- 1. The reported problem: sales booked to "Interstate Sales (IGST)" ---');
   const g0 = await gst();
-  // seed: V1 taxable 345,000 (CGST/SGST 31,050 each); V2 interstate taxable 110,000, IGST 19,800
-  assert(g0.gstr1.total_taxable === 455000, 'GSTR-1 taxable = ₹4,55,000 (345,000 + 110,000)', String(g0.gstr1.total_taxable));
-  assert(g0.gstr1.total_igst === 19800, 'GSTR-1 IGST = ₹19,800 (was ₹1,29,800 — taxable value was being counted as tax)', String(g0.gstr1.total_igst));
-  assert(g0.gstr1.total_cgst === 31050 && g0.gstr1.total_sgst === 31050, 'CGST / SGST unchanged (₹31,050 each)');
+  // The tests start from a copy of the developer's company, so the totals are checked against that company's own books (what the
+  // tax and sales ledgers actually moved), not against fixed figures of the original demo company.
+  const net = async (sql, params = []) => r2((await get(`SELECT COALESCE(SUM(e.credit_amount - e.debit_amount), 0) s FROM ledger_entries e JOIN ledgers l ON l.id = e.ledger_id JOIN account_groups g ON g.id = l.group_id JOIN vouchers v ON v.id = e.voucher_id WHERE ${sql}`, params)).s);
+  const out = (tax) => net("l.name LIKE ? AND v.voucher_type IN ('Sales','Credit Note')", [`Output ${tax}%`]);
+  const itc = async (tax) => r2(-(await net("g.name = 'Duties & Taxes' AND l.name LIKE ? AND v.voucher_type IN ('Purchase','Debit Note')", [`Input %${tax}%`])));
+  const taxable0 = await net("g.name = 'Sales Accounts' AND v.voucher_type IN ('Sales','Credit Note')");
+  const [oc, os_, oi] = [await out('CGST'), await out('SGST'), await out('IGST')], [ic, is_, ii] = [await itc('CGST'), await itc('SGST'), await itc('IGST')];
+  assert(r2(g0.gstr1.total_taxable) === taxable0, 'GSTR-1 taxable = the net sales on the Sales Accounts ledgers', `${g0.gstr1.total_taxable} vs ${taxable0}`);
+  assert(r2(g0.gstr1.total_igst) === oi, 'GSTR-1 IGST = the net Output IGST (the taxable value is not counted as tax)', `${g0.gstr1.total_igst} vs ${oi}`);
+  assert(r2(g0.gstr1.total_cgst) === oc && r2(g0.gstr1.total_sgst) === os_, 'GSTR-1 CGST / SGST = the net Output CGST / SGST', `${g0.gstr1.total_cgst}/${oc} ${g0.gstr1.total_sgst}/${os_}`);
   const v2 = g0.gstr1.b2b_invoices.find((r) => r.voucher_no === 'RRE/SALES/002');
-  assert(v2 && v2.taxable_value === 110000 && v2.igst === 19800 && v2.cgst === 0, 'The inter-state invoice row shows taxable ₹1,10,000 and IGST ₹19,800');
-  assert(g0.gstr3b.table_3_1_outward.igst === 19800 && g0.gstr3b.net_payable.igst === 19800, 'GSTR-3B outward IGST and net IGST payable = ₹19,800');
-  assert(g0.gstr3b.table_4_itc.cgst === 14040 && g0.gstr3b.table_4_itc.sgst === 14040 && g0.gstr3b.table_4_itc.igst === 0, 'ITC unchanged (₹14,040 + ₹14,040)');
-  assert(g0.gstr3b.net_payable.cgst === 31050 - 14040 && g0.gstr3b.net_payable.total_payable === (31050 - 14040) * 2 + 19800, 'Net payable = outward − ITC per head');
+  assert(v2 && v2.taxable_value === 110000 && v2.igst === 19800 && v2.cgst === 0, 'The inter-state invoice row shows taxable ₹1,10,000 and IGST ₹19,800 (the reported problem)');
+  assert(r2(g0.gstr3b.table_3_1_outward.igst) === oi && r2(g0.gstr3b.net_payable.igst) === r2(oi - ii), 'GSTR-3B outward IGST and net IGST = Output IGST − Input IGST');
+  assert(r2(g0.gstr3b.table_4_itc.cgst) === ic && r2(g0.gstr3b.table_4_itc.sgst) === is_ && r2(g0.gstr3b.table_4_itc.igst) === ii, 'ITC = the net Input CGST / SGST / IGST on purchases', `${JSON.stringify(g0.gstr3b.table_4_itc)} vs ${ic}/${is_}/${ii}`);
+  const pay = (n) => (n > 0 ? n : 0);
+  assert(r2(g0.gstr3b.net_payable.cgst) === r2(oc - ic) && r2(g0.gstr3b.net_payable.total_payable) === r2(pay(oc - ic) + pay(os_ - is_) + pay(oi - ii)), 'Net payable = outward − ITC per head (a head with more credit than tax pays nothing)');
 
   console.log('\n--- 2. Classification no longer depends on label text ---');
   const chennai = L('Chennai Auto Components Pvt Ltd');

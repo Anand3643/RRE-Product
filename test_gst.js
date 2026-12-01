@@ -132,6 +132,10 @@ async function main() {
       entries: lines.map(([lid, dr, cr]) => ({ ledger_id: lid, debit_amount: dr, credit_amount: cr })) } });
     if (!r.json.success) throw new Error('setup failed: ' + r.raw);
   }
+  // the company may already have purchases of its own (the tests start from a copy of the developer's company): only what this
+  // test adds is checked exactly; whatever was there before is counted on top
+  const prePurchases = (await get("SELECT COUNT(*) c FROM vouchers WHERE voucher_type = 'Purchase'")).c;
+  const lastIdBefore = (await get('SELECT COALESCE(MAX(id), 0) m FROM vouchers')).m;
   await buy('B/2', 'INV-2', bharat, 10000, 900, 900, 0);
   await buy('B/3', 'BILL-77', bharat, 20000, 1800, 1800, 0, '2026-07-03');
   await buy('B/4', 'X-5', pune, 5000, 0, 0, 900);
@@ -152,12 +156,16 @@ async function main() {
   const rec = await req('POST', '/api/gst/gstr2b/reconcile', { token: admin, body: { format: 'json', content: JSON.stringify(portal), name: 'May-Jun 2026' } });
   assert(rec.status === 200 && rec.json.success, 'Reconciliation runs on a GSTR-2B JSON', rec.raw.slice(0, 200));
   const sm = rec.json.data.summary;
-  assert(sm.portal_invoices === 6 && sm.books_purchase_vouchers === 6, 'Counts: 6 portal invoices vs 6 purchase vouchers', JSON.stringify(sm));
+  assert(sm.portal_invoices === 6 && sm.books_purchase_vouchers === prePurchases + 5, `Counts: 6 portal invoices vs the purchase vouchers in the books (5 added + ${prePurchases} already there)`, JSON.stringify(sm));
   assert(sm.matched === 3, 'Matched: exact, case/punctuation-insensitive ("x 5" = "X-5"), leading zeros ("45" = "0045") and item-level totals', JSON.stringify(sm));
   assert(sm.mismatched === 1 && rec.json.data.mismatched[0].differing_fields.join() === 'sgst' && rec.json.data.mismatched[0].difference.sgst === 50, 'Mismatch: SGST differs by ₹50 and only SGST is reported');
   assert(sm.probable === 1 && /invoice number differs/.test(rec.json.data.probable[0].reason), 'Probable match: same supplier & amounts, different invoice number');
   assert(sm.in_2b_not_in_books === 1 && rec.json.data.in_2b_not_in_books[0].invoice_no === 'INV-ZZZ', 'In 2B but not in books detected');
-  assert(sm.in_books_not_in_2b === 1 && rec.json.data.in_books_not_in_2b[0].invoice_no === 'BILL-77' && sm.tax_in_books_not_in_2b_itc_at_risk === 3600, 'In books but not in 2B detected with ITC-at-risk amount (₹3,600)');
+  const taxOf = (r) => ['igst', 'cgst', 'sgst', 'cess'].reduce((s, k) => s + (Number(r[k]) || 0), 0);
+  const notIn2b = rec.json.data.in_books_not_in_2b, own = notIn2b.filter((r) => r.voucher_id > lastIdBefore), earlier = notIn2b.filter((r) => r.voucher_id <= lastIdBefore);
+  const earlierTax = Math.round(earlier.reduce((s, r) => s + taxOf(r), 0) * 100) / 100;
+  assert(sm.in_books_not_in_2b === notIn2b.length && own.length === 1 && own[0].invoice_no === 'BILL-77' && taxOf(own[0]) === 3600
+    && Math.abs(sm.tax_in_books_not_in_2b_itc_at_risk - (3600 + earlierTax)) < 0.01, 'In books but not in 2B detected with ITC-at-risk amount (₹3,600)', JSON.stringify({ own: own.map((r) => r.invoice_no), earlier: earlier.length, sm }));
   assert(rec.json.data.not_covered.credit_debit_notes_in_file === 1 && rec.json.data.assumptions.length >= 4, 'Uncovered sections and assumptions are disclosed');
   assert((await get('SELECT COUNT(*) c FROM vouchers')).c === vBefore, 'Reconciliation changed no vouchers');
 

@@ -117,6 +117,17 @@ async function parseVoucherPrompt(promptText, { user = null, overrides = {} } = 
  * 2. Conversational Financial Agent & Universal Database Query Engine
  * Answers business and financial questions directly from live SQLite tables
  */
+/**
+ * The bank accounts: every ledger under "Bank Accounts" or "Bank OD A/c" (and their sub-groups) - by group, not by name, so
+ * "Bank Charges", "Interest on Bank Deposits" or "HDFC Mutual Fund" are not counted as money in the bank.
+ */
+async function bankAccountLedgers() {
+  return all(`WITH RECURSIVE bg(id) AS (
+      SELECT id FROM account_groups WHERE name IN ('Bank Accounts', 'Bank OD A/c')
+      UNION SELECT g.id FROM account_groups g JOIN bg ON g.parent_id = bg.id)
+    SELECT l.id, l.name, l.opening_balance, l.opening_balance_type FROM ledgers l WHERE l.group_id IN (SELECT id FROM bg) ORDER BY l.name`);
+}
+
 async function queryFinancialAgent(queryText) {
   if (!queryText || typeof queryText !== 'string' || !queryText.trim()) {
     throw new Error('Query string cannot be empty.');
@@ -261,7 +272,7 @@ async function queryFinancialAgent(queryText) {
 
   // 7. Bank Balance Query
   if (query.includes('bank') && (query.includes('balance') || query.includes('how much') || query.includes('have'))) {
-    const bankLedgers = await all("SELECT id, name, opening_balance, opening_balance_type FROM ledgers WHERE name LIKE '%Bank%' OR name LIKE '%HDFC%' OR name LIKE '%SBI%'");
+    const bankLedgers = await bankAccountLedgers();
     if (!bankLedgers || bankLedgers.length === 0) return { answer: "No active Bank Accounts found in the Chart of Accounts.", cards: [] };
 
     let totalBank = 0;
@@ -554,7 +565,7 @@ async function scanFinancialAnomalies() {
   }
 
   // Check 3: Total Bank Liquidity
-  const bankLedgers = await all("SELECT id, name, opening_balance, opening_balance_type FROM ledgers WHERE name LIKE '%Bank%' OR name LIKE '%HDFC%' OR name LIKE '%SBI%'");
+  const bankLedgers = await bankAccountLedgers();
   let totalBank = 0;
   for (const b of bankLedgers) {
     const flow = await get("SELECT COALESCE(SUM(debit_amount - credit_amount), 0) as net FROM ledger_entries WHERE ledger_id = ?", [b.id]);
