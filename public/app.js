@@ -1989,42 +1989,261 @@ async function saveVoucherNow(e) {
 // 4. STATUTORY FINANCIAL REPORTS
 // ========================================================
 
-// 4A. BALANCE SHEET
+// 4A. BALANCE SHEET (Group-based hierarchy with click-to-expand)
+const bsState = { expanded: null, detailed: false, data: null };
+
+function formatBSSigned(val) {
+  const n = Number(val) || 0;
+  if (Math.abs(n) < 0.005) return formatCurrency(0);
+  return (n < 0 ? '-' : '') + formatCurrency(Math.abs(n));
+}
+
+function initBSExpanded(groups, sideRoots) {
+  if (bsState.expanded instanceof Set) return;
+  // Primary root groups start expanded (showing their immediate sub-groups); sub-groups start collapsed (click to expand)
+  bsState.expanded = new Set(sideRoots.map(id => Number(id)));
+}
+
+function updateBSExpandButton() {
+  const btn = document.getElementById('bs-expand-toggle');
+  if (!btn) return;
+  btn.textContent = bsState.detailed ? 'Collapse All (Alt+F1)' : 'Expand All (Alt+F1)';
+}
+
+function toggleBSGroup(groupId) {
+  const gid = Number(groupId);
+  if (!(bsState.expanded instanceof Set)) bsState.expanded = new Set();
+  if (bsState.expanded.has(gid)) bsState.expanded.delete(gid);
+  else bsState.expanded.add(gid);
+  const wrap = document.querySelector(`[data-bs-children="${gid}"]`);
+  const btn = document.querySelector(`[data-bs-toggle="${gid}"]`);
+  const open = bsState.expanded.has(gid);
+  if (wrap) wrap.classList.toggle('hidden', !open);
+  if (btn) {
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const arrow = btn.querySelector('.bs-caret');
+    if (arrow) arrow.textContent = open ? '▾' : '▸';
+  }
+}
+
+function toggleBalanceSheetExpandAll() {
+  const toggles = [...document.querySelectorAll('#view-balance-sheet [data-bs-toggle]')];
+  bsState.detailed = !bsState.detailed;
+  if (!(bsState.expanded instanceof Set)) bsState.expanded = new Set();
+  if (bsState.detailed) {
+    toggles.forEach(b => bsState.expanded.add(Number(b.getAttribute('data-bs-toggle'))));
+  } else {
+    const roots = new Set([...document.querySelectorAll('#view-balance-sheet [data-bs-root="1"]')].map(b => Number(b.getAttribute('data-bs-toggle'))));
+    bsState.expanded = roots;
+  }
+  toggles.forEach(b => {
+    const gid = Number(b.getAttribute('data-bs-toggle'));
+    const open = bsState.expanded.has(gid);
+    const wrap = document.querySelector(`[data-bs-children="${gid}"]`);
+    const arrow = b.querySelector('.bs-caret');
+    if (wrap) wrap.classList.toggle('hidden', !open);
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (arrow) arrow.textContent = open ? '▾' : '▸';
+  });
+  updateBSExpandButton();
+}
+
+function buildBSGroupTree(groups, items, nature, sideSign) {
+  const byId = new Map();
+  const byName = new Map();
+  (groups || []).forEach(g => {
+    byId.set(Number(g.id), { ...g, id: Number(g.id), parent_id: g.parent_id ? Number(g.parent_id) : null });
+    byName.set(String(g.name || '').trim().toLowerCase(), Number(g.id));
+  });
+
+  const childrenOf = new Map();
+  for (const g of byId.values()) {
+    const pid = g.parent_id || 0;
+    if (!childrenOf.has(pid)) childrenOf.set(pid, []);
+    childrenOf.get(pid).push(g);
+  }
+  for (const list of childrenOf.values()) list.sort((a, b) => a.id - b.id);
+
+  const itemsByGroup = new Map();
+  const orphanItems = [];
+  (items || []).forEach(raw => {
+    const val = Number(raw.closing_balance != null ? raw.closing_balance : raw.closing_val) || 0;
+    const type = raw.closing_type || (sideSign === 'liabilities' ? 'Cr' : 'Dr');
+    const signed = sideSign === 'liabilities' ? (type === 'Cr' ? val : -val) : (type === 'Dr' ? val : -val);
+    const item = { ...raw, _signed: signed };
+    let gid = raw.group_id ? Number(raw.group_id) : byName.get(String(raw.group_name || '').trim().toLowerCase());
+    if (gid && byId.has(gid)) {
+      if (!itemsByGroup.has(gid)) itemsByGroup.set(gid, []);
+      itemsByGroup.get(gid).push(item);
+    } else {
+      orphanItems.push(item);
+    }
+  });
+
+  function buildNode(g) {
+    const subNodes = (childrenOf.get(g.id) || []).map(buildNode).filter(n => n.hasContent);
+    const directItems = (itemsByGroup.get(g.id) || []).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    const total = subNodes.reduce((s, n) => s + n.total, 0) + directItems.reduce((s, i) => s + i._signed, 0);
+    const hasContent = subNodes.length > 0 || directItems.length > 0 || Math.abs(total) >= 0.005;
+    return { group: g, subNodes, directItems, total, hasContent };
+  }
+
+  return { byId, byName, buildNode, orphanItems };
+}
+
+function renderBSNode(node, depth = 0, forceInclude = false) {
+  if (!node || (!node.hasContent && !forceInclude)) return '';
+  const g = node.group;
+  const gid = Number(g.id);
+  const hasChildren = node.subNodes.length > 0 || node.directItems.length > 0;
+  const open = bsState.expanded instanceof Set ? bsState.expanded.has(gid) : depth === 0;
+  const isRoot = depth === 0;
+  const countBits = [];
+  if (node.subNodes.length) countBits.push(`${node.subNodes.length} group${node.subNodes.length > 1 ? 's' : ''}`);
+  if (node.directItems.length) countBits.push(`${node.directItems.length} ${node.directItems.length > 1 ? 'items' : 'ledger'}`);
+  const countTag = countBits.length ? `<span class="text-[10px] font-normal text-slate-400">(${countBits.join(', ')})</span>` : '';
+
+  const headerCls = isRoot
+    ? 'font-bold text-slate-800 py-1'
+    : 'font-semibold text-slate-700 py-0.5 text-[11px]';
+  const amtCls = isRoot ? 'text-blue-800 font-bold' : 'text-slate-700 font-semibold';
+
+  const leftHtml = hasChildren
+    ? `<button type="button" class="bs-toggle flex items-center gap-1.5 text-left hover:text-indigo-700 cursor-pointer flex-1 min-w-0" data-bs-toggle="${gid}" ${isRoot ? 'data-bs-root="1"' : ''} aria-expanded="${open ? 'true' : 'false'}" onclick="toggleBSGroup(${gid})"><span class="bs-caret inline-block w-3 text-center text-slate-500 shrink-0">${open ? '▾' : '▸'}</span><span class="truncate">${escapeHtml(g.name)}</span>${countTag}</button>`
+    : `<div class="flex items-center gap-1.5 flex-1 min-w-0"><span class="inline-block w-3 shrink-0"></span><span class="truncate">${escapeHtml(g.name)}</span></div>`;
+
+  const subHtml = node.subNodes.map(ch => renderBSNode(ch, depth + 1, false)).join('');
+  const ledgerHtml = node.directItems.map(i => `
+    <div class="flex justify-between items-baseline gap-2 pl-4 text-slate-600 text-[11px] py-0.5 hover:bg-slate-50 rounded px-1">
+      <span class="truncate">${escapeHtml(i.name)}</span>
+      <span class="font-mono shrink-0 cursor-pointer hover:underline ${i._signed < -0.004 ? 'text-amber-700' : ''}" data-drill="${i.id ? 'ledger:' + Number(i.id) : 'report:stock-summary'}">${formatBSSigned(i._signed)}</span>
+    </div>
+  `).join('');
+
+  const childrenBlock = hasChildren
+    ? `<div class="${open ? '' : 'hidden'} pl-3 ml-1.5 border-l border-slate-200 mt-0.5 space-y-0.5" data-bs-children="${gid}">${subHtml}${ledgerHtml}</div>`
+    : '';
+
+  return `
+    <div class="${isRoot ? 'border-b border-slate-200 pb-2' : ''}">
+      <div class="${headerCls} flex justify-between items-center gap-2 hover:bg-slate-50 rounded px-1">
+        ${leftHtml}
+        <span class="font-mono shrink-0 cursor-pointer hover:underline ${amtCls}" data-drill="group:${escapeHtml(g.name)}">${formatBSSigned(node.total)}</span>
+      </div>
+      ${childrenBlock}
+    </div>
+  `;
+}
+
 async function loadBalanceSheet() {
   try {
     const per = reportPeriod(); setReportSubtitle('view-balance-sheet', `As on ${formatDateDisplay(per.to)} (Schedule III Double-Entry Format)`);
-    const res = await fetch(`${API_BASE}/reports/balance-sheet?date=${per.to}`);
+    const needsGroups = !Array.isArray(appState.groups) || !appState.groups.length;
+    const [res, grpRes] = await Promise.all([
+      fetch(`${API_BASE}/reports/balance-sheet?date=${per.to}`),
+      needsGroups ? fetch(`${API_BASE}/masters/groups`) : Promise.resolve(null)
+    ]);
     const json = await res.json();
     if (!json.success) return;
+    if (grpRes) {
+      const gj = await grpRes.json().catch(() => null);
+      if (gj && gj.success && Array.isArray(gj.data)) appState.groups = gj.data;
+    }
 
     const d = json.data;
+    bsState.data = d;
+    const groups = appState.groups || [];
     const lDiv = document.getElementById('bs-liabilities-content');
     const aDiv = document.getElementById('bs-assets-content');
 
-    // Render Liabilities
+    // Group Liabilities hierarchy
+    const allLiabItems = []
+      .concat(d.liabilities.capital_items || [])
+      .concat(d.liabilities.loans_items || [])
+      .concat(d.liabilities.current_liabilities_items || []);
+    const lTree = buildBSGroupTree(groups, allLiabItems, 'Liabilities', 'liabilities');
+
+    const liabPrimaryOrder = ['Capital Account', 'Loans (Liability)', 'Current Liabilities'];
+    const liabPrimarySet = new Set(liabPrimaryOrder.map(n => n.toLowerCase()));
+    const liabRoots = [];
+    for (const nm of liabPrimaryOrder) {
+      const id = lTree.byName.get(nm.toLowerCase());
+      if (id) liabRoots.push({ node: lTree.buildNode(lTree.byId.get(id)), required: true });
+    }
+    groups.filter(g => g.nature === 'Liabilities' && !g.parent_id && !liabPrimarySet.has(String(g.name || '').toLowerCase()))
+      .forEach(g => {
+        const node = lTree.buildNode(g);
+        if (node.hasContent) liabRoots.push({ node, required: false });
+      });
+
+    // Group Assets hierarchy
+    const allAssetItems = []
+      .concat(d.assets.fixed_assets_items || [])
+      .concat(d.assets.investments_items || [])
+      .concat(d.assets.current_assets_items || []);
+    const aTree = buildBSGroupTree(groups, allAssetItems, 'Assets', 'assets');
+
+    const assetPrimaryOrder = ['Fixed Assets', 'Investments', 'Current Assets'];
+    const assetPrimarySet = new Set(assetPrimaryOrder.map(n => n.toLowerCase()));
+    const assetRoots = [];
+    for (const nm of assetPrimaryOrder) {
+      const id = aTree.byName.get(nm.toLowerCase());
+      if (id) assetRoots.push({ node: aTree.buildNode(aTree.byId.get(id)), required: true });
+    }
+    groups.filter(g => g.nature === 'Assets' && !g.parent_id && !assetPrimarySet.has(String(g.name || '').toLowerCase()))
+      .forEach(g => {
+        const node = aTree.buildNode(g);
+        if (node.hasContent) assetRoots.push({ node, required: false });
+      });
+
+    // Default open roots on first load; keep user's expanded clicks during session
+    initBSExpanded(groups, liabRoots.concat(assetRoots).map(r => r.node.group.id));
+    updateBSExpandButton();
+
+    // Render Liabilities (Capital -> Net Profit -> Loans -> Current Liabilities -> other Liability primary groups)
     let lHtml = '';
-    lHtml += renderBSGroup('Capital Account', d.liabilities.capital_total, d.liabilities.capital_items, 'Capital Account');
+    const capRoot = liabRoots.find(r => r.node.group.name === 'Capital Account');
+    if (capRoot) lHtml += renderBSNode(capRoot.node, 0, true);
+    else lHtml += renderBSGroup('Capital Account', d.liabilities.capital_total, d.liabilities.capital_items, 'Capital Account');
+
     if (d.liabilities.net_profit !== 0) {
       lHtml += `
         <div class="border-b border-slate-200 pb-2">
-          <div class="font-bold text-slate-800 flex justify-between">
-            <span>Profit &amp; Loss A/c (Current Period Net Profit)</span>
-            <span class="font-mono text-emerald-700" data-drill="report:profit-loss">${formatCurrency(d.liabilities.net_profit)}</span>
+          <div class="font-bold text-slate-800 flex justify-between items-center px-1 py-1">
+            <span>Profit &amp; Loss A/c (Current Period ${d.liabilities.net_profit >= 0 ? 'Net Profit' : 'Net Loss'})</span>
+            <span class="font-mono cursor-pointer hover:underline ${d.liabilities.net_profit >= 0 ? 'text-emerald-700' : 'text-red-700'}" data-drill="report:profit-loss">${formatBSSigned(d.liabilities.net_profit)}</span>
           </div>
         </div>
       `;
     }
-    lHtml += renderBSGroup('Loans (Liability)', d.liabilities.loans_total, d.liabilities.loans_items, 'Loans (Liability)');
-    lHtml += renderBSGroup('Current Liabilities', d.liabilities.current_liabilities_total, d.liabilities.current_liabilities_items, 'Current Liabilities');
+
+    const otherLiabs = liabRoots.filter(r => r.node.group.name !== 'Capital Account');
+    if (otherLiabs.length) {
+      otherLiabs.forEach(r => { lHtml += renderBSNode(r.node, 0, r.required); });
+    } else {
+      lHtml += renderBSGroup('Loans (Liability)', d.liabilities.loans_total, d.liabilities.loans_items, 'Loans (Liability)');
+      lHtml += renderBSGroup('Current Liabilities', d.liabilities.current_liabilities_total, d.liabilities.current_liabilities_items, 'Current Liabilities');
+    }
+    if (lTree.orphanItems.length) {
+      lHtml += renderBSGroup('Other Liabilities', lTree.orphanItems.reduce((s, i) => s + i._signed, 0), lTree.orphanItems, '');
+    }
+
     const odRow = d.opening_difference && d.opening_difference.amount ? `<div class="flex justify-between font-bold border-b border-amber-300 bg-amber-50 text-amber-900 px-1 py-1 mt-1" title="${d.opening_difference.note || ''}"><span>Difference in opening balances</span><span class="font-mono">${formatCurrency(d.opening_difference.amount)}</span></div>` : '';
     if (d.opening_difference && d.opening_difference.side === 'liabilities') lHtml += odRow;
     lDiv.innerHTML = lHtml;
 
-    // Render Assets
+    // Render Assets (Fixed Assets -> Investments -> Current Assets -> other Asset primary groups)
     let aHtml = '';
-    aHtml += renderBSGroup('Fixed Assets', d.assets.fixed_assets_total, d.assets.fixed_assets_items, 'Fixed Assets');
-    aHtml += renderBSGroup('Investments', d.assets.investments_total, d.assets.investments_items, 'Investments');
-    aHtml += renderBSGroup('Current Assets (including Closing Stock)', d.assets.current_assets_total, d.assets.current_assets_items, 'Current Assets');
+    if (assetRoots.length) {
+      assetRoots.forEach(r => { aHtml += renderBSNode(r.node, 0, r.required); });
+    } else {
+      aHtml += renderBSGroup('Fixed Assets', d.assets.fixed_assets_total, d.assets.fixed_assets_items, 'Fixed Assets');
+      aHtml += renderBSGroup('Investments', d.assets.investments_total, d.assets.investments_items, 'Investments');
+      aHtml += renderBSGroup('Current Assets (including Closing Stock)', d.assets.current_assets_total, d.assets.current_assets_items, 'Current Assets');
+    }
+    if (aTree.orphanItems.length) {
+      aHtml += renderBSGroup('Other Assets', aTree.orphanItems.reduce((s, i) => s + i._signed, 0), aTree.orphanItems, '');
+    }
     if (d.opening_difference && d.opening_difference.side === 'assets') aHtml += odRow;
     aDiv.innerHTML = aHtml;
 
@@ -4093,6 +4312,7 @@ function setupKeyboardShortcuts() {
     }
 
     // Function keys (F1 to F12)
+    if (e.altKey && e.key === 'F1' && appState.currentView === 'view-balance-sheet') { e.preventDefault(); toggleBalanceSheetExpandAll(); return; }
     if (e.key === 'F1') { e.preventDefault(); openHelpModal(); return; }
     if (e.key === 'F2') { e.preventDefault(); openChangeDateModal(); return; }
     if (e.key === 'F3') { e.preventDefault(); openAlterCompany(); return; }

@@ -1145,10 +1145,12 @@
             <h2 class="text-sm font-bold uppercase tracking-wider" id="bs-company-title">Balance Sheet</h2>
             <p class="text-[10px] text-slate-300">As on 31-Mar-2027 (Schedule III Double-Entry Format)</p>
           </div>
-          <div class="space-x-2">
-            <button onclick="window.print()"
+          <div class="flex items-center gap-2">
+            <button type="button" id="bs-expand-toggle" onclick="toggleBalanceSheetExpandAll()"
+              class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 rounded text-xs font-semibold" title="Expand or collapse all groups (Alt+F1)">Expand All (Alt+F1)</button>
+            <button type="button" onclick="window.print()"
               class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Print (Alt+P)</button>
-            <button onclick="showGateway()"
+            <button type="button" onclick="showGateway()"
               class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Esc</button>
           </div>
         </div>
