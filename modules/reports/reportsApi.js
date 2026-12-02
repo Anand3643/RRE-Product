@@ -28,6 +28,7 @@ router.get('/trial-balance', async (req, res) => {
       return {
         id: l.id,
         name: l.name,
+        group_id: l.group_id,
         group_name: l.group_name,
         group_nature: l.group_nature,
         debit: dr,

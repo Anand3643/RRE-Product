@@ -1254,10 +1254,12 @@
             <h2 class="text-sm font-bold uppercase tracking-wider" id="tb-company-title">Trial Balance</h2>
             <p class="text-[10px] text-slate-300">As on 31-Mar-2027 (Strict Mathematical Double-Entry Proof)</p>
           </div>
-          <div class="space-x-2">
-            <button onclick="window.print()"
+          <div class="flex items-center gap-2">
+            <button type="button" id="tb-expand-toggle" onclick="toggleTrialBalanceExpandAll()"
+              class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 rounded text-xs font-semibold" title="Expand or collapse all groups (Alt+F1)">Expand All (Alt+F1)</button>
+            <button type="button" onclick="window.print()"
               class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Print</button>
-            <button onclick="showGateway()"
+            <button type="button" onclick="showGateway()"
               class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Esc</button>
           </div>
         </div>
@@ -1267,7 +1269,7 @@
             <table class="w-full">
               <thead class="bg-slate-800 text-white font-semibold">
                 <tr>
-                  <th class="p-2.5 text-left">Particulars (Ledger Name)</th>
+                  <th class="p-2.5 text-left">Particulars (Group / Ledger)</th>
                   <th class="p-2.5 text-left w-48">Parent Group</th>
                   <th class="p-2.5 text-right w-36">Debit (₹)</th>
                   <th class="p-2.5 text-right w-36">Credit (₹)</th>

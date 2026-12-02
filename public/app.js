@@ -2048,7 +2048,7 @@ function toggleBalanceSheetExpandAll() {
   updateBSExpandButton();
 }
 
-function buildBSGroupTree(groups, items, nature, sideSign) {
+function buildReportGroupTree(groups, items, normalizeItem, aggregateNode) {
   const byId = new Map();
   const byName = new Map();
   (groups || []).forEach(g => {
@@ -2067,11 +2067,8 @@ function buildBSGroupTree(groups, items, nature, sideSign) {
   const itemsByGroup = new Map();
   const orphanItems = [];
   (items || []).forEach(raw => {
-    const val = Number(raw.closing_balance != null ? raw.closing_balance : raw.closing_val) || 0;
-    const type = raw.closing_type || (sideSign === 'liabilities' ? 'Cr' : 'Dr');
-    const signed = sideSign === 'liabilities' ? (type === 'Cr' ? val : -val) : (type === 'Dr' ? val : -val);
-    const item = { ...raw, _signed: signed };
-    let gid = raw.group_id ? Number(raw.group_id) : byName.get(String(raw.group_name || '').trim().toLowerCase());
+    const item = normalizeItem(raw);
+    const gid = raw.group_id ? Number(raw.group_id) : byName.get(String(raw.group_name || '').trim().toLowerCase());
     if (gid && byId.has(gid)) {
       if (!itemsByGroup.has(gid)) itemsByGroup.set(gid, []);
       itemsByGroup.get(gid).push(item);
@@ -2083,12 +2080,28 @@ function buildBSGroupTree(groups, items, nature, sideSign) {
   function buildNode(g) {
     const subNodes = (childrenOf.get(g.id) || []).map(buildNode).filter(n => n.hasContent);
     const directItems = (itemsByGroup.get(g.id) || []).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-    const total = subNodes.reduce((s, n) => s + n.total, 0) + directItems.reduce((s, i) => s + i._signed, 0);
-    const hasContent = subNodes.length > 0 || directItems.length > 0 || Math.abs(total) >= 0.005;
-    return { group: g, subNodes, directItems, total, hasContent };
+    return aggregateNode(g, subNodes, directItems);
   }
 
   return { byId, byName, buildNode, orphanItems };
+}
+
+function buildBSGroupTree(groups, items, nature, sideSign) {
+  return buildReportGroupTree(
+    groups,
+    items,
+    (raw) => {
+      const val = Number(raw.closing_balance != null ? raw.closing_balance : raw.closing_val) || 0;
+      const type = raw.closing_type || (sideSign === 'liabilities' ? 'Cr' : 'Dr');
+      const signed = sideSign === 'liabilities' ? (type === 'Cr' ? val : -val) : (type === 'Dr' ? val : -val);
+      return { ...raw, _signed: signed };
+    },
+    (g, subNodes, directItems) => {
+      const total = subNodes.reduce((s, n) => s + n.total, 0) + directItems.reduce((s, i) => s + i._signed, 0);
+      const hasContent = subNodes.length > 0 || directItems.length > 0 || Math.abs(total) >= 0.005;
+      return { group: g, subNodes, directItems, total, hasContent };
+    }
+  );
 }
 
 function renderBSNode(node, depth = 0, forceInclude = false) {
@@ -2363,24 +2376,165 @@ async function loadProfitLoss() {
   }
 }
 
-// 4C. TRIAL BALANCE
-async function loadTrialBalance() {
-  try {
-    const per = reportPeriod(); setReportSubtitle('view-trial-balance', `As on ${formatDateDisplay(per.to)} (Strict Mathematical Double-Entry Proof)`);
-    const res = await fetch(`${API_BASE}/reports/trial-balance?date=${per.to}`);
-    const json = await res.json();
-    if (!json.success) return;
+// 4C. TRIAL BALANCE (Group-based hierarchy with click-to-expand)
+const tbState = { expanded: null, detailed: false };
 
-    const d = json.data;
-    const tbody = document.getElementById('tb-tbody');
-    tbody.innerHTML = d.items.map(i => `
-      <tr class="hover:bg-slate-50" data-drill="ledger:${Number(i.id)}">
-        <td class="p-2 font-sans font-medium text-slate-800">${escapeHtml(i.name)}</td>
+function updateTBExpandButton() {
+  const btn = document.getElementById('tb-expand-toggle');
+  if (btn) btn.textContent = tbState.detailed ? 'Collapse All (Alt+F1)' : 'Expand All (Alt+F1)';
+}
+
+function syncTBVisibility() {
+  const tbody = document.getElementById('tb-tbody');
+  if (!tbody) return;
+  const open = tbState.expanded instanceof Set ? tbState.expanded : new Set();
+  tbody.querySelectorAll('tr[data-tb-parents]').forEach(tr => {
+    const chain = (tr.getAttribute('data-tb-parents') || '').split(',').filter(Boolean).map(Number);
+    tr.classList.toggle('hidden', !chain.every(pid => open.has(pid)));
+  });
+  tbody.querySelectorAll('button[data-tb-toggle]').forEach(b => {
+    const gid = Number(b.getAttribute('data-tb-toggle'));
+    const isOpen = open.has(gid);
+    b.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    const caret = b.querySelector('.tb-caret');
+    if (caret) caret.textContent = isOpen ? '▾' : '▸';
+  });
+}
+
+function toggleTBGroup(groupId) {
+  const gid = Number(groupId);
+  if (!(tbState.expanded instanceof Set)) tbState.expanded = new Set();
+  if (tbState.expanded.has(gid)) tbState.expanded.delete(gid);
+  else tbState.expanded.add(gid);
+  syncTBVisibility();
+}
+
+function toggleTrialBalanceExpandAll() {
+  const toggles = [...document.querySelectorAll('#tb-tbody button[data-tb-toggle]')];
+  tbState.detailed = !tbState.detailed;
+  if (tbState.detailed) {
+    tbState.expanded = new Set(toggles.map(b => Number(b.getAttribute('data-tb-toggle'))));
+  } else {
+    tbState.expanded = new Set([...document.querySelectorAll('#tb-tbody button[data-tb-root="1"]')].map(b => Number(b.getAttribute('data-tb-toggle'))));
+  }
+  syncTBVisibility();
+  updateTBExpandButton();
+}
+
+function renderTBNodeRows(node, depth, ancestors, byId) {
+  if (!node || !node.hasContent) return '';
+  const g = node.group;
+  const gid = Number(g.id);
+  const isRoot = depth === 0;
+  const open = tbState.expanded instanceof Set ? tbState.expanded.has(gid) : isRoot;
+  const hasChildren = node.subNodes.length > 0 || node.directItems.length > 0;
+  const hiddenCls = ancestors.every(pid => tbState.expanded instanceof Set && tbState.expanded.has(pid)) ? '' : 'hidden';
+  const parentChain = ancestors.length ? `data-tb-parents="${ancestors.join(',')}"` : '';
+  const indentPx = depth * 18;
+  const parentName = g.parent_id && byId.has(g.parent_id) ? byId.get(g.parent_id).name : g.nature;
+  const countBits = [];
+  if (node.subNodes.length) countBits.push(`${node.subNodes.length} group${node.subNodes.length > 1 ? 's' : ''}`);
+  if (node.directItems.length) countBits.push(`${node.directItems.length} ledger${node.directItems.length > 1 ? 's' : ''}`);
+  const countTag = countBits.length ? `<span class="text-[10px] font-normal text-slate-400">(${countBits.join(', ')})</span>` : '';
+
+  const rowBg = isRoot ? 'bg-slate-50/70' : '';
+  const labelHtml = hasChildren
+    ? `<button type="button" class="tb-toggle flex items-center gap-1.5 font-sans text-left hover:text-indigo-700 cursor-pointer w-full" data-tb-toggle="${gid}" ${isRoot ? 'data-tb-root="1"' : ''} aria-expanded="${open ? 'true' : 'false'}" onclick="toggleTBGroup(${gid})"><span class="tb-caret inline-block w-3 text-center text-slate-500 shrink-0">${open ? '▾' : '▸'}</span><span class="${isRoot ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}">${escapeHtml(g.name)}</span>${countTag}</button>`
+    : `<span class="font-sans ${isRoot ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}">${escapeHtml(g.name)}</span>`;
+
+  let html = `
+    <tr class="${rowBg} hover:bg-slate-100/70 ${hiddenCls}" data-tb-group="${gid}" ${parentChain}>
+      <td class="p-2" style="padding-left:${8 + indentPx}px">${labelHtml}</td>
+      <td class="p-2 text-slate-500 font-sans text-[11px]"><span class="cursor-pointer hover:underline hover:text-indigo-700" data-drill="group:${escapeHtml(g.name)}">${escapeHtml(parentName)}</span></td>
+      <td class="p-2 text-right ${node.debit > 0.004 ? 'text-blue-800 font-bold' : 'text-slate-300'}"><span class="${node.debit > 0.004 ? 'cursor-pointer hover:underline' : ''}" data-drill="group:${escapeHtml(g.name)}">${node.debit > 0.004 ? formatCurrency(node.debit) : '-'}</span></td>
+      <td class="p-2 text-right ${node.credit > 0.004 ? 'text-emerald-800 font-bold' : 'text-slate-300'}"><span class="${node.credit > 0.004 ? 'cursor-pointer hover:underline' : ''}" data-drill="group:${escapeHtml(g.name)}">${node.credit > 0.004 ? formatCurrency(node.credit) : '-'}</span></td>
+    </tr>
+  `;
+
+  const nextAncestors = ancestors.concat(gid);
+  const childVisible = nextAncestors.every(pid => tbState.expanded instanceof Set && tbState.expanded.has(pid));
+  const childHidden = childVisible ? '' : 'hidden';
+
+  node.subNodes.forEach(ch => {
+    html += renderTBNodeRows(ch, depth + 1, nextAncestors, byId);
+  });
+
+  node.directItems.forEach(i => {
+    html += `
+      <tr class="hover:bg-slate-50 ${childHidden}" data-drill="ledger:${Number(i.id)}" data-tb-parents="${nextAncestors.join(',')}">
+        <td class="p-2 font-sans font-medium text-slate-700" style="padding-left:${8 + (depth + 1) * 18}px">${escapeHtml(i.name)}</td>
         <td class="p-2 text-slate-500 font-sans"><span data-drill="group:${escapeHtml(i.group_name)}">${escapeHtml(i.group_name)}</span></td>
         <td class="p-2 text-right ${i.debit > 0 ? 'text-blue-700 font-bold' : 'text-slate-300'}">${i.debit > 0 ? formatCurrency(i.debit) : '-'}</td>
         <td class="p-2 text-right ${i.credit > 0 ? 'text-emerald-700 font-bold' : 'text-slate-300'}">${i.credit > 0 ? formatCurrency(i.credit) : '-'}</td>
       </tr>
-    `).join('');
+    `;
+  });
+
+  return html;
+}
+
+async function loadTrialBalance() {
+  try {
+    const per = reportPeriod(); setReportSubtitle('view-trial-balance', `As on ${formatDateDisplay(per.to)} (Strict Mathematical Double-Entry Proof)`);
+    const needsGroups = !Array.isArray(appState.groups) || !appState.groups.length;
+    const [res, grpRes] = await Promise.all([
+      fetch(`${API_BASE}/reports/trial-balance?date=${per.to}`),
+      needsGroups ? fetch(`${API_BASE}/masters/groups`) : Promise.resolve(null)
+    ]);
+    const json = await res.json();
+    if (!json.success) return;
+    if (grpRes) {
+      const gj = await grpRes.json().catch(() => null);
+      if (gj && gj.success && Array.isArray(gj.data)) appState.groups = gj.data;
+    }
+
+    const d = json.data;
+    const groups = appState.groups || [];
+    const tbody = document.getElementById('tb-tbody');
+    const nonZero = (d.items || []).filter(i => i.debit > 0.004 || i.credit > 0.004);
+    const items = nonZero.length ? nonZero : (d.items || []);
+
+    if (groups.length) {
+      const tree = buildReportGroupTree(
+        groups,
+        items,
+        (raw) => ({ ...raw, debit: Number(raw.debit) || 0, credit: Number(raw.credit) || 0 }),
+        (g, subNodes, directItems) => {
+          const debit = subNodes.reduce((s, n) => s + n.debit, 0) + directItems.reduce((s, i) => s + i.debit, 0);
+          const credit = subNodes.reduce((s, n) => s + n.credit, 0) + directItems.reduce((s, i) => s + i.credit, 0);
+          const hasContent = subNodes.length > 0 || directItems.length > 0 || debit > 0.004 || credit > 0.004;
+          return { group: g, subNodes, directItems, debit, credit, hasContent };
+        }
+      );
+
+      const roots = groups.filter(g => !g.parent_id).map(g => tree.buildNode(tree.byId.get(Number(g.id)))).filter(n => n.hasContent);
+      if (!(tbState.expanded instanceof Set)) {
+        tbState.expanded = new Set(roots.map(r => Number(r.group.id)));
+      }
+      updateTBExpandButton();
+
+      let html = roots.map(r => renderTBNodeRows(r, 0, [], tree.byId)).join('');
+      if (tree.orphanItems.length) {
+        html += tree.orphanItems.map(i => `
+          <tr class="hover:bg-slate-50" data-drill="ledger:${Number(i.id)}">
+            <td class="p-2 font-sans font-medium text-slate-800">${escapeHtml(i.name)}</td>
+            <td class="p-2 text-slate-500 font-sans"><span data-drill="group:${escapeHtml(i.group_name)}">${escapeHtml(i.group_name)}</span></td>
+            <td class="p-2 text-right ${i.debit > 0 ? 'text-blue-700 font-bold' : 'text-slate-300'}">${i.debit > 0 ? formatCurrency(i.debit) : '-'}</td>
+            <td class="p-2 text-right ${i.credit > 0 ? 'text-emerald-700 font-bold' : 'text-slate-300'}">${i.credit > 0 ? formatCurrency(i.credit) : '-'}</td>
+          </tr>
+        `).join('');
+      }
+      tbody.innerHTML = html;
+    } else {
+      tbody.innerHTML = items.map(i => `
+        <tr class="hover:bg-slate-50" data-drill="ledger:${Number(i.id)}">
+          <td class="p-2 font-sans font-medium text-slate-800">${escapeHtml(i.name)}</td>
+          <td class="p-2 text-slate-500 font-sans"><span data-drill="group:${escapeHtml(i.group_name)}">${escapeHtml(i.group_name)}</span></td>
+          <td class="p-2 text-right ${i.debit > 0 ? 'text-blue-700 font-bold' : 'text-slate-300'}">${i.debit > 0 ? formatCurrency(i.debit) : '-'}</td>
+          <td class="p-2 text-right ${i.credit > 0 ? 'text-emerald-700 font-bold' : 'text-slate-300'}">${i.credit > 0 ? formatCurrency(i.credit) : '-'}</td>
+        </tr>
+      `).join('');
+    }
 
     document.getElementById('tb-total-dr').textContent = formatCurrency(d.total_debit);
     document.getElementById('tb-total-cr').textContent = formatCurrency(d.total_credit);
@@ -4312,7 +4466,10 @@ function setupKeyboardShortcuts() {
     }
 
     // Function keys (F1 to F12)
-    if (e.altKey && e.key === 'F1' && appState.currentView === 'view-balance-sheet') { e.preventDefault(); toggleBalanceSheetExpandAll(); return; }
+    if (e.altKey && e.key === 'F1') {
+      if (appState.currentView === 'view-balance-sheet') { e.preventDefault(); toggleBalanceSheetExpandAll(); return; }
+      if (appState.currentView === 'view-trial-balance') { e.preventDefault(); toggleTrialBalanceExpandAll(); return; }
+    }
     if (e.key === 'F1') { e.preventDefault(); openHelpModal(); return; }
     if (e.key === 'F2') { e.preventDefault(); openChangeDateModal(); return; }
     if (e.key === 'F3') { e.preventDefault(); openAlterCompany(); return; }
