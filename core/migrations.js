@@ -739,6 +739,12 @@ const MIGRATIONS = [
     description: 'Payment and Receipt vouchers record how the money moved (Cash, Bank Transfer, UPI, Cheque, Card, Other). Additive only. PostgreSQL: 014_voucher_payment_mode.sql',
     sqliteOnly: true,
     statements: ['ALTER TABLE vouchers ADD COLUMN payment_mode TEXT']
+  },
+  {
+    id: '031_contra_instrument_details',
+    description: 'Contra vouchers (transfers between the company\'s own cash and bank accounts) record the instrument: its date, the bank and the branch. The transaction type is the voucher\'s payment_mode, the cheque / UTR / transaction number its reference_no. Additive only. PostgreSQL: 015_contra_instrument_details.sql',
+    sqliteOnly: true,
+    statements: ['ALTER TABLE vouchers ADD COLUMN instrument_date TEXT', 'ALTER TABLE vouchers ADD COLUMN bank_name TEXT', 'ALTER TABLE vouchers ADD COLUMN bank_branch TEXT']
   }
 ];
 

@@ -73,6 +73,8 @@
     "test:esc": "node test_esc_browser.js",
     "test:paymentmode": "node test_paymentmode.js",
     "test:alts": "node test_alts_browser.js",
+    "test:contra": "node test_contra.js",
+    "test:contra-browser": "node test_contra_browser.js",
     "test:fixedcompany": "node test_fixedcompany.js",
     "test:paymentmode-browser": "node test_paymentmode_browser.js",
     "test:workflow-live": "node -e \"process.env.RRE_WORKFLOW_LIVE='1';require('./test_workflow.js')\""

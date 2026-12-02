@@ -9,12 +9,32 @@ class VoucherValidationError extends Error {}
 class VoucherConflictError extends Error {}
 
 const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card', 'Other'];
-/** How a Payment / Receipt was made (empty for every other voucher type and for older vouchers). A name outside the list is refused. */
+// Contra (a transfer between the company's own cash and bank accounts): its transaction types, and the number each one needs
+const CONTRA_TYPES = ['Cash', 'Cheque', 'Demand Draft', 'NEFT', 'RTGS', 'IMPS', 'UPI', 'Electronic Fund Transfer', 'Bank Transfer', 'Other'];
+const CONTRA_NEEDS = { Cheque: 'Cheque number', 'Demand Draft': 'Demand draft number', NEFT: 'UTR / transaction reference', RTGS: 'UTR / transaction reference', IMPS: 'UTR / transaction reference',
+  UPI: 'UPI transaction ID', 'Electronic Fund Transfer': 'Transaction reference', 'Bank Transfer': 'Transaction reference' };
+const CASH_BANK_GROUPS = ['Cash-in-hand', 'Bank Accounts', 'Bank OD A/c'];
+/**
+ * How a Payment / Receipt was made, or the transaction type of a Contra (empty for every other voucher type and for older vouchers).
+ * A name outside the list of that voucher type is refused.
+ */
 function normalizePaymentMode(voucherType, mode) {
-  if (!['Payment', 'Receipt'].includes(voucherType) || mode == null || mode === '') return null;
-  const m = PAYMENT_MODES.find((x) => x.toLowerCase() === String(mode).trim().toLowerCase());
-  if (!m) throw new VoucherValidationError(`Payment mode must be one of: ${PAYMENT_MODES.join(', ')}.`);
+  const list = voucherType === 'Contra' ? CONTRA_TYPES : ['Payment', 'Receipt'].includes(voucherType) ? PAYMENT_MODES : null;
+  if (!list || mode == null || mode === '') return null;
+  const m = list.find((x) => x.toLowerCase() === String(mode).trim().toLowerCase());
+  if (!m) throw new VoucherValidationError(`${voucherType === 'Contra' ? 'Transaction type' : 'Payment mode'} must be one of: ${list.join(', ')}.`);
   return m;
+}
+/** The instrument of a Contra (date, bank, branch) and the number its transaction type needs; nothing for any other voucher type. */
+function contraDetails(voucherType, { mode, reference, instrument_date, bank_name, bank_branch }) {
+  if (voucherType !== 'Contra') return { instrument_date: null, bank_name: null, bank_branch: null };
+  const need = CONTRA_NEEDS[mode];
+  if (need && !String(reference || '').trim()) throw new VoucherValidationError(`${need} is required for a ${mode} transfer.`);
+  const d = instrument_date == null || instrument_date === '' ? null : String(instrument_date);
+  if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d)))) throw new VoucherValidationError('The instrument / transaction date must be YYYY-MM-DD.');
+  if (['Cheque', 'Demand Draft'].includes(mode) && !d) throw new VoucherValidationError(`The ${mode === 'Cheque' ? 'cheque' : 'demand draft'} date is required.`);
+  const t = (x) => (x == null || String(x).trim() === '' ? null : String(x).trim().slice(0, 120));
+  return { instrument_date: d, bank_name: t(bank_name), bank_branch: ['Cheque', 'Demand Draft'].includes(mode) ? t(bank_branch) : null };
 }
 
 const round2 = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
@@ -126,6 +146,32 @@ async function checkLedgers(validatedEntries) {
 }
 
 /**
+ * A Contra voucher (as in TallyPrime) moves money between the company's OWN cash and bank accounts and nothing else: every ledger on it
+ * is a Cash-in-hand or Bank (Bank Accounts / Bank OD A/c, and their sub-groups) ledger - never a customer, supplier, sales, purchase,
+ * income or expense ledger; no party; no stock lines or bills; and the account the money leaves is not the account it arrives in.
+ * Enforced here, where every voucher is posted or altered (the screen, the API, imports, voice), not only on the screen.
+ */
+async function checkContra(voucherType, payload, validatedEntries) {
+  if (voucherType !== 'Contra') return;
+  if ((Array.isArray(payload.inventory) && payload.inventory.length) || (Array.isArray(payload.bill_allocations) && payload.bill_allocations.length)) {
+    throw new VoucherValidationError('A contra voucher moves money between your own cash and bank accounts: it has no stock lines or bills.');
+  }
+  const party = payload.party_ledger_id ? parseInt(payload.party_ledger_id, 10) : null;
+  const ids = [...new Set([...validatedEntries.map((e) => e.ledger_id), ...(party ? [party] : [])])];
+  const ok = new Set((await all(`WITH RECURSIVE cb(id) AS (
+      SELECT id FROM account_groups WHERE name IN (${CASH_BANK_GROUPS.map(() => '?').join(', ')})
+      UNION SELECT g.id FROM account_groups g JOIN cb ON g.parent_id = cb.id)
+    SELECT l.id FROM ledgers l WHERE l.id IN (${ids.map(() => '?').join(', ')}) AND l.group_id IN (SELECT id FROM cb)`, [...CASH_BANK_GROUPS, ...ids])).map((r) => Number(r.id)));
+  const bad = ids.filter((i) => !ok.has(Number(i)));
+  if (bad.length) {
+    const names = (await all(`SELECT l.name, g.name AS grp FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.id IN (${bad.map(() => '?').join(', ')})`, bad)).map((r) => `${r.name} (${r.grp})`);
+    throw new VoucherValidationError(`A contra voucher is only for your own Cash and Bank accounts - customers, suppliers, sales, purchases, income and expenses cannot be used. Not allowed: ${names.join(', ')}.`);
+  }
+  const dr = new Set(validatedEntries.filter((e) => e.debit_amount > 0).map((e) => e.ledger_id));
+  if (validatedEntries.some((e) => e.credit_amount > 0 && dr.has(e.ledger_id))) throw new VoucherValidationError('Transfer From and Transfer To must be different accounts.');
+}
+
+/**
  * Company setting "negative stock": 'allow' (default, as Tally) or 'block'. Checked inside the posting transaction, with a lock per item,
  * so two sales at the same moment can never both take the last unit. (For an alteration it runs after the voucher's own old stock lines
  * were removed, so the voucher's previous quantity is available again.)
@@ -207,6 +253,7 @@ async function postVoucher(payload, options = {}) {
   const { voucher_type, voucher_no, date, reference_no, narration, party_ledger_id, inventory, bill_allocations } = payload;
   const { validatedEntries, totalDebit } = validateLines(payload);
   const payMode = normalizePaymentMode(voucher_type, payload.payment_mode);
+  const instrument = contraDetails(voucher_type, { mode: payMode, reference: reference_no, instrument_date: payload.instrument_date, bank_name: payload.bank_name, bank_branch: payload.bank_branch });
   const vDate = date || new Date().toISOString().split('T')[0];
   const idemKey = options.idempotencyKey ? `voucher:${options.userId == null ? '-' : options.userId}:${String(options.idempotencyKey).slice(0, 120)}` : null;
 
@@ -220,6 +267,7 @@ async function postVoucher(payload, options = {}) {
     }
     await checkPeriod(vDate);
     await checkLedgers(validatedEntries);
+    await checkContra(voucher_type, payload, validatedEntries);
     await checkStock(voucher_type, inventory);
 
     if (!voucher_no) await lockKeys(['voucher-no:' + voucherPrefix(voucher_type)]); // one number series at a time; other series do not wait
@@ -227,9 +275,9 @@ async function postVoucher(payload, options = {}) {
     if (await get('SELECT id FROM vouchers WHERE voucher_no = ?', [vNo])) throw new VoucherConflictError(`Voucher number ${vNo} is already used. Choose another number.`);
 
     const vResult = await run(
-      `INSERT INTO vouchers (voucher_type, voucher_no, date, reference_no, narration, party_ledger_id, total_amount, payment_mode)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [voucher_type, vNo, vDate, reference_no || '', narration || '', party_ledger_id || null, totalDebit, payMode]
+      `INSERT INTO vouchers (voucher_type, voucher_no, date, reference_no, narration, party_ledger_id, total_amount, payment_mode, instrument_date, bank_name, bank_branch)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [voucher_type, vNo, vDate, reference_no || '', narration || '', party_ledger_id || null, totalDebit, payMode, instrument.instrument_date, instrument.bank_name, instrument.bank_branch]
     );
     const voucherId = vResult.lastID;
     await writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_no, validatedEntries, inventory, bill_allocations });
@@ -298,6 +346,7 @@ async function alterVoucher(id, payload, { user = null, ip = null } = {}) {
     await checkPeriod(v.date, 'This voucher'); // a voucher in a locked period stays as it is
     if (payload.date && payload.date !== v.date) await checkPeriod(payload.date, 'The new');
     await checkLedgers(validatedEntries);
+    await checkContra(v.voucher_type, payload, validatedEntries);
 
     const vNo = payload.voucher_no ? String(payload.voucher_no).trim() : v.voucher_no;
     if (vNo !== v.voucher_no && await get('SELECT id FROM vouchers WHERE voucher_no = ? AND id <> ?', [vNo, id])) throw new VoucherConflictError(`Voucher number ${vNo} is already used. Choose another number.`);
@@ -315,8 +364,10 @@ async function alterVoucher(id, payload, { user = null, ip = null } = {}) {
     // ... in with the new ones, through the same code as a new voucher
     const date = payload.date || v.date;
     const payMode = payload.payment_mode !== undefined ? normalizePaymentMode(v.voucher_type, payload.payment_mode) : v.payment_mode;
-    await run('UPDATE vouchers SET voucher_no = ?, date = ?, reference_no = ?, narration = ?, party_ledger_id = ?, total_amount = ?, payment_mode = ? WHERE id = ?',
-      [vNo, date, payload.reference_no != null ? payload.reference_no : v.reference_no, payload.narration != null ? payload.narration : v.narration, partyId || v.party_ledger_id, totalDebit, payMode, id]);
+    const keep = (k) => (payload[k] !== undefined ? payload[k] : v[k]);
+    const instrument = contraDetails(v.voucher_type, { mode: payMode, reference: payload.reference_no != null ? payload.reference_no : v.reference_no, instrument_date: keep('instrument_date'), bank_name: keep('bank_name'), bank_branch: keep('bank_branch') });
+    await run('UPDATE vouchers SET voucher_no = ?, date = ?, reference_no = ?, narration = ?, party_ledger_id = ?, total_amount = ?, payment_mode = ?, instrument_date = ?, bank_name = ?, bank_branch = ? WHERE id = ?',
+      [vNo, date, payload.reference_no != null ? payload.reference_no : v.reference_no, payload.narration != null ? payload.narration : v.narration, partyId || v.party_ledger_id, totalDebit, payMode, instrument.instrument_date, instrument.bank_name, instrument.bank_branch, id]);
     await writeLines(id, { voucher_type: v.voucher_type, voucher_no: vNo, reference_no: payload.reference_no != null ? payload.reference_no : v.reference_no, validatedEntries, inventory, bill_allocations: bills });
     // bills kept: the voucher's own single bill follows the new party amount
     if (bills === undefined && partyAmount != null) {

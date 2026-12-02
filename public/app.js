@@ -1161,11 +1161,13 @@ function openReport(reportType) {
 // ========================================================
 function openVoucherScreen(type = 'Sales') {
   appState.currentVoucherType = type;
+  appState.contraGrid = false;
   appState.editingVoucher = null; // a fresh voucher (Alter sets this again after the form is drawn)
   const typeSel = document.getElementById('v-select-type'); if (typeSel) typeSel.disabled = false;
   showView('view-voucher');
   if (!appState.ledgers || !appState.ledgers.length) {
     loadMasters().then(() => {
+      if (appState.currentVoucherType === 'Contra') resetContraForm();
       populatePartyDropdown();
       if (appState.voucherMode === 'manual') initAccountingVoucherEntries(appState.currentVoucherType);
     });
@@ -1195,6 +1197,7 @@ function openVoucherScreen(type = 'Sales') {
     initAccountingVoucherEntries(type);
   }
   syncPaymentModeUI(type);
+  syncContraUI(type);
 }
 
 function switchVoucherType(type) {
@@ -1245,6 +1248,11 @@ async function openVoucherForAlter(id) {
         if (e.cost_centre_id) tr.querySelector('.entry-cc').value = String(e.cost_centre_id);
       }
       recalculateAccountingTotals();
+      if (v.voucher_type === 'Contra') {
+        appState.currentVoucherType = 'Contra';
+        if ((v.entries || []).length === 2) fillContraFromVoucher(v); else appState.contraGrid = true; // an older contra with more lines keeps the Dr / Cr grid
+        syncContraUI('Contra');
+      }
       if (['Payment', 'Receipt'].includes(v.voucher_type)) {
         appState.currentVoucherType = v.voucher_type;
         syncPaymentModeUI(v.voucher_type); // an older voucher (no mode saved) shows the mode its money ledger implies
@@ -1264,6 +1272,7 @@ function setVoucherMode(mode) {
   const secInv = document.getElementById('section-item-invoice');
   const secMan = document.getElementById('section-accounting-voucher');
 
+  if (typeof syncContraUI === 'function') setTimeout(() => syncContraUI(appState.currentVoucherType), 0); // a contra keeps its own panel whatever mode is set
   if (mode === 'invoice') {
     btnInv.className = 'px-2.5 py-1 rounded text-[11px] font-bold bg-amber-500 text-slate-900 transition';
     btnMan.className = 'px-2.5 py-1 rounded text-[11px] font-semibold text-slate-300 hover:text-white transition';
@@ -1477,6 +1486,85 @@ function recalculateInvoiceTaxes() {
 // ----------------------------------------------------
 // ACCOUNTING VOUCHER (MANUAL DR/CR GRID)
 // ----------------------------------------------------
+// ---- Contra: a transfer between the company's OWN cash and bank accounts (as in TallyPrime). Only Cash-in-hand / Bank Accounts / Bank OD A/c
+// ledgers can be chosen; no party, customer, supplier, invoice or bill is shown. The server enforces the same rules (core/voucherService.js).
+// What each transaction type asks for: [reference label, required], [date label, required] or null, bank label or null, whether it has a branch
+const CONTRA_FIELDS = {
+  Cash: { ref: ['Reference Number', false], date: null, bank: null, branch: false },
+  Cheque: { ref: ['Cheque Number', true], date: ['Cheque Date', true], bank: 'Bank Name', branch: true },
+  'Demand Draft': { ref: ['Demand Draft Number', true], date: ['Demand Draft Date', true], bank: 'Bank Name', branch: true },
+  NEFT: { ref: ['UTR / Transaction Reference', true], date: ['Transaction Date', false], bank: 'Bank Details', branch: false },
+  RTGS: { ref: ['UTR / Transaction Reference', true], date: ['Transaction Date', false], bank: 'Bank Details', branch: false },
+  IMPS: { ref: ['UTR / Transaction Reference', true], date: ['Transaction Date', false], bank: 'Bank Details', branch: false },
+  UPI: { ref: ['UPI Transaction ID', true], date: ['Transaction Date', false], bank: null, branch: false },
+  'Electronic Fund Transfer': { ref: ['Transaction Reference', true], date: ['Transaction Date', false], bank: 'Bank Details', branch: false },
+  'Bank Transfer': { ref: ['Transaction Reference', true], date: ['Transaction Date', false], bank: 'Bank Details', branch: false },
+  Other: { ref: ['Reference Number', false], date: null, bank: null, branch: false }
+};
+const CASH_BANK_GROUP_NAMES = ['Cash-in-hand', 'Bank Accounts', 'Bank OD A/c'];
+function isCashBankLedger(l) {
+  if (!l) return false;
+  if (CASH_BANK_GROUP_NAMES.includes(l.group_name)) return true;
+  let g = (appState.groups || []).find((x) => x.id === l.group_id), n = 0; // a sub-group of the bank / cash groups
+  while (g && n++ < 12) { if (CASH_BANK_GROUP_NAMES.includes(g.name)) return true; const pid = g.parent_id; g = (appState.groups || []).find((x) => x.id === pid); }
+  return false;
+}
+function contraOptions(selectedId, extraId) {
+  const list = (appState.ledgers || []).filter((l) => isCashBankLedger(l) || (extraId && l.id === extraId)); // extraId: a saved voucher's own account, so it can be shown (and refused if it was never allowed)
+  list.sort((a, b) => (a.group_name === 'Cash-in-hand' ? 0 : 1) - (b.group_name === 'Cash-in-hand' ? 0 : 1) || String(a.name).localeCompare(String(b.name)));
+  return list.map((l) => `<option value="${l.id}" ${String(l.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.group_name || '')})</option>`).join('');
+}
+function resetContraForm() {
+  const cash = (appState.ledgers || []).find((l) => l.name === 'Cash' && isCashBankLedger(l)) || (appState.ledgers || []).find((l) => l.group_name === 'Cash-in-hand');
+  const bank = (appState.ledgers || []).find((l) => l.name === 'HDFC Bank Current A/c' && isCashBankLedger(l)) || (appState.ledgers || []).find((l) => l.group_name === 'Bank Accounts');
+  document.getElementById('c-from').innerHTML = contraOptions(cash && cash.id);
+  document.getElementById('c-to').innerHTML = contraOptions(bank && bank.id);
+  ['c-amount', 'c-ref', 'c-date', 'c-bank', 'c-branch'].forEach((i) => { const el = document.getElementById(i); if (el) el.value = ''; });
+  document.getElementById('c-type').value = 'Cash';
+  handleContraTypeChange();
+}
+function handleContraTypeChange() {
+  const type = document.getElementById('c-type').value, cfg = CONTRA_FIELDS[type] || CONTRA_FIELDS.Other;
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !on); };
+  document.getElementById('c-ref-label').textContent = cfg.ref[0] + (cfg.ref[1] ? ' *' : '');
+  show('c-date-wrap', !!cfg.date); if (cfg.date) document.getElementById('c-date-label').textContent = cfg.date[0] + (cfg.date[1] ? ' *' : '');
+  show('c-bank-wrap', !!cfg.bank); if (cfg.bank) document.getElementById('c-bank-label').textContent = cfg.bank;
+  show('c-branch-wrap', cfg.branch);
+  const d = document.getElementById('c-date'); if (cfg.date && d && !d.value) d.value = (document.getElementById('v-date') || {}).value || '';
+}
+function contraPanelActive() { const s = document.getElementById('section-contra'); return !!s && !s.classList.contains('hidden'); }
+function syncContraUI(type) {
+  const sec = document.getElementById('section-contra'); if (!sec) return;
+  const on = type === 'Contra' && !appState.contraGrid;
+  const set = (id, hidden) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', hidden); };
+  if (on) {
+    const wasOn = appState.contraShown;
+    sec.classList.remove('hidden'); appState.contraShown = true;
+    ['section-accounting-voucher', 'section-item-invoice', 'v-party-container', 'bill-alloc-section'].forEach((id) => set(id, true)); // no grid, items, party or bills on a contra
+    const ref = document.getElementById('v-ref'); if (ref && ref.parentElement) ref.parentElement.classList.add('hidden'); // the contra panel has its own reference
+    const modes = document.getElementById('btn-mode-manual'); if (modes && modes.parentElement) modes.parentElement.classList.add('hidden');
+    if (!wasOn || !document.getElementById('c-from').options.length) resetContraForm();
+  } else if (appState.contraShown || !sec.classList.contains('hidden')) {
+    sec.classList.add('hidden'); appState.contraShown = false;
+    set('v-party-container', false); set('bill-alloc-section', false);
+    const ref = document.getElementById('v-ref'); if (ref && ref.parentElement) ref.parentElement.classList.remove('hidden');
+    const modes = document.getElementById('btn-mode-manual'); if (modes && modes.parentElement) modes.parentElement.classList.remove('hidden');
+    const inv = appState.voucherMode === 'invoice';
+    set('section-item-invoice', !inv); set('section-accounting-voucher', inv);
+  }
+}
+function fillContraFromVoucher(v) {
+  const dr = (v.entries || []).find((e) => Number(e.debit_amount) > 0), cr = (v.entries || []).find((e) => Number(e.credit_amount) > 0);
+  document.getElementById('c-to').innerHTML = contraOptions(dr && dr.ledger_id, dr && dr.ledger_id);
+  document.getElementById('c-from').innerHTML = contraOptions(cr && cr.ledger_id, cr && cr.ledger_id);
+  document.getElementById('c-amount').value = dr ? Number(dr.debit_amount) : '';
+  document.getElementById('c-type').value = CONTRA_FIELDS[v.payment_mode] ? v.payment_mode : 'Other';
+  handleContraTypeChange();
+  document.getElementById('c-ref').value = v.reference_no || '';
+  document.getElementById('c-date').value = v.instrument_date || document.getElementById('c-date').value || '';
+  document.getElementById('c-bank').value = v.bank_name || ''; document.getElementById('c-branch').value = v.bank_branch || '';
+}
+
 // ---- Payment mode (Payment and Receipt vouchers): how the money moved. It picks the cash or bank ledger on the money side
 // (Cr of a Payment, Dr of a Receipt), changes what the reference field asks for, and is saved and shown with the voucher.
 const PAYMENT_MODE_REF = {
@@ -1765,9 +1853,10 @@ async function saveVoucherNow(e) {
   const voucherType = document.getElementById('v-select-type').value;
   const voucherNo = document.getElementById('v-no').value;
   const voucherDate = document.getElementById('v-date').value;
-  const referenceNo = document.getElementById('v-ref').value;
+  const isContra = voucherType === 'Contra' && contraPanelActive();
+  const referenceNo = isContra ? document.getElementById('c-ref').value.trim() : document.getElementById('v-ref').value;
   const narration = document.getElementById('v-narration').value;
-  const partyLedgerId = parseInt(document.getElementById('v-party-ledger').value, 10);
+  const partyLedgerId = isContra ? null : parseInt(document.getElementById('v-party-ledger').value, 10);
 
   let entries = [];
   let inventory = [];
@@ -1906,6 +1995,20 @@ async function saveVoucherNow(e) {
       due_date: dueDate
     });
 
+  } else if (voucherType === 'Contra' && contraPanelActive()) {
+    // Contra: Dr = the account the money goes to, Cr = the account it comes from (never a customer, supplier, sale, purchase, income or expense)
+    const from = parseInt(document.getElementById('c-from').value, 10), to = parseInt(document.getElementById('c-to').value, 10), amt = Math.round((parseFloat(document.getElementById('c-amount').value) || 0) * 100) / 100;
+    const type = document.getElementById('c-type').value, cfg = CONTRA_FIELDS[type] || CONTRA_FIELDS.Other;
+    const fromL = appState.ledgers.find((l) => l.id === from), toL = appState.ledgers.find((l) => l.id === to);
+    if (!fromL || !toL) { alert('Choose the account the money comes from and the account it goes to.'); return; }
+    const notOwn = [fromL, toL].filter((l) => !isCashBankLedger(l));
+    if (notOwn.length) { alert(`A contra voucher is only for your own Cash and Bank accounts - customers, suppliers, sales, purchases, income and expenses cannot be used. Not allowed: ${notOwn.map((l) => `${l.name} (${l.group_name})`).join(', ')}.`); return; }
+    if (from === to) { alert('Transfer From and Transfer To must be different accounts.'); return; }
+    if (!(amt > 0)) { alert('Enter the amount to transfer (more than zero).'); return; }
+    if (cfg.ref[1] && !document.getElementById('c-ref').value.trim()) { alert(`${cfg.ref[0]} is required for a ${type} transfer.`); return; }
+    if (cfg.date && cfg.date[1] && !document.getElementById('c-date').value) { alert(`${cfg.date[0]} is required for a ${type} transfer.`); return; }
+    entries.push({ ledger_id: to, debit_amount: amt, credit_amount: 0, particulars: toL.name });
+    entries.push({ ledger_id: from, debit_amount: 0, credit_amount: amt, particulars: fromL.name });
   } else {
     // Manual Accounting Voucher Mode
     const entryRows = document.querySelectorAll('#voucher-entries-tbody tr');
@@ -1943,7 +2046,10 @@ async function saveVoucherNow(e) {
       date: voucherDate,
       reference_no: referenceNo,
       narration: narration,
-      payment_mode: ['Payment', 'Receipt'].includes(voucherType) && appState.voucherMode !== 'invoice' ? ((document.getElementById('v-paymode') || {}).value || null) : null,
+      payment_mode: isContra ? document.getElementById('c-type').value : ['Payment', 'Receipt'].includes(voucherType) && appState.voucherMode !== 'invoice' ? ((document.getElementById('v-paymode') || {}).value || null) : null,
+      ...(isContra ? { instrument_date: document.getElementById('c-date-wrap').classList.contains('hidden') ? null : (document.getElementById('c-date').value || null),
+        bank_name: document.getElementById('c-bank-wrap').classList.contains('hidden') ? null : (document.getElementById('c-bank').value.trim() || null),
+        bank_branch: document.getElementById('c-branch-wrap').classList.contains('hidden') ? null : (document.getElementById('c-branch').value.trim() || null) } : {}),
       party_ledger_id: partyLedgerId,
       entries,
       inventory,

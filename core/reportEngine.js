@@ -153,6 +153,34 @@ const REPORTS = {
       };
     }
   },
+  'contra-register': {
+    title: 'Contra Register',
+    group: 'Accounts',
+    description: 'Transfers between your own cash and bank accounts: from, to, transaction type and instrument.',
+    async build(f) {
+      const params = [];
+      const vs = await all(`SELECT v.id, v.date, v.voucher_no, v.reference_no, v.narration, v.total_amount, v.payment_mode, v.instrument_date, v.bank_name, v.bank_branch
+        FROM vouchers v WHERE v.voucher_type = 'Contra'` + dateClause('v', f, params) + ' ORDER BY v.date ASC, v.id ASC', params);
+      const side = {};
+      if (vs.length) {
+        for (const e of await all(`SELECT e.voucher_id, e.debit_amount, e.credit_amount, l.name FROM ledger_entries e JOIN ledgers l ON l.id = e.ledger_id WHERE e.voucher_id IN (${vs.map(() => '?').join(',')}) ORDER BY e.id`, vs.map((v) => v.id))) {
+          const s = (side[e.voucher_id] = side[e.voucher_id] || { to: [], from: [] });
+          (Number(e.debit_amount) > 0 ? s.to : s.from).push(e.name);
+        }
+      }
+      const rows = vs.map((v) => ({ _voucher_id: v.id, date: v.date, voucher_no: v.voucher_no, from: ((side[v.id] || {}).from || []).join(', '), to: ((side[v.id] || {}).to || []).join(', '),
+        transaction_type: v.payment_mode || '', reference_no: v.reference_no || '', instrument_date: v.instrument_date || '', bank: [v.bank_name, v.bank_branch].filter(Boolean).join(', '), narration: v.narration || '', amount: round2(v.total_amount) }));
+      const tot = sumCols(rows, ['amount']);
+      return {
+        subtitle: period(f),
+        columns: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'voucher_no', label: 'Voucher #' }, { key: 'from', label: 'Transfer from' }, { key: 'to', label: 'Transfer to' },
+          { key: 'transaction_type', label: 'Type' }, { key: 'reference_no', label: 'Reference / instrument' }, { key: 'instrument_date', label: 'Instrument date', type: 'date' }, { key: 'bank', label: 'Bank' },
+          { key: 'narration', label: 'Narration' }, { key: 'amount', label: 'Amount', type: 'money' }],
+        rows, totals: tot,
+        kpis: [{ label: 'Transfers', value: rows.length }, { label: 'Total moved', value: inr(tot.amount) }]
+      };
+    }
+  },
   'cash-book': { title: 'Cash Book', group: 'Accounts', description: 'Cash receipts and payments with the running balance.', build: (f) => moneyBook(f, ['Cash-in-hand'], 'Cash Book') },
   'bank-book': { title: 'Bank Book', group: 'Accounts', description: 'Bank receipts and payments with the running balance.', build: (f) => moneyBook(f, ['Bank Accounts', 'Bank OD A/c'], 'Bank Book') },
   // ---------------- QUOTATIONS ----------------
