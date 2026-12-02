@@ -145,6 +145,7 @@ async function main() {
     await home();
   };
   const manual = (type) => async () => {
+    if (type === 'Contra') { await setv('#c-amount', '250'); return; } // the Contra screen is a transfer panel (cash to bank by default), not a Dr/Cr grid
     if (type === 'Journal') { await rowSet('Dr', 0, 100); await rowSet('Cr', 0, 100); } else { await rowSet('Dr', 0, 250); await rowSet('Cr', 0, 250); }
   };
   await run("openVoucherScreen('Payment')", 1200);

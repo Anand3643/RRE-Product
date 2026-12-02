@@ -343,8 +343,9 @@ async function runTests() {
   // TEST 7: Double-Entry Transaction Recording
   console.log('\n--- 7. Double-Entry Accounting Engine Verification (Pillars 1 & 6) ---');
   try {
-    const cashLedger = await get("SELECT id FROM ledgers WHERE name LIKE '%Cash%' LIMIT 1");
-    const bankLedger = await get("SELECT id FROM ledgers WHERE name LIKE '%Bank%' LIMIT 1");
+    // a contra moves money between the company's own cash and bank accounts: pick them by group, not by a word in the name
+    const cashLedger = await get("SELECT l.id FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE g.name = 'Cash-in-hand' ORDER BY l.id LIMIT 1");
+    const bankLedger = await get("SELECT l.id FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE g.name = 'Bank Accounts' ORDER BY l.id LIMIT 1");
 
     if (cashLedger && bankLedger) {
       const contraVoucher = {
