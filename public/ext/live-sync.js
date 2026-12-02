@@ -119,8 +119,8 @@
         res.clone().json().then((b) => {
           if (b && b.success === false) showStatus('failed', 'Not saved: ' + (b.error || 'the server refused the change.'));
           else if (b && b.pending_approval) showStatus('saved', 'Sent for approval');
-          else if (!pending) showStatus('saved', 'Saved ✓');
-        }).catch(() => { if (!pending) showStatus('saved', 'Saved ✓'); });
+          else if (!pending) showStatus('saved', 'Saved successfully ✓');
+        }).catch(() => { if (!pending) showStatus('saved', 'Saved successfully ✓'); });
       } else {
         res.clone().json().then((b) => {
           if (b && b.code === 'ROW_CONFLICT') { showStatus('failed', 'Not saved: changed on another device. Latest version loaded.'); conflictRefresh(); }

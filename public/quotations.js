@@ -305,6 +305,7 @@ async function openQuotationEditor(id = null) {
       set('qe-customer-name', q.customer_name || q.party_name);
       set('qe-phone', q.customer_phone); set('qe-email', q.customer_email); set('qe-gstin', q.customer_gstin);
       set('qe-address', q.billing_address); set('qe-pos', String(q.place_of_supply_code || companyStateCode()).padStart(2, '0'));
+      document.getElementById('qe-form').dataset.status = q.status || ''; // Alt+S saves with the status it has (never marks it sent)
       set('qe-no', q.quote_no); set('qe-date', q.date); set('qe-expiry', q.expiry_date); set('qe-followup', q.next_followup_date);
       set('qe-ref', q.reference_no); set('qe-salesperson', q.salesperson); set('qe-subject', q.subject);
       set('qe-notes', q.customer_notes); set('qe-terms', q.terms); set('qe-discount', q.discount_pct || 0); set('qe-shipping', q.shipping_charges || 0);

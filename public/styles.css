@@ -754,3 +754,7 @@ section[id^="view-"]:not(.hidden) {
 .pl-drill:hover, .pl-drill:focus-visible { color: #4338ca; background: rgba(99, 102, 241, .10); border-bottom-style: solid; outline: none; }
 .pl-drill:focus-visible { box-shadow: 0 0 0 2px rgba(99, 102, 241, .45); }
 [data-au="dark"] .pl-drill:hover, [data-au="dark"] .pl-drill:focus-visible { color: #c7d2fe; background: rgba(129, 140, 248, .16); }
+
+
+/* Alt + S saves the form (ext/nav.js marks the Save button of each form): "Save (Alt + S)", drawn here so the button's own text is untouched */
+button[data-alts]::after { content: " (Alt + S)"; font-weight: 500; font-size: .85em; opacity: .85; white-space: nowrap; }

@@ -260,13 +260,23 @@
     return [...root.querySelectorAll('button[type="submit"], button:not([type])')]
       .filter((b) => !b.disabled && isVisible(b) && b.type !== 'button' && b.type !== 'reset');
   }
+  // The button Alt+S presses: the plain Save of the form. Where a form also has a button that commits more (Save & Mark Sent, Publish ...),
+  // that one is never chosen: Alt+S must not send or publish anything the person did not ask for.
+  const COMMITS_RE = /\b(send|sent|publish|mark|post|accept)\b/i;
   function pickSubmitButton(buttons) {
-    return buttons.find((b) => b.dataset.status === 'Sent' || b.dataset.st === 'published')
-      || buttons.find((b) => SAVE_LABEL_RE.test((b.textContent || '').trim()))
+    const label = (b) => (b.textContent || '').replace(/\s+/g, ' ').trim();
+    return buttons.find((b) => /^save\b/i.test(label(b)) && !COMMITS_RE.test(label(b)))
+      || buttons.find((b) => SAVE_LABEL_RE.test(label(b)) && !COMMITS_RE.test(label(b)) && !b.dataset.status)
+      || buttons.find((b) => SAVE_LABEL_RE.test(label(b)))
       || buttons[0] || null;
   }
   function triggerFormSave(form) {
     if (!form || form.matches(NOSAVE_SEL)) return false;
+    if (form.id === 'qe-form' && typeof window.handleSaveQuotation === 'function') { // a quotation: saved as a draft (a new one) or with the status it has; never marked sent
+      if (form.reportValidity && !form.reportValidity()) return true;
+      window.handleSaveQuotation({ preventDefault() {} }, form.dataset.status || 'Draft');
+      return true;
+    }
     const btn = pickSubmitButton(submitButtonsOf(form));
     if (form.requestSubmit) {
       try { form.requestSubmit(btn || undefined); return true; } catch (e) { /* fallback below */ }
@@ -346,8 +356,31 @@
     if (e.isComposing || e.repeat) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // a save is already on its way (this key pressed twice, or the Save button just clicked): wait for the server's answer, never save twice
+    try { if (window.RRESync && window.RRESync.status().pending > 0) return; } catch (err) { /* no live status: the forms guard themselves */ }
+    if (Date.now() - lastAltS < 700) return;
+    lastAltS = Date.now();
     saveActive();
   }, true);
+  let lastAltS = 0;
+
+  // The Save buttons say so: "Save (Alt + S)". Drawn by CSS (button[data-alts]::after), so the button's own text - and anything that reads
+  // it - stays exactly as it was.
+  function markSaveButtons() {
+    document.querySelectorAll('form').forEach((form) => {
+      if (form.matches(NOSAVE_SEL) || form.closest(NOSAVE_SEL)) return;
+      const all = [...form.querySelectorAll('button[type="submit"], button:not([type])')].filter((b) => b.type !== 'button' && b.type !== 'reset');
+      const btn = pickSubmitButton(all);
+      if (btn && !btn.hasAttribute('data-alts') && SAVE_LABEL_RE.test((btn.textContent || '').trim())) {
+        btn.setAttribute('data-alts', '');
+        if (!/alt\s*\+\s*s/i.test(btn.title || '')) btn.title = (btn.title ? btn.title + ' - ' : '') + 'Save (Alt + S)';
+      }
+    });
+  }
+  let markTimer = 0;
+  const markSoon = () => { if (!markTimer) markTimer = setTimeout(() => { markTimer = 0; try { markSaveButtons(); } catch (e) { /* decoration only */ } }, 150); };
+  new MutationObserver(markSoon).observe(document.documentElement, { subtree: true, childList: true });
+  markSoon();
 
   // ------------------------------------------------------------------------------------------------ the browser's Back button
   // While there is somewhere to go back to inside the application, one history entry stands for "back one level".
