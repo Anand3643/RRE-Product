@@ -245,6 +245,110 @@
     back();
   }, true);
 
+  // ------------------------------------------------------------------------------------------------ Alt+S: save everywhere
+  const NOSAVE_SEL = '#form-ai-workspace-prompt, #ins-form, #sp-form, [role="search"], [data-rre-nosave]';
+  const SAVE_LABEL_RE = /^(save|accept|create|update|confirm|send|apply|post|import|submit)\b/i;
+  const SKIP_MODAL_SAVE = new Set(['goToModal', 'omniSearchModal', 'ddModal', 'voucherDetailModal', 'masterCreateModal', 'masterAlterModal', 'accessDeniedModal']);
+
+  function isVisible(el) {
+    if (!el || !el.isConnected || el.hidden) return false;
+    if (el.closest('.hidden, [hidden]')) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
+  }
+  function submitButtonsOf(root) {
+    return [...root.querySelectorAll('button[type="submit"], button:not([type])')]
+      .filter((b) => !b.disabled && isVisible(b) && b.type !== 'button' && b.type !== 'reset');
+  }
+  function pickSubmitButton(buttons) {
+    return buttons.find((b) => b.dataset.status === 'Sent' || b.dataset.st === 'published')
+      || buttons.find((b) => SAVE_LABEL_RE.test((b.textContent || '').trim()))
+      || buttons[0] || null;
+  }
+  function triggerFormSave(form) {
+    if (!form || form.matches(NOSAVE_SEL)) return false;
+    const btn = pickSubmitButton(submitButtonsOf(form));
+    if (form.requestSubmit) {
+      try { form.requestSubmit(btn || undefined); return true; } catch (e) { /* fallback below */ }
+    }
+    if (!form.reportValidity || form.reportValidity()) {
+      form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    }
+    return true;
+  }
+  function triggerButtonSave(root) {
+    const btns = [...root.querySelectorAll('button:not(:disabled)')].filter((b) => isVisible(b));
+    const btn = btns.find((b) => b.matches('.btn.primary, .aic-btn-success, [data-save]'))
+      || btns.find((b) => SAVE_LABEL_RE.test((b.textContent || '').trim()));
+    if (!btn) return false;
+    btn.click();
+    return true;
+  }
+  function saveActive() {
+    const top = topLayer();
+    if (top) {
+      if (top.id === 'sp-app' || top.id === 'pt-app') {
+        const scope = top.querySelector('.ov') || top;
+        const form = [...scope.querySelectorAll('form')].find((f) => isVisible(f) && !f.matches(NOSAVE_SEL));
+        return form ? triggerFormSave(form) : triggerButtonSave(scope);
+      }
+      if (top.id === 'um-dlg') return triggerFormSave(top.querySelector('form'));
+      if (top.id === 'um-root') {
+        const apply = document.getElementById('um-mig-apply');
+        if (apply && !apply.disabled && isVisible(apply)) { apply.click(); return true; }
+        return false;
+      }
+      if (top.id === 'sp-panel') {
+        const form = top.querySelector('#sp-tform, #sp-fform') || [...top.querySelectorAll('form')].find((f) => isVisible(f) && !f.matches(NOSAVE_SEL));
+        return form ? triggerFormSave(form) : false;
+      }
+      if (top.id === 'vx-panel') {
+        const sv = top.querySelector('.vx-save:not(:disabled)');
+        if (sv && isVisible(sv)) { sv.click(); return true; }
+        return false;
+      }
+      if (top.id === 'ai-copilot-drawer') {
+        const sv = [...top.querySelectorAll('.aic-btn-success:not(:disabled)')].reverse().find(isVisible);
+        if (sv) { sv.click(); return true; }
+        return false;
+      }
+      if (SKIP_MODAL_SAVE.has(top.id)) return false;
+      if (top.id === 'aiDocParserModal') {
+        const sv = [...top.querySelectorAll('button:not(:disabled)')].find((b) => isVisible(b) && /save to books/i.test(b.textContent || ''));
+        if (sv) { sv.click(); return true; }
+      }
+      const form = [...top.querySelectorAll('form')].find((f) => isVisible(f) && !f.matches(NOSAVE_SEL));
+      return form ? triggerFormSave(form) : triggerButtonSave(top);
+    }
+    const cur = appView();
+    if (!cur || cur === 'view-gateway') return false;
+    if (cur === 'view-voucher') return triggerFormSave(document.getElementById('form-voucher'));
+    if (cur === 'view-quotation-editor') return triggerFormSave(document.getElementById('qe-form'));
+    if (cur === 'view-doc-import') {
+      const imp = document.getElementById('di-import');
+      if (imp && !imp.disabled && isVisible(imp)) { imp.click(); return true; }
+      return false;
+    }
+    const sec = document.getElementById(cur);
+    if (!sec) return false;
+    const focusedForm = document.activeElement && document.activeElement.closest ? document.activeElement.closest('form') : null;
+    const form = (focusedForm && sec.contains(focusedForm) && !focusedForm.matches(NOSAVE_SEL) && focusedForm)
+      || [...sec.querySelectorAll('form')].find((f) => isVisible(f) && !f.matches(NOSAVE_SEL));
+    if (form) return triggerFormSave(form);
+    const saveBtn = sec.querySelector('[data-save]:not(:disabled)');
+    if (saveBtn && isVisible(saveBtn)) { saveBtn.click(); return true; }
+    return false;
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key !== 's' && e.key !== 'S') return;
+    if (e.isComposing || e.repeat) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    saveActive();
+  }, true);
+
   // ------------------------------------------------------------------------------------------------ the browser's Back button
   // While there is somewhere to go back to inside the application, one history entry stands for "back one level".
   let guard = false;
@@ -257,7 +361,7 @@
   });
 
   window.RRENav = {
-    back, closeTop, isDirty, clean, topLayer,
+    back, closeTop, save: saveActive, isDirty, clean, topLayer,
     depth: () => stack.length,
     trail: () => stack.map((s) => s.view).concat(here ? [here.view] : [])
   };
