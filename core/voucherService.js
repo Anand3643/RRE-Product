@@ -8,6 +8,15 @@ class VoucherValidationError extends Error {}
 /** The voucher number is already used (HTTP 409). */
 class VoucherConflictError extends Error {}
 
+const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card', 'Other'];
+/** How a Payment / Receipt was made (empty for every other voucher type and for older vouchers). A name outside the list is refused. */
+function normalizePaymentMode(voucherType, mode) {
+  if (!['Payment', 'Receipt'].includes(voucherType) || mode == null || mode === '') return null;
+  const m = PAYMENT_MODES.find((x) => x.toLowerCase() === String(mode).trim().toLowerCase());
+  if (!m) throw new VoucherValidationError(`Payment mode must be one of: ${PAYMENT_MODES.join(', ')}.`);
+  return m;
+}
+
 const round2 = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
 const paise = (n) => Math.round((parseFloat(n) || 0) * 100); // exact integer arithmetic for the balance check
 
@@ -197,6 +206,7 @@ async function writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_
 async function postVoucher(payload, options = {}) {
   const { voucher_type, voucher_no, date, reference_no, narration, party_ledger_id, inventory, bill_allocations } = payload;
   const { validatedEntries, totalDebit } = validateLines(payload);
+  const payMode = normalizePaymentMode(voucher_type, payload.payment_mode);
   const vDate = date || new Date().toISOString().split('T')[0];
   const idemKey = options.idempotencyKey ? `voucher:${options.userId == null ? '-' : options.userId}:${String(options.idempotencyKey).slice(0, 120)}` : null;
 
@@ -217,9 +227,9 @@ async function postVoucher(payload, options = {}) {
     if (await get('SELECT id FROM vouchers WHERE voucher_no = ?', [vNo])) throw new VoucherConflictError(`Voucher number ${vNo} is already used. Choose another number.`);
 
     const vResult = await run(
-      `INSERT INTO vouchers (voucher_type, voucher_no, date, reference_no, narration, party_ledger_id, total_amount)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [voucher_type, vNo, vDate, reference_no || '', narration || '', party_ledger_id || null, totalDebit]
+      `INSERT INTO vouchers (voucher_type, voucher_no, date, reference_no, narration, party_ledger_id, total_amount, payment_mode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [voucher_type, vNo, vDate, reference_no || '', narration || '', party_ledger_id || null, totalDebit, payMode]
     );
     const voucherId = vResult.lastID;
     await writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_no, validatedEntries, inventory, bill_allocations });
@@ -304,8 +314,9 @@ async function alterVoucher(id, payload, { user = null, ip = null } = {}) {
 
     // ... in with the new ones, through the same code as a new voucher
     const date = payload.date || v.date;
-    await run('UPDATE vouchers SET voucher_no = ?, date = ?, reference_no = ?, narration = ?, party_ledger_id = ?, total_amount = ? WHERE id = ?',
-      [vNo, date, payload.reference_no != null ? payload.reference_no : v.reference_no, payload.narration != null ? payload.narration : v.narration, partyId || v.party_ledger_id, totalDebit, id]);
+    const payMode = payload.payment_mode !== undefined ? normalizePaymentMode(v.voucher_type, payload.payment_mode) : v.payment_mode;
+    await run('UPDATE vouchers SET voucher_no = ?, date = ?, reference_no = ?, narration = ?, party_ledger_id = ?, total_amount = ?, payment_mode = ? WHERE id = ?',
+      [vNo, date, payload.reference_no != null ? payload.reference_no : v.reference_no, payload.narration != null ? payload.narration : v.narration, partyId || v.party_ledger_id, totalDebit, payMode, id]);
     await writeLines(id, { voucher_type: v.voucher_type, voucher_no: vNo, reference_no: payload.reference_no != null ? payload.reference_no : v.reference_no, validatedEntries, inventory, bill_allocations: bills });
     // bills kept: the voucher's own single bill follows the new party amount
     if (bills === undefined && partyAmount != null) {

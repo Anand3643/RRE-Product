@@ -1194,6 +1194,7 @@ function openVoucherScreen(type = 'Sales') {
   } else {
     initAccountingVoucherEntries(type);
   }
+  syncPaymentModeUI(type);
 }
 
 function switchVoucherType(type) {
@@ -1244,6 +1245,11 @@ async function openVoucherForAlter(id) {
         if (e.cost_centre_id) tr.querySelector('.entry-cc').value = String(e.cost_centre_id);
       }
       recalculateAccountingTotals();
+      if (['Payment', 'Receipt'].includes(v.voucher_type)) {
+        appState.currentVoucherType = v.voucher_type;
+        syncPaymentModeUI(v.voucher_type); // an older voucher (no mode saved) shows the mode its money ledger implies
+        if (v.payment_mode) { set('v-paymode', v.payment_mode); updateRefLabel(v.payment_mode); }
+      }
     }
     appState.editingVoucher = { id: v.id, voucher_no: v.voucher_no, voucher_type: v.voucher_type, keep_stock: !!inv.length && appState.voucherMode !== 'invoice' };
     const typeSel = document.getElementById('v-select-type'); if (typeSel) typeSel.disabled = true; // an alteration keeps the type
@@ -1471,6 +1477,55 @@ function recalculateInvoiceTaxes() {
 // ----------------------------------------------------
 // ACCOUNTING VOUCHER (MANUAL DR/CR GRID)
 // ----------------------------------------------------
+// ---- Payment mode (Payment and Receipt vouchers): how the money moved. It picks the cash or bank ledger on the money side
+// (Cr of a Payment, Dr of a Receipt), changes what the reference field asks for, and is saved and shown with the voucher.
+const PAYMENT_MODE_REF = {
+  Cash: ['Reference / Bill No', 'e.g. receipt book no.'], 'Bank Transfer': ['UTR / Transaction Ref', 'NEFT / RTGS / IMPS reference'], UPI: ['UPI Transaction ID', 'UPI reference (UTR)'],
+  Cheque: ['Cheque No.', 'Cheque number'], Card: ['Card Slip / Txn No.', 'Card transaction number'], Other: ['Reference / Bill No', 'e.g. PO-8842 / INV-01']
+};
+const isCashLedger = (l) => !!l && l.group_name === 'Cash-in-hand';
+const isBankLedger = (l) => !!l && (l.group_name === 'Bank Accounts' || l.group_name === 'Bank OD A/c');
+function moneyRow() {
+  const side = appState.currentVoucherType === 'Payment' ? 'Cr' : appState.currentVoucherType === 'Receipt' ? 'Dr' : null;
+  return side ? [...document.querySelectorAll('#voucher-entries-tbody tr')].find((tr) => tr.querySelector('.entry-type').value === side) || null : null;
+}
+function ledgerOfRow(row) { return row ? appState.ledgers.find((x) => String(x.id) === String(row.querySelector('.entry-ledger').value)) : null; }
+function updateRefLabel(mode) {
+  const [label, hint] = PAYMENT_MODE_REF[mode] || PAYMENT_MODE_REF.Other;
+  const lb = document.getElementById('v-ref-label'), ref = document.getElementById('v-ref');
+  if (lb) lb.textContent = label;
+  if (ref) ref.placeholder = hint;
+}
+function syncPaymentModeUI(type) {
+  const wrap = document.getElementById('v-paymode-wrap'); if (!wrap) return;
+  const on = ['Payment', 'Receipt'].includes(type) && appState.voucherMode !== 'invoice';
+  wrap.classList.toggle('hidden', !on);
+  const tb = document.getElementById('voucher-entries-tbody');
+  if (tb && !tb.__payMode) { // choosing the cash / bank ledger by hand sets the mode to match
+    tb.__payMode = true;
+    tb.addEventListener('change', (e) => {
+      if (!e.target.classList || !e.target.classList.contains('entry-ledger') || e.target.closest('tr') !== moneyRow()) return;
+      const l = ledgerOfRow(e.target.closest('tr')), sel = document.getElementById('v-paymode'); if (!sel || !l) return;
+      if (isCashLedger(l)) sel.value = 'Cash'; else if (isBankLedger(l) && sel.value === 'Cash') sel.value = 'Bank Transfer';
+      updateRefLabel(sel.value);
+    });
+  }
+  if (!on) { updateRefLabel('Other'); return; }
+  const sel = document.getElementById('v-paymode');
+  sel.value = isCashLedger(ledgerOfRow(moneyRow())) ? 'Cash' : 'Bank Transfer'; // a new voucher: the mode follows the ledger already chosen
+  updateRefLabel(sel.value);
+}
+function handlePaymentModeChange() {
+  const mode = document.getElementById('v-paymode').value;
+  updateRefLabel(mode);
+  const row = moneyRow(); if (!row || mode === 'Other') return;
+  const sel = row.querySelector('.entry-ledger'), cur = ledgerOfRow(row);
+  const want = mode === 'Cash'
+    ? (isCashLedger(cur) ? cur : appState.ledgers.find((l) => l.name === 'Cash') || appState.ledgers.find(isCashLedger))
+    : (isBankLedger(cur) ? cur : appState.ledgers.find((l) => l.name === 'HDFC Bank Current A/c') || appState.ledgers.find(isBankLedger));
+  if (want) sel.value = String(want.id);
+}
+
 function initAccountingVoucherEntries(type) {
   const tbody = document.getElementById('voucher-entries-tbody');
   tbody.innerHTML = '';
@@ -1499,6 +1554,7 @@ function initAccountingVoucherEntries(type) {
     addDoubleEntryRow('Dr', '', 0);
     addDoubleEntryRow('Cr', '', 0);
   }
+  syncPaymentModeUI(type);
 }
 
 function addDoubleEntryRow(defaultType = 'Dr', defaultLedger = '', defaultAmt = 0) {
@@ -1887,6 +1943,7 @@ async function saveVoucherNow(e) {
       date: voucherDate,
       reference_no: referenceNo,
       narration: narration,
+      payment_mode: ['Payment', 'Receipt'].includes(voucherType) && appState.voucherMode !== 'invoice' ? ((document.getElementById('v-paymode') || {}).value || null) : null,
       party_ledger_id: partyLedgerId,
       entries,
       inventory,
@@ -2248,7 +2305,7 @@ function renderDaybook() {
     html += `<tr data-vid="${v.id}" data-drill="voucher:${Number(v.id)}" class="hover:bg-slate-50 cursor-pointer">
         <td class="p-2 text-center font-mono text-slate-600">${formatDateDisplay(v.date)}</td>
         <td class="p-2 font-mono font-bold text-blue-700">${escapeHtml(v.voucher_no)}</td>
-        <td class="p-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${getVoucherBadgeColor(v.voucher_type)}">${escapeHtml(v.voucher_type)}</span></td>
+        <td class="p-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${getVoucherBadgeColor(v.voucher_type)}">${escapeHtml(v.voucher_type)}</span>${v.payment_mode ? `<div class="text-[9px] text-slate-500 mt-0.5">${escapeHtml(v.payment_mode)}</div>` : ''}</td>
         <td class="p-2 text-slate-800 font-medium">${escapeHtml(v.party_name || (lines[0] && lines[0].ledger_name) || '-')}</td>
         <td class="p-2 text-slate-500">${detailed ? '' : lines.map((e) => escapeHtml(e.ledger_name)).join(', ')}</td>
         <td class="p-2 text-right font-mono font-bold text-slate-900">${formatCurrency(dr)}</td>

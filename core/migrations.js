@@ -733,6 +733,12 @@ const MIGRATIONS = [
        )`,
       'CREATE INDEX IF NOT EXISTS idx_support_unanswered ON support_unanswered(status, normalized)'
     ]
+  },
+  {
+    id: '030_voucher_payment_mode',
+    description: 'Payment and Receipt vouchers record how the money moved (Cash, Bank Transfer, UPI, Cheque, Card, Other). Additive only. PostgreSQL: 014_voucher_payment_mode.sql',
+    sqliteOnly: true,
+    statements: ['ALTER TABLE vouchers ADD COLUMN payment_mode TEXT']
   }
 ];
 
