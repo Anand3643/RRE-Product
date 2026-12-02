@@ -38,6 +38,7 @@ async function main() {
     r.on('error', reject); if (data) r.write(data); r.end();
   });
   const admin = createSessionToken({ id: 1, username: 'admin', role: 'Owner' });
+  await api('POST', '/api/auth/setup', null, { password: 'Setup-Pw-2026!x' }); // the first-run step a person does on a new installation (the fixed test company is one)
   await api('POST', '/api/auth/users', admin, { full_name: 'Mode Admin', username: 'mode.admin', role: 'Owner', password: 'Mode-Pw-2026!x', email: 'mode@example.test' });
   let la = (await api('POST', '/api/auth/login', null, { username: 'mode.admin', password: 'Mode-Pw-2026!x' })).data;
   if (la.must_change_password) { await api('POST', '/api/auth/change-password', la.token, { current_password: 'Mode-Pw-2026!x', new_password: 'Mode-Pw-2027!x' }); la = (await api('POST', '/api/auth/login', null, { username: 'mode.admin', password: 'Mode-Pw-2027!x' })).data; }

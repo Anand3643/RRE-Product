@@ -40,6 +40,7 @@ async function main() {
   });
   // a customer with a portal login and one invoice
   const admin = createSessionToken({ id: 1, username: 'admin', role: 'Owner' });
+  await api('POST', '/api/auth/setup', null, { password: 'Setup-Pw-2026!x' }); // the first-run step a person does on a new installation (the fixed test company is one)
   await run("DELETE FROM users WHERE role = 'Customer'");
   const c = (await api('POST', '/api/inv/customers', admin, { name: 'Browser Customer', state_code: '33' })).data;
   await api('POST', '/api/inv/portal-users', admin, { party_id: c.id, username: 'browser.buyer', password: 'Browser-Pw-2026!' });

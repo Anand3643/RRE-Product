@@ -36,17 +36,19 @@ dbPath = path.resolve(dataDir, 'company.db');
 // If the original company's database is missing or empty, copy a pre-seeded one from candidate resources
 // (not with the central database: there, no SQLite file is ever used, so none is made on the server's disk - except in the
 // PostgreSQL TEST mode RRE_PG_IMPORT_SQLITE=1, which loads this prepared copy into the test database)
-// A NEW installation starts with an empty company of its own: an existing database is copied in ONLY
-//  - when RRE_SEED_DB names one explicitly, or
-//  - for the automated tests (RRE_DATA_DIR = a throwaway test folder, never in the installed app), from the developer's data/100000.
-// (The installed app used to copy whatever database was bundled next to it: the business data and user accounts of the computer the
-// installer was built on.)
-const seedAllowed = !!process.env.RRE_SEED_DB || (singleFolderMode && !paths.isPackaged);
+// A NEW installation starts with an empty company of its own: an existing database is copied in ONLY when RRE_SEED_DB names one
+// explicitly. (The installed app used to copy whatever database was bundled next to it: the business data and user accounts of the
+// computer the installer was built on.)
+// The automated tests (RRE_DATA_DIR = a throwaway test folder, never in the installed app) start from the FIXED TEST COMPANY: the
+// built-in demo company that seedTallyMasters() creates - the same masters and sample vouchers every time, whatever the developer has
+// entered in his own books. They never copy data/100000 (that is real business data, and it grows). RRE_DEMO_DATA=0 gives an empty one.
+if (singleFolderMode && !paths.isPackaged && !process.env.RRE_SEED_DB && process.env.RRE_DEMO_DATA === undefined) process.env.RRE_DEMO_DATA = '1';
+const seedAllowed = !!process.env.RRE_SEED_DB;
 const needsSeed = seedAllowed && (process.env.RRE_DB !== 'postgres' || process.env.RRE_PG_IMPORT_SQLITE === '1') && activeCompany === paths.DEFAULT_COMPANY && (!fs.existsSync(dbPath) || (fs.existsSync(dbPath) && fs.statSync(dbPath).size < 1000));
 if (needsSeed) {
   const candidateSeeds = process.env.RRE_SEED_DB
     ? [path.resolve(process.env.RRE_SEED_DB)]
-    : [path.join(__dirname, '..', 'data', '100000', 'company.db')];
+    : [];
 
   for (const seedCandidate of candidateSeeds) {
     if (fs.existsSync(seedCandidate) && path.resolve(seedCandidate) !== dbPath) {

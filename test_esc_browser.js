@@ -38,6 +38,7 @@ async function main() {
     r.on('error', reject); if (data) r.write(data); r.end();
   });
   const admin = createSessionToken({ id: 1, username: 'admin', role: 'Owner' });
+  await api('POST', '/api/auth/setup', null, { password: 'Setup-Pw-2026!x' }); // the first-run step a person does on a new installation (the fixed test company is one)
   const cust = await get("SELECT l.name FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE g.name = 'Sundry Debtors' ORDER BY l.id LIMIT 1");
   const p1 = await api('POST', '/api/voice/execute', admin, { text: `create sales invoice to ${cust.name} for 10000 plus 18% gst` });
   const s1 = await api('POST', '/api/voice/execute', admin, { confirm_token: p1.data.action.token });

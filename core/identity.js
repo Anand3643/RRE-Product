@@ -111,17 +111,22 @@ async function preload() {
   await upgradeSelfRegistered();
 }
 /** Re-reads every cached account (called after any write to the users table made outside this module). */
-let refreshing = null;
+let refreshing = null, refreshAgain = false;
 function refreshAll() {
-  if (refreshing) return refreshing;
+  // a change made while a pass is running (an account deactivated a moment after another write) must not be lost: one more pass follows
+  if (refreshing) { refreshAgain = true; return refreshing; }
   refreshing = (async () => {
+    await null; // never finish before `refreshing` is assigned below (with nothing cached the loop has no await: the flag stayed set for ever and every later refresh was skipped)
     try {
-      for (const id of [...state.users.keys()]) {
-        const before = state.users.get(id), u = await refreshUser(id), after = state.users.get(id);
-        if (!u) for (const [sid, x] of [...state.sessions]) if (x.userId === id) state.sessions.delete(sid);
-        if (!before || !after || before.status !== after.status || before.role !== after.role) { if (!after || after.status !== 'Active') await revokeUserSessions(id, 'deactivated').catch(() => {}); changed(id); }
-      }
-    } catch (e) { /* ignore */ } finally { refreshing = null; }
+      do {
+        refreshAgain = false;
+        for (const id of [...state.users.keys()]) {
+          const before = state.users.get(id), u = await refreshUser(id), after = state.users.get(id);
+          if (!u) for (const [sid, x] of [...state.sessions]) if (x.userId === id) state.sessions.delete(sid);
+          if (!before || !after || before.status !== after.status || before.role !== after.role) { if (!after || after.status !== 'Active') await revokeUserSessions(id, 'deactivated').catch(() => {}); changed(id); }
+        }
+      } while (refreshAgain);
+    } catch (e) { /* ignore */ } finally { refreshing = null; refreshAgain = false; }
   })();
   return refreshing;
 }

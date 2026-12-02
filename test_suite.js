@@ -55,7 +55,8 @@ async function runTests() {
     assert(comp && comp.name, 'Company info loaded', comp?.name);
 
     const userCount = await get('SELECT count(*) as count FROM users');
-    assert(userCount.count >= 6, 'All 6 security user profiles exist in DB', `Count: ${userCount.count}`);
+    // no demo accounts are shipped: a company starts with its administrator only (the other roles are created by the administrator)
+    assert(userCount.count >= 1, 'The administrator account exists in the DB', `Count: ${userCount.count}`);
 
     const ledgerCount = await get('SELECT count(*) as count FROM ledgers');
     assert(ledgerCount.count > 0, 'Statutory Chart of Accounts ledgers seeded', `Count: ${ledgerCount.count}`);

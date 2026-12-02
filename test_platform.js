@@ -34,7 +34,12 @@ async function main() {
   // Give the test accounts strong passwords of their own (old demo passwords now force a password change at login)
   const { hashPassword } = require('./core/security');
   const PW = { admin: 'Admin#Test-2026a', viewer: 'Viewer#Test-2026a', dataentry: 'Clerk#Test-2026a', accountant: 'Acct#Test-2026a', auditor: 'Audit#Test-2026a' };
-  for (const [u, p] of Object.entries(PW)) await dbm.run('UPDATE users SET password = ?, must_change_password = 0, password_changed_at = ? WHERE username = ?', [hashPassword(p), new Date().toISOString(), u]);
+  // the fixed test company has only the administrator (no demo accounts are shipped): this test creates the other accounts it needs
+  const ROLE = { admin: 'Owner', viewer: 'Viewer', dataentry: 'Data Entry', accountant: 'Accountant', auditor: 'Auditor' };
+  for (const [u, p] of Object.entries(PW)) {
+    if (!(await dbm.get('SELECT id FROM users WHERE username = ?', [u]))) await dbm.run("INSERT INTO users (username, password, full_name, role, email, status, must_change_password) VALUES (?, ?, ?, ?, ?, 'Active', 0)", [u, hashPassword(p), `${u} (test)`, ROLE[u], `${u}@example.test`]);
+    await dbm.run('UPDATE users SET password = ?, must_change_password = 0, password_changed_at = ? WHERE username = ?', [hashPassword(p), new Date().toISOString(), u]);
+  }
   const info = await startServer(0 + 4600 + Math.floor(Math.random() * 300), '127.0.0.1');
   const base = `http://${info.host}:${info.port}`;
 
