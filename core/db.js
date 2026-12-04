@@ -1503,6 +1503,7 @@ async function resetCleanCompany(opts = {}) {
   await run('DELETE FROM inventory_entries');
   await run('DELETE FROM ledger_entries');
   await run('DELETE FROM vouchers');
+  await run('DELETE FROM voucher_number_counters').catch(() => {}); // empty books start their numbering again
   await run('DELETE FROM stock_items');
   await run('DELETE FROM ledgers');
   if (opts.fresh) { // a new installation: no sample warehouses, cost centres or stock groups either
@@ -1591,6 +1592,7 @@ async function loadDemoCompany() {
   await run('DELETE FROM inventory_entries');
   await run('DELETE FROM ledger_entries');
   await run('DELETE FROM vouchers');
+  await run('DELETE FROM voucher_number_counters').catch(() => {}); // empty books start their numbering again
   await run('DELETE FROM stock_items');
   await run('DELETE FROM ledgers');
   await run('PRAGMA foreign_keys = ON');

@@ -745,6 +745,15 @@ const MIGRATIONS = [
     description: 'Contra vouchers (transfers between the company\'s own cash and bank accounts) record the instrument: its date, the bank and the branch. The transaction type is the voucher\'s payment_mode, the cheque / UTR / transaction number its reference_no. Additive only. PostgreSQL: 015_contra_instrument_details.sql',
     sqliteOnly: true,
     statements: ['ALTER TABLE vouchers ADD COLUMN instrument_date TEXT', 'ALTER TABLE vouchers ADD COLUMN bank_name TEXT', 'ALTER TABLE vouchers ADD COLUMN bank_branch TEXT']
+  },
+  {
+    id: '032_voucher_numbering',
+    description: 'Voucher numbering settings per voucher type (automatic / manual, prefix, suffix, starting number, digits) and the highest number issued in each series. Additive only. PostgreSQL: 016_voucher_numbering.sql',
+    sqliteOnly: true,
+    statements: [
+      "CREATE TABLE IF NOT EXISTS voucher_numbering (voucher_type TEXT PRIMARY KEY, method TEXT NOT NULL DEFAULT 'auto', prefix TEXT NOT NULL DEFAULT '', suffix TEXT NOT NULL DEFAULT '', start_number INTEGER NOT NULL DEFAULT 1, padding INTEGER NOT NULL DEFAULT 4)",
+      'CREATE TABLE IF NOT EXISTS voucher_number_counters (series TEXT PRIMARY KEY, last_number INTEGER NOT NULL)'
+    ]
   }
 ];
 

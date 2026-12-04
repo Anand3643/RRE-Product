@@ -40,20 +40,11 @@ function contraDetails(voucherType, { mode, reference, instrument_date, bank_nam
 const round2 = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
 const paise = (n) => Math.round((parseFloat(n) || 0) * 100); // exact integer arithmetic for the balance check
 
-/**
- * Next free number for vouchers without one: <prefix><n>, n one above the highest number already used with that prefix.
- * Called inside the posting transaction, which the company's transaction queue runs one at a time, so two vouchers can never get
- * the same number (the UNIQUE constraint on voucher_no is the final guard).
- */
-const voucherPrefix = (voucherType) => `RRE/${String(voucherType).toUpperCase().slice(0, 3)}/`;
-async function nextVoucherNo(voucherType) {
-  const prefix = voucherPrefix(voucherType);
-  // a range on the voucher-number index (not LIKE over the whole table): only postings that use the SAME prefix ever compete for a number
-  const rows = await all('SELECT voucher_no FROM vouchers WHERE voucher_no >= ? AND voucher_no < ?', [prefix, prefix + '~']);
-  let max = 0;
-  for (const r of rows) { const tail = r.voucher_no.slice(prefix.length); if (/^\d{1,12}$/.test(tail)) max = Math.max(max, parseInt(tail, 10)); }
-  return prefix + String(max + 1).padStart(5, '0');
-}
+// Voucher numbers come from the company's numbering settings (core/numbering.js). A posting without a number takes the next one inside
+// its transaction, which the company's transaction queue runs one at a time, so two vouchers can never get the same number (the
+// UNIQUE constraint on voucher_no is the final guard).
+const numbering = require('./numbering');
+const { nextVoucherNo } = numbering;
 
 /** 'allow' (default) or 'block': may a sale / purchase return take an item below zero? */
 async function negativeStockPolicy() {
@@ -270,8 +261,8 @@ async function postVoucher(payload, options = {}) {
     await checkContra(voucher_type, payload, validatedEntries);
     await checkStock(voucher_type, inventory);
 
-    if (!voucher_no) await lockKeys(['voucher-no:' + voucherPrefix(voucher_type)]); // one number series at a time; other series do not wait
-    const vNo = voucher_no || await nextVoucherNo(voucher_type);
+    if (!voucher_no) await lockKeys(['voucher-no:' + (await numbering.seriesFor(voucher_type, vDate)).key]); // one number series at a time; other series do not wait
+    const vNo = String(voucher_no || '').trim() || await nextVoucherNo(voucher_type, vDate);
     if (await get('SELECT id FROM vouchers WHERE voucher_no = ?', [vNo])) throw new VoucherConflictError(`Voucher number ${vNo} is already used. Choose another number.`);
 
     const vResult = await run(
@@ -280,7 +271,11 @@ async function postVoucher(payload, options = {}) {
       [voucher_type, vNo, vDate, reference_no || '', narration || '', party_ledger_id || null, totalDebit, payMode, instrument.instrument_date, instrument.bank_name, instrument.bank_branch]
     );
     const voucherId = vResult.lastID;
-    await writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_no, validatedEntries, inventory, bill_allocations });
+    // the screen showed preview_no; if another posting took it first, a bill named after the voucher follows the number actually given
+    const bills = payload.preview_no && payload.preview_no !== vNo && Array.isArray(bill_allocations)
+      ? bill_allocations.map((b) => (b.bill_ref === payload.preview_no && b.bill_type !== 'Agst Ref' ? { ...b, bill_ref: vNo } : b)) : bill_allocations;
+    await writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_no, validatedEntries, inventory, bill_allocations: bills });
+    await numbering.remember(voucher_type, vDate, vNo);
 
     const result = { id: voucherId, voucher_no: vNo, voucher_type, total_amount: totalDebit };
     if (idemKey) await run('INSERT INTO idempotency_keys (scope_key, result) VALUES (?, ?)', [idemKey, JSON.stringify(result)]);

@@ -3,7 +3,8 @@ const router = express.Router();
 const { all, get, run } = require('../../core/db');
 const { postVoucher, alterVoucher, snapshotOf, reverseVoucher, negativeStockPolicy, setNegativeStockPolicy, periodLock, setPeriodLock, checkPeriod, VoucherValidationError, VoucherConflictError } = require('../../core/voucherService');
 const { withTransaction } = require('../../core/tx');
-const { logActivity } = require('../../core/auth');
+const { logActivity, requireAuth } = require('../../core/auth');
+const numbering = require('../../core/numbering');
 
 // List vouchers with filters
 router.get('/', async (req, res) => {
@@ -94,6 +95,11 @@ router.post('/', async (req, res) => {
   try {
     // Idempotency-Key: a retried or double-clicked request with the same key returns the first voucher instead of posting again
     const idem = req.get('Idempotency-Key');
+    const body = req.body || {};
+    // the voucher screen sends manual_entry: with Manual numbering for this type the person has to type the number
+    if (body.manual_entry && !String(body.voucher_no || '').trim() && (await numbering.settingFor(body.voucher_type)).method === 'manual') {
+      return res.status(400).json({ success: false, error: `Enter the voucher number: ${body.voucher_type} vouchers are numbered manually.` });
+    }
     const result = await postVoucher(req.body || {}, { idempotencyKey: idem || null, userId: req.user ? req.user.userId : null });
     res.json({
       success: true,
@@ -124,6 +130,19 @@ router.put('/:id', async (req, res, next) => {
     const status = err instanceof VoucherValidationError ? (err.status || 400) : err instanceof VoucherConflictError ? 409 : /UNIQUE/.test(String(err.message)) ? 409 : 500;
     res.status(status).json({ success: false, error: err.message });
   }
+});
+
+// Company setting: voucher numbering per voucher type (automatic / manual, prefix, suffix, starting number, digits). ?date= picks the
+// financial year of the "next number" preview. Changing it needs company-alteration permission; posted vouchers keep their numbers.
+router.get('/settings/numbering', async (req, res) => {
+  try { res.json({ success: true, data: await numbering.list(String(req.query.date || '')) }); } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+router.put('/settings/numbering', requireAuth('canAlterCompany'), async (req, res) => {
+  try {
+    await numbering.save((req.body || {}).series);
+    await logActivity({ user: req.user, action: 'SETTING_VOUCHER_NUMBERING', entity: 'setting', entityId: 'voucher_numbering', details: { series: req.body.series } });
+    res.json({ success: true, data: await numbering.list() });
+  } catch (err) { res.status(err.status || 500).json({ success: false, error: err.message }); }
 });
 
 // Company setting: may sales take stock below zero? ('allow' as Tally does by default, or 'block')

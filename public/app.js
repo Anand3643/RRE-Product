@@ -921,6 +921,7 @@ async function loadMasters() {
 
     populateLedgerDropdowns();
     populateStockDropdowns();
+    refreshVoucherSelects();
   } catch (err) {
     console.error('Failed to load masters:', err);
   }
@@ -1165,7 +1166,8 @@ function openVoucherScreen(type = 'Sales') {
   appState.editingVoucher = null; // a fresh voucher (Alter sets this again after the form is drawn)
   const typeSel = document.getElementById('v-select-type'); if (typeSel) typeSel.disabled = false;
   showView('view-voucher');
-  if (!appState.ledgers || !appState.ledgers.length) {
+  if (appState.ledgers && appState.ledgers.length) setTimeout(loadMasters, 0); // pick up ledgers added since (other screen or user)
+  else {
     loadMasters().then(() => {
       if (appState.currentVoucherType === 'Contra') resetContraForm();
       populatePartyDropdown();
@@ -1215,6 +1217,7 @@ async function openVoucherForAlter(id) {
     const v = j.data;
     openVoucherScreen(v.voucher_type);
     const set = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val == null ? '' : val; };
+    voucherNumbering.seq++; document.getElementById('v-no').readOnly = false;
     set('v-no', v.voucher_no); set('v-date', v.date); set('v-ref', v.reference_no); set('v-narration', v.narration);
     const party = document.getElementById('v-party-ledger');
     if (party && v.party_ledger_id) {
@@ -1299,40 +1302,110 @@ function updateVoucherMeta(type) {
   const vDate = document.getElementById('v-date');
   const vRef = document.getElementById('bill-ref-name');
 
-  const shortCode = type.toUpperCase().slice(0, 3);
-  const randomSuffix = Math.floor(100 + Math.random() * 900);
-  const generatedNo = `RRE/${shortCode}/0${randomSuffix}`;
-
   badge.textContent = `${getFunctionKey(type)}: ${type}`;
   title.textContent = `${type} Voucher Creation`;
-  vNo.value = generatedNo;
-  vRef.value = generatedNo;
+  vNo.value = '';
+  vRef.value = '';
   vDate.value = workingDate();
+  // one id per opened form: a repeated press of Save sends the same request, while the same entry typed again (or by another person) is a new one
+  voucherNumbering.formId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  loadVoucherNumber(type);
   document.getElementById('bill-due-date').value = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 }
+
+// The voucher number field follows the company's numbering settings: Automatic shows the next number (the server gives the final one
+// while saving, so two people never get the same), Manual leaves it for the person to type. An alteration keeps the saved number.
+const voucherNumbering = { seq: 0, method: 'auto', preview: '', pending: Promise.resolve() };
+function loadVoucherNumber(type) {
+  const seq = ++voucherNumbering.seq;
+  const date = (document.getElementById('v-date') || {}).value || '';
+  voucherNumbering.preview = '';
+  voucherNumbering.pending = fetch(`${API_BASE}/vouchers/settings/numbering?date=${encodeURIComponent(date)}`).then((r) => r.json()).then((j) => {
+    const s = j.success && j.data.find((x) => x.voucher_type === type);
+    if (!s || seq !== voucherNumbering.seq || appState.editingVoucher) return;
+    const vNo = document.getElementById('v-no'), vRef = document.getElementById('bill-ref-name');
+    const wasMethod = voucherNumbering.method;
+    voucherNumbering.method = s.method;
+    voucherNumbering.preview = s.method === 'auto' ? s.next : '';
+    vNo.readOnly = s.method === 'auto';
+    vNo.title = s.method === 'auto' ? 'Automatic numbering: the final number is given when the voucher is saved' : 'Manual numbering: type the voucher number';
+    vNo.placeholder = s.method === 'auto' ? '' : `Type a number, e.g. ${s.next}`;
+    if (s.method === 'auto' || wasMethod === 'auto') vNo.value = voucherNumbering.preview;
+    if (vRef && !vRef.value) vRef.value = voucherNumbering.preview;
+  }).catch(() => { document.getElementById('v-no').readOnly = false; });
+  return voucherNumbering.pending;
+}
+function voucherDateChanged() {
+  if (appState.editingVoucher) return;
+  const vRef = document.getElementById('bill-ref-name');
+  if (vRef && vRef.value === voucherNumbering.preview) vRef.value = '';
+  loadVoucherNumber(document.getElementById('v-select-type').value);
+}
+document.addEventListener('change', (e) => { if (e.target && e.target.id === 'v-date' && voucherNumbering.method === 'auto') voucherDateChanged(); });
 
 function getFunctionKey(type) {
   const map = { Contra: 'F4', Payment: 'F5', Receipt: 'F6', Journal: 'F7', Sales: 'F8', Purchase: 'F9', 'Credit Note': 'Alt+F6', 'Debit Note': 'Alt+F5' };
   return map[type] || 'F8';
 }
 
+// is the ledger in this group, or in any sub-group below it?
+function underGroup(ledger, ...names) {
+  if (!ledger) return false;
+  if (names.includes(ledger.group_name)) return true;
+  let g = (appState.groups || []).find((x) => x.id === ledger.group_id), n = 0;
+  while (g && n++ < 20) { if (names.includes(g.name)) return true; const pid = g.parent_id; g = (appState.groups || []).find((x) => x.id === pid); }
+  return false;
+}
+const CASH_BANK = ['Cash-in-hand', 'Bank Accounts', 'Bank OD A/c'];
+function partyLedgers(type) {
+  const all = appState.ledgers || [];
+  if (['Sales', 'Credit Note'].includes(type)) return all.filter((l) => underGroup(l, 'Sundry Debtors', ...CASH_BANK));
+  if (['Purchase', 'Debit Note'].includes(type)) return all.filter((l) => underGroup(l, 'Sundry Creditors', ...CASH_BANK));
+  if (type === 'Payment') {
+    const rank = (l) => (l.group_nature === 'Expenses' ? 0 : underGroup(l, 'Sundry Creditors') ? 1 : 2);
+    return all.filter((l) => !underGroup(l, ...CASH_BANK) && (l.group_nature === 'Expenses' || underGroup(l, 'Sundry Creditors', 'Loans (Liability)', 'Current Liabilities', 'Capital Account', 'Fixed Assets', 'Loans & Advances (Asset)'))).sort((a, b) => rank(a) - rank(b));
+  }
+  if (type === 'Receipt') {
+    const rank = (l) => (underGroup(l, 'Sundry Debtors') ? 0 : l.group_nature === 'Income' ? 1 : 2);
+    return all.filter((l) => !underGroup(l, ...CASH_BANK) && (l.group_nature === 'Income' || underGroup(l, 'Sundry Debtors', 'Loans (Liability)', 'Capital Account', 'Loans & Advances (Asset)'))).sort((a, b) => rank(a) - rank(b));
+  }
+  return all;
+}
+function ledgerOptionList(list, selectedId) {
+  return list.map((l) => `<option value="${l.id}" ${String(l.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.group_name || '')})</option>`).join('');
+}
+
 function populatePartyDropdown() {
   const partySelect = document.getElementById('v-party-ledger');
-  const type = appState.currentVoucherType;
-
-  let filtered = appState.ledgers;
-  if (['Sales', 'Credit Note'].includes(type)) {
-    filtered = appState.ledgers.filter(l => l.group_name === 'Sundry Debtors' || l.group_name === 'Cash-in-hand' || l.group_name === 'Bank Accounts');
-  } else if (['Purchase', 'Debit Note'].includes(type)) {
-    filtered = appState.ledgers.filter(l => l.group_name === 'Sundry Creditors' || l.group_name === 'Cash-in-hand' || l.group_name === 'Bank Accounts');
-  } else if (type === 'Payment') {
-    filtered = appState.ledgers.filter(l => l.group_nature === 'Expenses' || l.group_name === 'Sundry Creditors');
-  } else if (type === 'Receipt') {
-    filtered = appState.ledgers.filter(l => l.group_name === 'Sundry Debtors' || l.group_nature === 'Income');
-  }
-
-  partySelect.innerHTML = filtered.map(l => `<option value="${l.id}">${l.name} (${l.group_name})</option>`).join('');
+  partySelect.innerHTML = ledgerOptionList(partyLedgers(appState.currentVoucherType));
   handlePartyChange();
+}
+
+// masters changed (a ledger or item was just created, here or elsewhere): the open voucher's lists take them, keeping what is chosen
+function refreshVoucherSelects() {
+  const view = document.getElementById('view-voucher');
+  if (!view || view.classList.contains('hidden')) return;
+  const refill = (sel, html) => {
+    const keep = sel.value, old = [...sel.options].find((o) => o.value === keep);
+    sel.innerHTML = html;
+    if (!keep) return;
+    if (![...sel.options].some((o) => o.value === keep) && old && (appState.ledgers.some((l) => String(l.id) === keep) || sel.classList.contains('item-select'))) sel.appendChild(old);
+    if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+  };
+  const party = document.getElementById('v-party-ledger');
+  if (party) { const had = party.value; refill(party, ledgerOptionList(partyLedgers(appState.currentVoucherType))); if (!had) handlePartyChange(); }
+  document.querySelectorAll('#voucher-entries-tbody .entry-ledger').forEach((s) => refill(s, ledgerOptionList(appState.ledgers)));
+  ['c-from', 'c-to'].forEach((id) => { const s = document.getElementById(id); if (s && contraPanelActive()) refill(s, contraOptions(s.value)); });
+  document.querySelectorAll('#invoice-items-tbody .item-select').forEach((s) => { const empty = !s.value; refill(s, appState.stockItems.map((i) => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('')); if (empty && s.value) updateRowItemRate(s); });
+}
+
+// a ledger created from the voucher screen goes straight into the list the person was on
+let lastLedgerSelect = null;
+document.addEventListener('focusin', (e) => { const t = e.target; if (t && t.matches && t.matches('#v-party-ledger, .entry-ledger, #c-from, #c-to')) lastLedgerSelect = t; });
+function selectNewLedger(id) {
+  const s = lastLedgerSelect;
+  if (!s || !s.isConnected || !id || ![...s.options].some((o) => o.value === String(id))) return;
+  s.value = String(id); s.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 function handlePartyChange() {
@@ -1850,8 +1923,11 @@ async function saveVoucherNow(e) {
     return;
   }
 
+  await voucherNumbering.pending;
   const voucherType = document.getElementById('v-select-type').value;
-  const voucherNo = document.getElementById('v-no').value;
+  const voucherNo = document.getElementById('v-no').value.trim();
+  const autoNumber = !appState.editingVoucher && voucherNumbering.method === 'auto';
+  if (!appState.editingVoucher && voucherNumbering.method === 'manual' && !voucherNo) { alert(`Enter the voucher number: ${voucherType} vouchers are numbered manually.`); document.getElementById('v-no').focus(); return; }
   const voucherDate = document.getElementById('v-date').value;
   const isContra = voucherType === 'Contra' && contraPanelActive();
   const referenceNo = isContra ? document.getElementById('c-ref').value.trim() : document.getElementById('v-ref').value;
@@ -2042,7 +2118,8 @@ async function saveVoucherNow(e) {
   try {
     const payload = {
       voucher_type: voucherType,
-      voucher_no: voucherNo,
+      ...(autoNumber ? { preview_no: voucherNo } : { voucher_no: voucherNo }),
+      ...(appState.editingVoucher ? {} : { manual_entry: true, form_id: voucherNumbering.formId }),
       date: voucherDate,
       reference_no: referenceNo,
       narration: narration,
@@ -2081,7 +2158,7 @@ async function saveVoucherNow(e) {
 
     const json = await res.json();
     if (json.success) {
-      alert(`✨ ${voucherType} Voucher ${voucherNo} ACCEPTED & POSTED!\nTotal Amount: ${formatCurrency(json.total_amount)}`);
+      alert(`✨ ${voucherType} Voucher ${json.voucher_no} ACCEPTED & POSTED!\nTotal Amount: ${formatCurrency(json.total_amount)}`);
       showGateway();
     } else {
       alert(`Error: ${json.error}`);
@@ -3297,6 +3374,7 @@ async function handleSaveLedger(e) {
     if (json.success) {
       alert(`Ledger '${name}' created successfully!`);
       closeModal('createLedgerModal');
+      loadMasters().then(() => selectNewLedger(json.id));
       const descInput = document.getElementById('m-ledger-desc');
       if (descInput) descInput.value = '';
       await loadMasters();

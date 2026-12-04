@@ -9,6 +9,8 @@ const {
   calculateRatioAnalysis
 } = require('../../core/accountingEngine');
 const { calculateGSTReports } = require('../../core/gstEngine');
+const { renderProfitLoss } = require('../../core/plPrint');
+const { htmlToPdf, isPdfAvailable } = require('../../core/pdfEngine');
 
 // 1. Trial Balance
 router.get('/trial-balance', async (req, res) => {
@@ -64,6 +66,31 @@ router.get('/profit-loss', async (req, res) => {
     res.json({ success: true, data });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// The printed Profit & Loss: ?from=&date=&narration=1|0&orientation=portrait|landscape; /pdf gives a PDF file where Chromium is available
+const plPrintOptions = (q) => {
+  const date = q.date || null, from = q.from || null;
+  for (const d of [date, from]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw Object.assign(new Error('Dates must be YYYY-MM-DD.'), { status: 400 });
+  if (date && from && from > date) throw Object.assign(new Error('The period starts after it ends.'), { status: 400 });
+  return { from, to: date, narration: q.narration === '1', orientation: q.orientation === 'landscape' ? 'landscape' : 'portrait' };
+};
+router.get('/profit-loss/print', async (req, res) => {
+  try {
+    res.type('html').send(await renderProfitLoss(plPrintOptions(req.query)));
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+router.get('/profit-loss/pdf', async (req, res) => {
+  try {
+    const options = plPrintOptions(req.query);
+    const html = await renderProfitLoss(options);
+    if (!isPdfAvailable()) return res.type('html').send(html);
+    res.type('application/pdf').set('Content-Disposition', 'attachment; filename="Profit-and-Loss.pdf"').send(await htmlToPdf(html, { landscape: options.orientation === 'landscape' }));
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
   }
 });
 
