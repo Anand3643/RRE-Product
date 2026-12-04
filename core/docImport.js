@@ -360,7 +360,7 @@ function groupItemRows(records) {
 
 /**
  * A journal exported as blocks (Zoho Books "Journal Report" and similar): one block per entry,
- *   "01/11/2026 - Invoice 00372/2026-2027 (M/s.Sri Luxmi Tulasi Agro Paper (P) Ltd) | Debit | Credit"
+ *   "01/04/2026 - Invoice 00001/2026-2027 (M/s.Example Traders) | Debit | Credit"
  *   then a row per account (account, debit, credit), then a total row with no account.
  * Returns the entries, or null when the document is not laid out like that.
  */
