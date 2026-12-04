@@ -1,0 +1,25 @@
+TESTING REPORT - RRE Entries 1.1.0, 4 December 2026
+
+How it was tested: on the build computer, with the program files taken out of the distributed ZIP, an empty data folder
+and no Python or Node on the system path. This is NOT the same as a test on a separate clean computer.
+
+PASSED
+  First launch creates an empty database in the user's AppData folder
+  Create company; default account groups, no duplicates; create group and ledgers
+  Purchase, Sales (with GST), Receipt, Payment, Contra and Journal vouchers
+  GST report; Day Book; Profit and Loss; Balance Sheet balanced; P&L print with narration
+  Inventory module starts with the bundled Python
+  Speech model found without downloading
+  Data kept after restart
+  A second installation (separate data folder) starts empty and shows nothing from the first
+  Books made by the earlier version open with data kept, numbering continued, and a backup taken before the update
+  Portable program starts and shows its window (about 100 seconds)
+  Developer project test suite: 54 of 54 test files
+
+NOT TESTED
+  A separate or freshly installed Windows computer
+  Running the installer itself (its files were unpacked and tested instead): shortcuts, uninstall, install-over-install
+  Windows SmartScreen / antivirus behaviour
+  Speaking a voice command; using the inventory screens beyond starting the module
+  A physical printer
+  Connected-to-a-server (cloud) mode

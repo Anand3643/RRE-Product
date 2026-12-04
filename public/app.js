@@ -730,7 +730,14 @@ function openAlterCompany() {
     return;
   }
   if (!checkPermission('canAlterCompany', 'Company Alteration Profile')) return;
+  fillCompanyForm();
   openModal('alterCompanyModal');
+}
+function fillCompanyForm() {
+  const c = appState.company || {};
+  const form = document.getElementById('form-alter-company');
+  if (!form) return;
+  for (const [field, key] of [['company_name', 'name'], ['formal_name', 'formal_name'], ['company_gstin', 'gstin'], ['company_pan', 'pan'], ['company_state', 'state'], ['company_state_code', 'state_code'], ['company_address', 'address'], ['company_pin', 'pin_code']]) form[field].value = c[key] || '';
 }
 
 async function startCleanSlate() {
@@ -839,7 +846,7 @@ async function loadGatewayInfo() {
 
     // Status Badges
     const isClean = d.is_clean_slate;
-    const badgeText = isClean ? 'Clean Slate (₹0)' : 'Sample Demo Data';
+    const badgeText = isClean ? 'Clean Slate (₹0)' : d.is_demo_data ? 'Sample Demo Data' : 'Live Books';
     const badgeClass = isClean
       ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
       : 'px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30';

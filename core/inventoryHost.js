@@ -18,7 +18,10 @@ const { getDataDir, getCompanyNumber } = require('./db');
 const { deriveSecret } = require('./security');
 const { DEFAULT_COMPANY } = require('./paths');
 
-const APP_DIR = path.resolve(__dirname, '..', 'inventory-app');
+// installed app: the inventory files are unpacked beside the archive (a process cannot run from inside app.asar)
+const APP_DIR = path.resolve(__dirname, '..', 'inventory-app').replace('app.asar', 'app.asar.unpacked');
+// the Python shipped with the installed / portable app (resources/python), so nothing has to be installed on the computer
+const BUNDLED_PYTHON = process.resourcesPath ? path.join(process.resourcesPath, 'python', 'python.exe') : null;
 const BACKEND = path.join(APP_DIR, 'backend');
 const isWin = process.platform === 'win32';
 // One inventory process per company: the owner's company, and every customer's own company (started on first use, stopped when idle).
@@ -44,7 +47,7 @@ function run(cmd, args, opts = {}) {
 
 async function findPython() {
   const venv = (root) => path.join(root, isWin ? 'Scripts/python.exe' : 'bin/python');
-  const cands = [process.env.RRE_INVENTORY_PYTHON, venv(path.join(BACKEND, '.venv'))];
+  const cands = [process.env.RRE_INVENTORY_PYTHON, BUNDLED_PYTHON, venv(path.join(BACKEND, '.venv'))];
   try { for (const f of require('./invImport').detect()) cands.push(venv(path.join(path.dirname(f.path), '.venv'))); } catch (e) { /* optional */ }
   cands.push('python', 'python3', 'py');
   for (const c of cands.filter(Boolean)) {

@@ -762,12 +762,33 @@ async function columnExists(table, column) {
   return cols.some((c) => c.name === column);
 }
 
+/** An update is about to change the structure of books that hold entries: keep a copy of the database as it was (backups/pre-update-*). */
+async function backupBeforeUpdate() {
+  const database = require('./db');
+  if (database.isPostgres()) return;
+  const done = new Set((await all('SELECT id FROM schema_migrations')).map((r) => r.id));
+  if (!done.size || MIGRATIONS.every((m) => done.has(m.id))) return; // a new database, or nothing to change
+  const hasEntries = await get('SELECT 1 AS x FROM vouchers LIMIT 1').catch(() => null);
+  if (!hasEntries) return;
+  try {
+    const dir = require('path').join(database.getDataDir(), 'backups');
+    require('fs').mkdirSync(dir, { recursive: true });
+    const file = require('path').join(dir, `pre-update-${new Date().toISOString().replace(/[:.]/g, '-')}.sqlite.bak`);
+    await run(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+    console.log(`[Migrations] Backup taken before updating the database: ${file}`);
+  } catch (err) {
+    console.warn('[Migrations] The pre-update backup could not be made:', err.message);
+  }
+}
+
 async function runMigrations() {
   await run(`CREATE TABLE IF NOT EXISTS schema_migrations (
     id TEXT PRIMARY KEY,
     description TEXT,
     applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
+
+  await backupBeforeUpdate();
 
   const applied = [];
   for (const m of MIGRATIONS) {

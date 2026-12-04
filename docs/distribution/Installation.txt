@@ -1,0 +1,35 @@
+INSTALLATION
+
+Installer (recommended)
+  Run "RRE Entries Setup 1.1.0.exe", choose the folder, finish, and open "RRE Entries" from the desktop.
+
+Portable
+  Run "RRE Entries 1.1.0.exe". Nothing is installed. It unpacks itself at every start: expect to wait one to two minutes
+  before the window appears. Do not start it a second time while waiting. The installer version starts much faster.
+  IMPORTANT: the portable version keeps its books in the same place as the installed version (on the computer, not beside
+  the .exe). Copying the .exe to another computer or a USB stick does NOT carry your books with it.
+
+Where your data is
+  %APPDATA%\TallyPrimeGold\data\   (paste this into the Explorer address bar)
+  One folder per company (100000, 100001, ...). Speech settings and logs are beside it.
+  Each Windows user account has its own data.
+
+Updating to a newer version
+  1. Take a backup (see Backup guide). 2. Close RRE Entries. 3. Run the newer Setup.
+  The program files are replaced; your data folder is not touched. When a new version changes the database layout, a copy
+  named pre-update-<date>.sqlite.bak is saved in that company's "backups" folder first.
+  Do not go back to an older version after updating.
+
+Uninstalling
+  Windows Settings > Apps > RRE Entries. Your data folder is kept; delete it yourself only if you want the books gone.
+
+Two modes
+  This computer only (default): books are stored locally. No account, no internet, nothing is shared or synchronised.
+  Connected to a server (menu Connection > Connect to a server): the books are the server's. That needs a server which
+  somebody has set up separately; it is NOT included in this package. Do not connect to a server you do not trust.
+
+Notes
+  - The standalone program opens without a password: anyone who can use your Windows account can open the books.
+    Lock your computer, or use separate Windows accounts.
+  - Voice commands use the speech model included with the program (no download needed).
+  - "Check for Updates" in Help needs internet access to the publisher's repository and may not work for you.

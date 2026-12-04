@@ -1,7 +1,7 @@
 {
   "name": "rre-entries",
   "productName": "RRE Entries",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "RRE Entries Enterprise Accounting & Inventory Suite",
   "main": "main.js",
   "scripts": {
@@ -142,6 +142,10 @@
       "!inventory-app/backend/.venv/**",
       "!inventory-app/frontend/node_modules/**",
       "!inventory-app/pip_install.log",
+      "!inventory-app/frontend/{src,e2e}/**",
+      "!inventory-app/backend/{tests,uploads}/**",
+      "!inventory-app/**/__pycache__/**",
+      "!inventory-app/**/*.{db,sqlite,sqlite3,db-wal,db-shm,log}",
       "node_modules/**/*"
     ],
     "asarUnpack": [
@@ -155,6 +159,8 @@
       "inventory-app/**/*"
     ],
     "extraResources": [
+      { "from": "build-python", "to": "python" },
+      { "from": "models/Xenova/whisper-small", "to": "models/Xenova/whisper-small" },
       "tally.ini",
       "tally_icon.ico",
       "rre_icon.ico"
@@ -172,7 +178,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "RRE Entries"
+      "shortcutName": "RRE Entries",
+      "deleteAppDataOnUninstall": false
     }
   }
 }

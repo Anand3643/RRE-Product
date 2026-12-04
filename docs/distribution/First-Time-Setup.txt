@@ -1,0 +1,13 @@
+FIRST-TIME SETUP
+
+1. First start: the program creates an empty database and asks for your business details (name, GSTIN, PAN, state, state
+   code, address, PIN). Save. You can change them any time with F3.
+2. Standard account groups and basic ledgers (Cash, Bank, Capital, Sales, Purchase, GST, Round Off ...) are already there.
+3. Add your customers, suppliers and other ledgers with Alt+C. Customers go under Sundry Debtors, suppliers under
+   Sundry Creditors.
+4. Set your opening balances on the ledgers.
+5. Check voucher numbering: open a voucher and click "Numbering" beside the voucher number (automatic or manual, prefix,
+   starting number).
+6. Enter vouchers: F4 Contra, F5 Payment, F6 Receipt, F7 Journal, F8 Sales, F9 Purchase. Alt+S saves.
+7. More than one business: use the "Companies" button beside the company name to create another company and switch.
+   Each company keeps separate books.

@@ -1,0 +1,15 @@
+DATABASE BACKUP
+
+Take a backup in the program
+  Press Alt+Y (Data), then "Capture Snapshot". It is saved in
+  %APPDATA%\TallyPrimeGold\data\<company number>\backups\
+  Do this for every company you keep (switch to each one first).
+
+Keep a copy somewhere else
+  A backup on the same disk does not protect you if the disk fails or the computer is lost. Close RRE Entries and copy the
+  whole folder %APPDATA%\TallyPrimeGold to a USB drive or another safe place. Do this regularly.
+
+Restore the whole installation (new computer)
+  Install the program, run it once, close it, then replace %APPDATA%\TallyPrimeGold with your copy.
+
+Your books are only on your computer. Nobody else, including the publisher, can recover them for you.

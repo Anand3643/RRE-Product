@@ -241,7 +241,7 @@ app.get('/api/health', async (req, res) => {
       database_engine: dbEngine,
       database_latency_ms: dbLatencyMs,
       application: 'RRE Entries',
-      version: '1.0.0',
+      version: require('./package.json').version,
       timestamp: new Date().toISOString(),
       uptime: {
         seconds: uptimeSeconds,
@@ -386,7 +386,8 @@ app.get('/api/gateway/info', async (req, res) => {
         total_vouchers: totalVouchers.count || 0,
         total_ledgers: totalLedgers.count || 0,
         total_items: totalItems.count || 0,
-        is_clean_slate: (totalVouchers.count === 0 && totalItems.count === 0)
+        is_clean_slate: (totalVouchers.count === 0 && totalItems.count === 0),
+        is_demo_data: !!(await get("SELECT 1 AS x FROM vouchers WHERE voucher_no = 'RRE/SALES/001'"))
       }
     });
   } catch (err) {
@@ -756,7 +757,7 @@ app.post('/api/ai/parse-document', async (req, res) => {
 // SYSTEM UPDATE & VERSION MANAGEMENT API
 // ========================================================
 app.get('/api/system/update-status', async (req, res) => {
-  let buildInfo = { version: '1.0.0', commit: 'd2fa68d' };
+  let buildInfo = { version: require('./package.json').version, commit: 'd2fa68d' };
   try {
     const bPath = path.join(__dirname, 'build-info.json');
     if (fs.existsSync(bPath)) {

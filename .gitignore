@@ -47,3 +47,6 @@ __pycache__/
 .pg-local/
 # Cloud database backups made by npm run db:backup (business data: never commit)
 backups/
+
+# bundled Python for the packaged app (scripts/build-python.ps1)
+build-python/

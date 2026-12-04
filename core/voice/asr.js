@@ -20,10 +20,14 @@ const IDLE_MS = 5 * 60 * 1000, REQUEST_TIMEOUT_MS = 240000;
 
 const bad = (m, s = 400) => { const e = new Error(m); e.status = s; return e; };
 const modelDir = () => process.env.RRE_MODEL_DIR ? path.resolve(process.env.RRE_MODEL_DIR) : path.join(path.dirname(paths.ROOT), 'models');
-const isInstalled = (key) => {
-  const d = path.join(modelDir(), ...MODELS[key].id.split('/'));
+// a model shipped with the installed app (resources/models) is used when the person has not downloaded that model themselves
+const bundledDir = () => (process.resourcesPath && !process.env.RRE_MODEL_DIR ? path.join(process.resourcesPath, 'models') : null);
+const hasModel = (root, key) => {
+  const d = path.join(root, ...MODELS[key].id.split('/'));
   return ['config.json', 'tokenizer.json', 'preprocessor_config.json', 'onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'].every((f) => fs.existsSync(path.join(d, f)));
 };
+const dirOf = (key) => (!hasModel(modelDir(), key) && bundledDir() && hasModel(bundledDir(), key) ? bundledDir() : modelDir());
+const isInstalled = (key) => hasModel(dirOf(key), key);
 
 let installing = null; // { model, file, progress, error, done }
 function status() {
@@ -143,7 +147,7 @@ async function transcribe(buf, contentType, { hint } = {}) {
   if (a.silent) return { text: '', no_speech: true, language: null, model: st.active, seconds: a.seconds };
   if (hint && !/^[a-z]{2,3}$/.test(hint)) throw bad('Invalid language hint.');
   const raw = Buffer.from(a.samples.buffer, a.samples.byteOffset, a.samples.byteLength).toString('base64');
-  const r = await serial(() => call({ cmd: 'transcribe', modelId: MODELS[st.active].id, dir: modelDir(), samples: raw, hint: hint || null }));
+  const r = await serial(() => call({ cmd: 'transcribe', modelId: MODELS[st.active].id, dir: dirOf(st.active), samples: raw, hint: hint || null }));
   return { text: r.text, language: r.language, language_confidence: r.language_confidence, language_candidates: r.language_candidates, no_speech: !!r.no_speech, unreliable: !!r.unreliable, model: st.active, seconds: Math.round(a.seconds * 10) / 10, took_ms: r.took_ms };
 }
 
