@@ -45,6 +45,40 @@ function logDesktop(...args) {
 
 const connection = require('./desktop/connection');
 
+// what the server prints (database errors and the like) goes into the log too: it is the only record on another computer
+for (const level of ['warn', 'error']) {
+  const original = console[level].bind(console);
+  console[level] = (...args) => {
+    original(...args);
+    try { fs.appendFileSync(logFilePath, `[${new Date().toISOString()}] [${level}] ${args.map((a) => (a && a.stack) || String(a)).join(' ').slice(0, 2000)}\n`); } catch (e) { /* logging must never stop the program */ }
+  };
+}
+let serverProblem = null; // why this computer's server cannot be used
+/** Is the server really answering, with the books readable? (asked the same way the screens ask) */
+function checkServer(port) {
+  return new Promise((resolve) => {
+    const req = require('http').get({ host: '127.0.0.1', port, path: '/api/masters/groups', timeout: 20000 }, (res) => {
+      let body = '';
+      res.on('data', (c) => (body += c));
+      res.on('end', () => {
+        try { const j = JSON.parse(body); resolve(j.success && j.data.length ? null : j.error || 'The account groups are empty.'); } catch (e) { resolve(`Unexpected answer (${res.statusCode}) from port ${port}.`); }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('No answer within 20 seconds.')));
+    req.on('error', (e) => resolve(e.message));
+  });
+}
+async function reportServerProblem() {
+  logDesktop('[Electron] The server is not usable:', serverProblem);
+  for (;;) {
+    const { response } = await dialog.showMessageBox({ type: 'error', title: 'RRE Tally', message: 'RRE Tally could not start properly.',
+      detail: serverProblem + '\n\nNothing has been deleted. Try again; if it stays, send the log file:\n' + logFilePath, buttons: ['Try again', 'Show the log file', 'Close'], defaultId: 0, cancelId: 2, noLink: true });
+    if (response === 1) { shell.showItemInFolder(logFilePath); continue; }
+    if (response === 0) app.relaunch();
+    return app.exit(0);
+  }
+}
+
 process.on('uncaughtException', (err) => {
   logDesktop('[FATAL UNCAUGHT]', err.stack || err.message);
 });
@@ -59,9 +93,11 @@ async function startBackendServer() {
     const backend = require('./server.js');
     serverInfo = await backend.startServer(4000, '127.0.0.1');
     process.env.PORT = String(serverInfo.port); // another copy may hold 4000: the inventory module must come back to this one
+    serverProblem = serverInfo.error || serverInfo.dbError || (serverInfo.existing ? 'Ports 4000-4010 on this computer are used by other programs.' : null) || await checkServer(serverInfo.port);
     logDesktop(`[Electron] Backend server is active at http://${serverInfo.host}:${serverInfo.port}`);
   } catch (err) {
-    logDesktop('[Electron] Backend startup warning:', err.message);
+    logDesktop('[Electron] Backend startup failed:', err.stack || err.message);
+    serverProblem = err.message;
   }
 }
 
@@ -263,11 +299,9 @@ async function createWindow() {
       logDesktop('[Electron] The server stopped answering.');
       dialog.showMessageBox(mainWindow, { type: 'warning', title: 'Server not reachable', message: 'The server ' + remoteUrl + ' is not answering.', detail: 'Check the internet connection, then use View > Reload. Nothing was saved on this computer.' });
     } else {
-      logDesktop('[Electron] Max retries reached. Loading local file fallback...');
-      const localFile = path.join(__dirname, 'public', 'index.html');
-      mainWindow.loadFile(localFile).catch(fErr => {
-        logDesktop('[Electron] Fallback file load error:', fErr.message);
-      });
+      // (the page used to be opened from the file instead: it looked like the program but had no data at all)
+      serverProblem = `The screen could not be loaded: ${errorDescription} (${errorCode}).`;
+      reportServerProblem();
     }
   });
 
@@ -373,6 +407,7 @@ if (!gotTheLock) {
       }
     }
     if (!remoteUrl) await startBackendServer();
+    if (serverProblem) return reportServerProblem();
     createWindow();
 
     app.on('activate', () => {

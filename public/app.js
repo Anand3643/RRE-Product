@@ -136,9 +136,9 @@ function getOfflineRolePermissions(role) {
 // Application State with Resilient Offline Defaults
 let appState = {
   company: {
-    name: 'RRE Entries',
+    name: '',
     company_number: '100000',
-    formal_name: 'M/s. RRE ENTRIES',
+    formal_name: '',
     financial_year_from: '2026-04-01',
     books_beginning_from: '2026-04-01',
     gstin: '',
@@ -834,7 +834,7 @@ async function loadGatewayInfo() {
     showReportPeriod();
 
     // Update Top & Gateway DOM safely
-    const companyTitle = d.company?.name || 'RRE Entries';
+    const companyTitle = d.company?.name || '—';
     const setElText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
     setElText('top-company-name', companyTitle);
@@ -2912,7 +2912,7 @@ async function exportDaybookCsv() {
 }
 async function printDaybook() {
   const rows = await daybookAll(); const s = daybookState.summary; const ledgerOnly = s && s.ledger ? s.ledger.id : null;
-  const company = (appState.company && appState.company.name) || 'RRE Entries';
+  const company = (appState.company && appState.company.name) || '';
   let body = '', day = null, dDr = 0, dCr = 0;
   const tot = () => (day === null ? '' : `<tr class="t"><td colspan="5">Total for ${formatDateDisplay(day)}</td><td>${formatCurrency(dDr)}</td><td>${formatCurrency(dCr)}</td><td></td></tr>`);
   for (const v of rows) {

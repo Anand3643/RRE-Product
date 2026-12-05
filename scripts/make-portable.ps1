@@ -15,6 +15,8 @@ Move-Item "$work\build\win-unpacked" $stage
 if (-not (Test-Path "$stage\RRE Tally.exe")) { throw 'RRE Tally.exe was not built' }
 Set-Content "$stage\portable.flag" 'This folder is the extract-and-run copy of RRE Tally.' -Encoding ascii
 Copy-Item 'docs\portable\*.txt' $stage
+# Microsoft Visual C++ runtime beside the program: voice recognition needs it, and not every computer has it
+foreach ($dll in 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $env:SystemRoot "System32\$dll") $stage }
 Set-Content "$stage\VERSION.txt" @("RRE Tally $version", "Built $(Get-Date -Format yyyy-MM-dd)", "Source commit $(git rev-parse --short HEAD)", "SHA-256 of RRE Tally.exe: $((Get-FileHash "$stage\RRE Tally.exe").Hash)") -Encoding utf8
 $zip = Join-Path $OutDir 'RRE-Tally-Portable.zip'
 if (Test-Path $zip) { Remove-Item $zip -Force }

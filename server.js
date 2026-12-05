@@ -960,7 +960,9 @@ let startServerPromise = null;
 function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1') {
   if (startServerPromise) return startServerPromise;
 
-  startServerPromise = new Promise(async (resolve) => {
+  startServerPromise = new Promise(async (done) => {
+    let dbError = null; // the desktop program tells the person instead of showing empty screens
+    const resolve = (r) => done(dbError ? { ...r, dbError } : r);
     try {
       await initDb();
       await runMigrations();
@@ -968,7 +970,8 @@ function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1') {
       await require('./core/identity').preload();
       startScheduler();
     } catch (err) {
-      console.error('[Tally Core DB] Database warning during startup:', err.message);
+      console.error('[Tally Core DB] Database warning during startup:', err.stack || err.message);
+      dbError = err.message;
     }
 
     const host = process.env.HOST || preferredHost;

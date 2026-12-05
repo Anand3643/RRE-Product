@@ -1,4 +1,4 @@
-TEST REPORT - RRE Tally 1.3.0 (extract-and-run ZIP), 5 December 2026
+TEST REPORT - RRE Tally 1.3.1 (extract-and-run ZIP), 5 December 2026
 
 How it was tested: on the build computer. The ZIP was extracted to a new folder and "RRE Tally.exe" itself was started,
 with an empty application-data folder and no Node.js or Python on the system path. This is NOT a test on a separate
@@ -30,3 +30,11 @@ NOT TESTED
 
 NOT AVAILABLE
   Delivery Note, Receipt Note and Stock Journal are not voucher types in this program ("Stock Journal" opens a Journal).
+
+ADDED IN 1.3.1 (run on the build computer)
+PASSED  With deliberately damaged books, the program showed an error window instead of an empty screen; the log
+        recorded the reason and the damaged file was left untouched.
+PASSED  With the server unreachable from the screen (simulated), a red message appeared and cleared on recovery.
+ADDED   Microsoft Visual C++ runtime files beside RRE Tally.exe.
+NOT TESTED  On a computer without that runtime, or on the computer that reported "could not reach the server".
+            The cause of that report is not yet known; the missing runtime files do not explain it.
