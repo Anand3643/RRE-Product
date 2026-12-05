@@ -1,0 +1,32 @@
+TEST REPORT - RRE Tally 1.3.0 (extract-and-run ZIP), 5 December 2026
+
+How it was tested: on the build computer. The ZIP was extracted to a new folder and "RRE Tally.exe" itself was started,
+with an empty application-data folder and no Node.js or Python on the system path. This is NOT a test on a separate
+clean computer or virtual machine.
+
+PASSED (57 of 57 checks on the extracted program)
+  Starts directly; books are created in AppData, nothing of them in the program folder
+  No company or data of anyone; welcome screen that cannot be skipped
+  28 default groups; new group; Under (Group) list filled; ledgers with opening balances, saved and reopened
+  Sales, Purchase, Receipt, Payment, Contra, Journal, Credit Note, Debit Note: saved, saved as PDF; Sales print preview
+  Cash, bank, customer, supplier, sales and purchase balances; stock quantity; Trial Balance, P&L, Balance Sheet agree;
+  GST report totals
+  Main reports, quotations, data, exchange, help, theme and banking screens open without errors
+  Inventory module starts; speech model present
+  Backup and restore
+  Everything kept after closing and reopening; second company separate
+  Copying the program files over the folder keeps the books
+  A second copy on the same computer does not open the first copy's books by itself
+  A computer without books starts empty
+PASSED (developer project tests): 54 of 54 test files
+
+NOT TESTED
+  A separate or freshly installed Windows computer or virtual machine; restarting Windows
+  Clicking a choice in the "This computer already has books" window
+  Windows SmartScreen / antivirus; the Windows print window and a real printer
+  Excel / PDF import, bank import, AI features, quotation editing, user and role management, individual keyboard
+  shortcuts and inventory screens inside the packaged program (covered, where there are tests, only by the developer tests)
+  Connected-to-a-server mode
+
+NOT AVAILABLE
+  Delivery Note, Receipt Note and Stock Journal are not voucher types in this program ("Stock Journal" opens a Journal).

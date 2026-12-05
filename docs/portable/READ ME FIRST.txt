@@ -1,0 +1,27 @@
+RRE TALLY (RRE Entries) - version 1.3.0, for Windows 10 / 11 (64-bit). No installation.
+
+START
+  1. Right-click RRE-Tally-Portable.zip and choose "Extract All". Choose a folder you can write to, for example
+     Documents or Desktop. Do not run the program from inside the ZIP, and do not use "Program Files".
+  2. Open the extracted "RRE Tally" folder and double-click "RRE Tally.exe". The first start can take a minute.
+  3. The program is not code-signed. If Windows says "Windows protected your PC", choose "More info", then "Run anyway".
+  4. Enter your own company details on the welcome screen.
+
+Nothing else is needed: no Node.js, Python, database or development tool.
+
+WHERE YOUR BOOKS ARE
+  Not in this folder. They are in %APPDATA%\RRE Tally Portable\ on your Windows account.
+  The file "data-id.txt" (made at first start, in this folder) says which books this copy uses. Do not delete it.
+  - Closing the program or restarting the computer keeps everything.
+  - Every extracted copy has its own books.
+  - Moving this folder to ANOTHER computer does not take the books with it. Use Backup (see "Backup and Restore.txt").
+
+UPDATING TO A NEWER VERSION
+  1. Take a backup. 2. Close the program. 3. Extract the new ZIP and copy its files over this folder, replacing files.
+  Your books and data-id.txt are kept. If you extract the new version to a different folder instead, it asks at start
+  which books to open.
+
+EVERYDAY USE
+  Standard account groups and basic ledgers are already there. Add ledgers with Alt+C (customers under Sundry Debtors,
+  suppliers under Sundry Creditors). F4 Contra, F5 Payment, F6 Receipt, F7 Journal, F8 Sales, F9 Purchase; Alt+S saves.
+  Print from the voucher screen after saving, or from any line of the Day Book. "Companies" adds another business.

@@ -236,9 +236,9 @@ table.grid th, table.grid td { border: 1px solid #999; } table.grid th { backgro
 .kv td { padding: 1px 4px; } .kv td:first-child { color: #444; white-space: nowrap; }
 .totals { width: 48%; margin-left: auto; margin-top: ${pad}px; } .totals .grand td { border-top: 2px solid ${c.accent}; border-bottom: 2px solid ${c.accent}; font-weight: bold; font-size: 1.1em; }
 .sec { margin-top: ${pad * 2}px; break-inside: avoid; white-space: pre-line; } .sec b { display: block; white-space: normal; }
-.signs { display: flex; justify-content: space-between; gap: 20px; margin-top: 46px; break-inside: avoid; }
+.signs { display: flex; justify-content: space-between; gap: 20px; margin-top: 30px; break-inside: avoid; }
 .signs div { border-top: 1px solid #555; padding-top: 3px; min-width: 130px; text-align: center; }
-.foot { margin-top: ${pad * 3}px; text-align: center; color: #555; font-size: .85em; white-space: pre-line; }
+.foot { break-before: avoid; margin-top: ${pad * 2}px; text-align: center; color: #555; font-size: .85em; white-space: pre-line; }
 body.modern .hdr { border-bottom: 0; background: ${c.accent}; color: #fff; padding: 12px; border-radius: 6px; } body.modern .hdr .org h1, body.modern .hdr .muted { color: #fff; }
 body.modern .org img { background: #fff; border-radius: 4px; padding: 3px; }
 body.modern table.grid th { background: ${c.accent}; color: #fff; } body.modern table.grid th, body.modern table.grid td { border-width: 0 0 1px 0; }

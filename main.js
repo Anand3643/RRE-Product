@@ -22,7 +22,18 @@ let localFallback = false; // the saved server could not be reached and the pers
 
 // Runtime File Logging in %APPDATA%\TallyPrimeGold\desktop_runtime.log
 const appDataRoot = process.env.APPDATA || (process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'AppData', 'Roaming') : '.');
-const logDir = path.join(appDataRoot, 'TallyPrimeGold');
+// Extract-and-run copy (portable.flag beside the program): this folder has books of its own, see desktop/portable.js
+const portable = require('./desktop/portable');
+const appDir = path.dirname(process.execPath);
+const isPortableCopy = app.isPackaged && portable.isPortable(appDir);
+const portableId = isPortableCopy ? portable.currentId(appDir, appDataRoot) : null;
+if (portableId) {
+  const home = portable.homeFor(appDataRoot, portableId);
+  process.env.RRE_DATA_ROOT = path.join(home, 'data');
+  app.setPath('userData', path.join(home, 'profile')); // window settings and the one-copy-at-a-time lock, per set of books
+}
+if (isPortableCopy) process.env.RRE_PORTABLE = '1';
+const logDir = isPortableCopy ? (portableId ? portable.homeFor(appDataRoot, portableId) : portable.portableRoot(appDataRoot)) : path.join(appDataRoot, 'TallyPrimeGold');
 try { if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true }); } catch (e) {}
 const logFilePath = path.join(logDir, 'desktop_runtime.log');
 
@@ -47,6 +58,7 @@ async function startBackendServer() {
   try {
     const backend = require('./server.js');
     serverInfo = await backend.startServer(4000, '127.0.0.1');
+    process.env.PORT = String(serverInfo.port); // another copy may hold 4000: the inventory module must come back to this one
     logDesktop(`[Electron] Backend server is active at http://${serverInfo.host}:${serverInfo.port}`);
   } catch (err) {
     logDesktop('[Electron] Backend startup warning:', err.message);
@@ -212,10 +224,7 @@ async function createWindow() {
         {
           label: 'Open Company Data Folder (Local PC)',
           click: () => {
-            const isPackaged = __dirname.includes('app.asar');
-            const dataDir = isPackaged
-              ? path.join(app.getPath('appData'), 'TallyPrimeGold', 'data', '100000')
-              : path.join(__dirname, 'data', '100000');
+            const dataDir = require('./core/paths').ROOT; // wherever this copy keeps its books
             shell.openPath(dataDir);
           }
         },
@@ -309,6 +318,25 @@ function registerConnectionIpc() {
   });
 }
 
+/** First start of an extracted copy: new books, or (asked) books already on this computer. Then the program starts again with them. */
+async function setUpPortableCopy() {
+  const stop = (message, detail) => { dialog.showMessageBoxSync({ type: 'error', title: 'RRE Tally', message, detail }); app.exit(0); };
+  if (portable.inTempFolder(appDir, app.getPath('temp'))) return stop('Extract the ZIP first', 'Right-click the ZIP file, choose "Extract All", then open "RRE Tally.exe" from the extracted folder.');
+  const books = portable.existingBooks(appDataRoot).slice(0, 3);
+  let id = null;
+  if (books.length) {
+    const label = (b) => `Open: ${(b.companies.join(', ') || 'books').slice(0, 40)} (${b.used.toLocaleDateString('en-IN')}${b.id === portable.INSTALLED ? ', installed edition' : ''})`;
+    const { response } = await dialog.showMessageBox({ type: 'question', title: 'RRE Tally', message: 'This computer already has books.',
+      detail: 'Choose which books this copy of the program should use. "New empty books" leaves the existing ones untouched.',
+      buttons: ['New empty books', ...books.map(label), 'Cancel'], defaultId: 1, cancelId: books.length + 1, noLink: true });
+    if (response === books.length + 1) return app.exit(0);
+    if (response > 0) id = books[response - 1].id;
+  }
+  try { portable.choose(appDir, appDataRoot, id); } catch (e) { return stop('This folder cannot be written to', 'Move the extracted folder to a place such as Documents or Desktop and open it again.\n\n' + e.message); }
+  app.relaunch();
+  app.exit(0);
+}
+
 // Single instance lock
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -325,6 +353,7 @@ if (!gotTheLock) {
 
   app.whenReady().then(async () => {
     logDesktop('[Electron] App ready event fired.');
+    if (isPortableCopy && !portableId) return setUpPortableCopy();
     registerConnectionIpc();
     const saved = connection.readServerUrl(logDir);
     if (saved) {

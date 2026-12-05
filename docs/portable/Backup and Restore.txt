@@ -1,0 +1,19 @@
+BACKUP AND RESTORE
+
+Take a backup
+  Press Alt+Y (Data), then "Capture Snapshot". Do it for every company (switch to each one first).
+  Each backup can be downloaded from the same list: keep a copy on a USB drive or another computer.
+  A backup on the same disk does not help if the disk fails or the computer is lost.
+
+Restore a backup
+  Alt+Y, press the restore button on the backup you want, and confirm. The books go back to that moment. A safety copy of
+  the books as they were just before is made first and appears in the same list.
+
+Move everything to another computer (all companies)
+  1. Close the program on both computers.
+  2. Old computer: copy the folder %APPDATA%\RRE Tally Portable\<id>  (the id is written in data-id.txt).
+  3. New computer: extract the ZIP, start the program once, close it, note the id in its data-id.txt, and replace the
+     contents of %APPDATA%\RRE Tally Portable\<that id> with your copy.
+  To open %APPDATA%: press Windows + R, type %APPDATA% and press Enter.
+
+Your books exist only on your computer. Nobody else can recover them for you.

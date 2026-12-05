@@ -26,10 +26,10 @@
             ${input('financial_year_from', 'Financial year from *', 'type="date" required', fyStart())}${input('books_beginning_from', 'Books beginning from *', 'type="date" required', fyStart())}
             ${input('gstin', 'GSTIN (if registered)', 'maxlength="15"')}${input('pan', 'PAN', 'maxlength="10"')}
             ${input('phone', 'Phone', 'maxlength="40"')}${input('email', 'E-mail', 'type="email" maxlength="120"')}
+            ${input('website', 'Website', 'maxlength="120"')}
           </div>
           <div id="welcome-msg" class="text-red-700"></div>
-          <div class="flex justify-between border-t border-slate-200 pt-3">
-            <button type="button" id="welcome-later" class="px-3 py-1.5 border border-slate-300 rounded font-semibold text-slate-600">Later</button>
+          <div class="flex justify-end border-t border-slate-200 pt-3">
             <button type="submit" id="welcome-save" class="px-4 py-1.5 bg-[#1f3a52] text-white rounded font-bold">Create company</button>
           </div>
         </form>
@@ -37,7 +37,8 @@
     document.body.appendChild(m);
     const form = $('welcome-form');
     const say = (t) => { $('welcome-msg').textContent = t; };
-    $('welcome-later').onclick = () => m.remove();
+    // Esc must not skip it: the books need the person's own company before work starts
+    window.addEventListener('keydown', function keep(e) { if (!document.body.contains(m)) return window.removeEventListener('keydown', keep, true); if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     form.gstin.addEventListener('input', () => { const g = form.gstin.value.trim(); if (/^\d{2}/.test(g) && !form.state_code.value) form.state_code.value = g.slice(0, 2); });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -46,13 +47,13 @@
       if (v.name.length < 2) return say('Enter your company name.');
       if (v.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v.gstin)) return say('The GSTIN format is not valid.');
       if (v.books_beginning_from < v.financial_year_from) return say('Books cannot begin before the financial year starts.');
-      const { country, phone, email, ...company } = v;
+      const { country, phone, email, website, ...company } = v;
       company.formal_name = company.formal_name || company.name;
       if (!company.state_code) delete company.state_code;
       const post = (url, method, body) => json(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       $('welcome-save').disabled = true; say('');
       const saved = await post('/api/company/update', 'POST', company);
-      const extra = saved && saved.success ? await post('/api/print/company-extra', 'PUT', { country, phone, email }) : null;
+      const extra = saved && saved.success ? await post('/api/print/company-extra', 'PUT', { country, phone, email, website }) : null;
       if (!extra || !extra.success) { $('welcome-save').disabled = false; return say(`The company could not be saved: ${(extra || saved || {}).error || 'no answer from the application'}`); }
       m.remove();
       location.reload();

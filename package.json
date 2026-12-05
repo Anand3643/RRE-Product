@@ -1,7 +1,7 @@
 {
   "name": "rre-entries",
   "productName": "RRE Entries",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "RRE Entries Enterprise Accounting & Inventory Suite",
   "main": "main.js",
   "scripts": {
@@ -146,6 +146,8 @@
       "!inventory-app/backend/{tests,uploads}/**",
       "!inventory-app/**/__pycache__/**",
       "!inventory-app/**/*.{db,sqlite,sqlite3,db-wal,db-shm,log}",
+      "!inventory-app/**/*.md",
+      "!inventory-app/backend/Dockerfile",
       "node_modules/**/*"
     ],
     "asarUnpack": [

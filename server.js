@@ -867,6 +867,11 @@ app.post('/api/system/perform-update', async (req, res) => {
     }
   }
 
+  // Extract-and-run copy: there is no installer to run; a new version is copied over the folder
+  if (process.env.RRE_PORTABLE === '1') {
+    return res.status(409).json({ success: false, error: 'To update this copy: take a backup, close the program, and copy the files of the new ZIP over this folder. Your books are kept.' });
+  }
+
   // Packaged / Installed Mode (No .git folder)
   const runSilentInstaller = (installerPath) => {
     const updCmd = path.join(require('os').tmpdir(), 'rre-apply-update.cmd');
