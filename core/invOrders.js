@@ -356,7 +356,7 @@ async function post(kind, o, picked, voucherNo, date, reference, user) {
   const intra = await isIntra(o.party_ledger_id), t = compute(picked, intra);
   const type = kind === 'sales' ? 'Sales' : 'Purchase';
   const entries = await buildEntries(kind, o.party_ledger_id, t, o.party);
-  const inventory = t.lines.map((l) => ({ stock_item_id: l.item_id, quantity: l.qty, rate: l.qty ? r2(l.amount / l.qty) : l.rate, amount: l.amount, discount_pct: 0, godown_id: o.warehouse_id }));
+  const inventory = t.lines.map((l) => ({ stock_item_id: l.item_id, quantity: l.qty, rate: l.qty ? r2(l.amount / l.qty) : l.rate, amount: l.amount, godown_id: o.warehouse_id }));
   const held = await approvals.evaluate({ voucher_type: type, entries, inventory: kind === 'sales' ? picked.map((l, i) => ({ ...inventory[i], discount_pct: l.discount_pct })) : inventory }, user);
   if (held.length) throw bad(`This ${type.toLowerCase()} needs approval (${held.map((h) => h.reason).join('; ')}). An Owner or Accountant must do it.`, 403);
   const due = addDays(date, o.credit_period == null ? 30 : o.credit_period);
@@ -395,7 +395,7 @@ async function receiveGoods(id, b, user) {
     }
     if (!picked.length) throw bad('Enter a quantity above zero for at least one line.');
     const grn = await nextNumber('inv_order_docs', 'number', 'GRN');
-    const { voucher, totals } = await post('purchase', o, picked, grn, date, reference || o.number, user);
+    const { voucher, totals } = await post('purchase', o, picked, grn, date, reference || grn, user);
     for (const l of picked) await run('UPDATE inv_order_lines SET qty_done = qty_done + ? WHERE id = ?', [l.qty, l.line_id]);
     const left = await get('SELECT COUNT(*) c FROM inv_order_lines WHERE order_id = ? AND qty_done + 0.0005 < qty', [id]);
     await run('UPDATE inv_orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [left.c ? 'partially_received' : 'received', id]);

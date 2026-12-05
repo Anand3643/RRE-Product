@@ -76,6 +76,7 @@
 
   // every ledger except this bank account, for recording a statement line that is not in the books yet
   let allLedgers = null;
+  window.addEventListener('rre:data-changed', () => { allLedgers = null; });
   async function ledgerChoices() {
     if (!allLedgers) { try { allLedgers = ((await (await fetch(`${base()}/masters/ledgers`)).json()).data || []).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) { allLedgers = []; } }
     return allLedgers.filter((l) => l.id !== bankId());

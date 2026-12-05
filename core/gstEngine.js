@@ -53,11 +53,11 @@ async function calculateGSTReports() {
       } else if (e.group_name === 'Duties & Taxes') {
         const n = e.ledger_name.toUpperCase();
         if (n.includes('CGST')) cgst += net;
-        else if (n.includes('SGST')) sgst += net; // also covers UTGST
+        else if (n.includes('SGST') || n.includes('UTGST')) sgst += net;
         else if (n.includes('IGST')) igst += net;
       }
     });
-    const isCreditNoteReduction = v.voucher_type === 'Credit Note' && taxable < 0;
+    const isCreditNoteReduction = v.voucher_type === 'Credit Note' && (taxable < 0 || cgst < 0 || sgst < 0 || igst < 0);
 
     outwardTaxable += taxable;
     outwardCGST += cgst;
@@ -95,7 +95,7 @@ async function calculateGSTReports() {
     JOIN account_groups g ON l.group_id = g.id
     WHERE v.voucher_type IN ('Purchase', 'Debit Note')
     AND g.name = 'Duties & Taxes'
-    AND l.name LIKE 'Input %'
+    AND LOWER(l.name) LIKE 'input %'
     GROUP BY l.name
   `);
 
@@ -104,9 +104,10 @@ async function calculateGSTReports() {
   let itcIGST = 0;
 
   purchaseEntries.forEach((p) => {
-    if (p.particulars.includes('CGST')) itcCGST += p.total_tax;
-    if (p.particulars.includes('SGST')) itcSGST += p.total_tax;
-    if (p.particulars.includes('IGST')) itcIGST += p.total_tax;
+    const n = String(p.particulars || '').toUpperCase();
+    if (n.includes('CGST')) itcCGST += p.total_tax;
+    if (n.includes('SGST') || n.includes('UTGST')) itcSGST += p.total_tax;
+    if (n.includes('IGST')) itcIGST += p.total_tax;
   });
 
   const netCGST = outwardCGST - itcCGST;

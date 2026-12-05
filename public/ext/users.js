@@ -46,6 +46,7 @@
 #um .nm b{display:block}#um .nm span{color:var(--u-ink2);font-size:12px}
 #um .tag{display:inline-block;padding:2px 9px;border-radius:999px;font:700 11px Inter,system-ui;background:var(--u-soft);border:1px solid var(--u-line)}
 #um .tag.admin{background:rgba(124,58,237,.16);color:#7c3aed}#um .tag.employee{background:rgba(59,130,246,.16);color:#2563eb}#um .tag.customer{background:rgba(16,185,129,.16);color:#059669}#um .tag.off{background:rgba(244,63,94,.14);color:#e11d48}#um .tag.on{background:rgba(16,185,129,.16);color:#059669}#um .tag.warn{background:rgba(245,158,11,.2);color:#b45309}
+[data-au="dark"] #um .tag.admin{color:#c4b5fd}[data-au="dark"] #um .tag.employee{color:#93c5fd}[data-au="dark"] #um .tag.customer,[data-au="dark"] #um .tag.on{color:#6ee7b7}[data-au="dark"] #um .tag.off{color:#fda4af}[data-au="dark"] #um .tag.warn{color:#fcd34d}
 #um .acts{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
 #um .empty{padding:40px;text-align:center;color:var(--u-ink2)}
 #um .note{margin:0 20px 10px;padding:10px 14px;border-radius:12px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);font-size:12.5px}

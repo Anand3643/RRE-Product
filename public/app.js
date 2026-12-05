@@ -866,12 +866,12 @@ async function loadGatewayInfo() {
     }
 
     showWorkingDate(); // today on this computer (or the date chosen with F2 today), not the date of the last voucher
+    showReportPeriod();
     setElText('gateway-vouchers-count', d.total_vouchers ?? 0);
     setElText('gateway-ledgers-count', d.total_ledgers ?? 0);
 
-    if (d.company?.gstin) {
-      setElText('gw-company-gstin', `GSTIN: ${d.company.gstin}`);
-    }
+    setElText('gw-company-gstin', d.company?.gstin || '-');
+    setElText('gw-company-no', d.company?.company_number || '100000');
 
     if (d.last_voucher) {
       setElText('gateway-last-voucher', `${formatDateDisplay(d.last_voucher.date)} (${d.last_voucher.voucher_no})`);
@@ -938,12 +938,12 @@ async function loadMasters() {
 function populateLedgerDropdowns() {
   const modalGroupSelect = document.getElementById('m-ledger-group');
   if (modalGroupSelect && appState.groups) {
-    modalGroupSelect.innerHTML = appState.groups.map(g => `<option value="${g.id}">${g.name} (${g.nature})</option>`).join('');
+    modalGroupSelect.innerHTML = appState.groups.map(g => `<option value="${g.id}">${escapeHtml(g.name)} (${escapeHtml(g.nature)})</option>`).join('');
   }
   const parentGroupSelect = document.getElementById('m-group-parent');
   if (parentGroupSelect && appState.groups) {
     parentGroupSelect.innerHTML = '<option value="">Primary (Top Level Group)</option>' +
-      appState.groups.map(g => `<option value="${g.id}">${g.name} (${g.nature})</option>`).join('');
+      appState.groups.map(g => `<option value="${g.id}">${escapeHtml(g.name)} (${escapeHtml(g.nature)})</option>`).join('');
   }
 }
 
@@ -952,10 +952,10 @@ function populateStockDropdowns() {
   const itemUomSelect = document.getElementById('m-item-uom');
 
   if (itemGroupSelect && appState.stockGroups) {
-    itemGroupSelect.innerHTML = appState.stockGroups.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+    itemGroupSelect.innerHTML = appState.stockGroups.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
   }
   if (itemUomSelect && appState.uoms) {
-    itemUomSelect.innerHTML = appState.uoms.map(u => `<option value="${u.id}">${u.formal_name} (${u.symbol})</option>`).join('');
+    itemUomSelect.innerHTML = appState.uoms.map(u => `<option value="${u.id}">${escapeHtml(u.formal_name)} (${escapeHtml(u.symbol)})</option>`).join('');
   }
 }
 
@@ -1071,7 +1071,7 @@ async function loadDashboard() {
     document.getElementById('dash-debtors-total').textContent = formatCurrency(d.debtors_tile.total);
     document.getElementById('dash-debtors-list').innerHTML = (d.debtors_tile.top_debtors || []).map(deb => `
       <div class="flex justify-between border-b border-slate-100 py-0.5">
-        <span class="truncate max-w-[170px] text-slate-700">${deb.name}</span>
+        <span class="truncate max-w-[170px] text-slate-700">${escapeHtml(deb.name)}</span>
         <span class="font-mono text-slate-900 font-bold">${formatCurrency(deb.balance)}</span>
       </div>
     `).join('') || '<div class="text-slate-400">No overdue receivables</div>';
@@ -1080,7 +1080,7 @@ async function loadDashboard() {
     document.getElementById('dash-creditors-total').textContent = formatCurrency(d.creditors_tile.total);
     document.getElementById('dash-creditors-list').innerHTML = (d.creditors_tile.top_creditors || []).map(crd => `
       <div class="flex justify-between border-b border-slate-100 py-0.5">
-        <span class="truncate max-w-[170px] text-slate-700">${crd.name}</span>
+        <span class="truncate max-w-[170px] text-slate-700">${escapeHtml(crd.name)}</span>
         <span class="font-mono text-slate-900 font-bold">${formatCurrency(crd.balance)}</span>
       </div>
     `).join('') || '<div class="text-slate-400">No pending payables</div>';
@@ -1094,8 +1094,8 @@ async function loadDashboard() {
     document.getElementById('dash-stock-val').textContent = formatCurrency(d.stock_tile.total_valuation);
     document.getElementById('dash-stock-list').innerHTML = (d.stock_tile.top_items || []).map(it => `
       <div class="flex justify-between border-b border-slate-100 py-0.5">
-        <span class="truncate max-w-[170px] text-slate-700">${it.name}</span>
-        <span class="font-mono text-blue-700 font-bold">${it.closing_qty} ${it.uom_symbol}</span>
+        <span class="truncate max-w-[170px] text-slate-700">${escapeHtml(it.name)}</span>
+        <span class="font-mono text-blue-700 font-bold">${Number(it.closing_qty) || 0} ${escapeHtml(it.uom_symbol || '')}</span>
       </div>
     `).join('') || '<div class="text-slate-400">No stock items</div>';
 
@@ -1196,9 +1196,12 @@ function openVoucherScreen(type = 'Sales') {
   updateVoucherMeta(type);
   populatePartyDropdown();
 
-  // Reset Tables
+  // Reset Tables & Stale Form Inputs
   document.getElementById('invoice-items-tbody').innerHTML = '';
   document.getElementById('voucher-entries-tbody').innerHTML = '';
+  const refEl = document.getElementById('v-ref'); if (refEl) refEl.value = '';
+  const narEl = document.getElementById('v-narration'); if (narEl) narEl.value = '';
+  const aiPromptEl = document.getElementById('voucher-ai-prompt-input'); if (aiPromptEl) aiPromptEl.value = '';
 
   if (appState.voucherMode === 'invoice') {
     addInvoiceItemRow();
@@ -1448,8 +1451,8 @@ function addInvoiceItemRow() {
   const tbody = document.getElementById('invoice-items-tbody');
   const rowId = `item-row-${Date.now()}-${Math.floor(Math.random()*1000)}`;
 
-  const itemOptions = appState.stockItems.map(i => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${i.name}</option>`).join('');
-  const godownOptions = appState.godowns.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+  const itemOptions = appState.stockItems.map(i => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('');
+  const godownOptions = appState.godowns.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
 
   const firstItem = appState.stockItems[0];
   const initialRate = firstItem ? (firstItem.standard_price || firstItem.standard_cost || 0) : 0;
@@ -1729,8 +1732,8 @@ function addDoubleEntryRow(defaultType = 'Dr', defaultLedger = '', defaultAmt = 
   const tbody = document.getElementById('voucher-entries-tbody');
   const rowId = `entry-row-${Date.now()}-${Math.floor(Math.random()*1000)}`;
 
-  const ledgerOptions = appState.ledgers.map(l => `<option value="${l.id}" ${l.name === defaultLedger || String(l.id) === String(defaultLedger) ? 'selected' : ''}>${l.name} (${l.group_name})</option>`).join('');
-  const costCentreOptions = `<option value="">None</option>` + (appState.costCentres || []).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  const ledgerOptions = appState.ledgers.map(l => `<option value="${l.id}" ${l.name === defaultLedger || String(l.id) === String(defaultLedger) ? 'selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.group_name)})</option>`).join('');
+  const costCentreOptions = `<option value="">None</option>` + (appState.costCentres || []).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
   const tr = document.createElement('tr');
   tr.id = rowId;
@@ -2348,7 +2351,11 @@ async function loadBalanceSheet() {
       needsGroups ? fetch(`${API_BASE}/masters/groups`) : Promise.resolve(null)
     ]);
     const json = await res.json();
-    if (!json.success) return;
+    if (!json.success) {
+      const diffEl = document.getElementById('bs-diff-val');
+      if (diffEl) { diffEl.textContent = `Could not load Balance Sheet: ${json.error || 'Server error'}`; diffEl.className = 'font-bold text-red-800'; }
+      return;
+    }
     if (grpRes) {
       const gj = await grpRes.json().catch(() => null);
       if (gj && gj.success && Array.isArray(gj.data)) appState.groups = gj.data;
@@ -2464,6 +2471,8 @@ async function loadBalanceSheet() {
     }
   } catch (err) {
     console.error('Failed to load Balance Sheet:', err);
+    const diffEl = document.getElementById('bs-diff-val');
+    if (diffEl) { diffEl.textContent = `Failed to load Balance Sheet: ${err.message || 'Network error'}`; diffEl.className = 'font-bold text-red-800'; }
   }
 }
 
@@ -2673,7 +2682,11 @@ async function loadTrialBalance() {
       needsGroups ? fetch(`${API_BASE}/masters/groups`) : Promise.resolve(null)
     ]);
     const json = await res.json();
-    if (!json.success) return;
+    if (!json.success) {
+      const badge = document.getElementById('tb-status-badge');
+      if (badge) { badge.textContent = `Could not load Trial Balance: ${json.error || 'Server error'}`; badge.className = 'mt-4 p-3 rounded-lg text-xs font-bold text-center bg-red-100 text-red-800 border border-red-200'; }
+      return;
+    }
     if (grpRes) {
       const gj = await grpRes.json().catch(() => null);
       if (gj && gj.success && Array.isArray(gj.data)) appState.groups = gj.data;
@@ -2740,6 +2753,8 @@ async function loadTrialBalance() {
     }
   } catch (err) {
     console.error('Failed to load Trial Balance:', err);
+    const badge = document.getElementById('tb-status-badge');
+    if (badge) { badge.textContent = `Failed to load Trial Balance: ${err.message || 'Network error'}`; badge.className = 'mt-4 p-3 rounded-lg text-xs font-bold text-center bg-red-100 text-red-800 border border-red-200'; }
   }
 }
 
@@ -3015,8 +3030,8 @@ async function loadGSTReport() {
       <tr class="hover:bg-slate-50" data-drill="voucher:${Number(i.voucher_id)}">
         <td class="p-2 font-bold text-blue-700">${escapeHtml(i.voucher_no)}</td>
         <td class="p-2 text-center text-slate-500">${formatDateDisplay(i.date)}</td>
-        <td class="p-2 font-sans font-medium">${i.party_name}</td>
-        <td class="p-2 text-center font-mono">${i.party_gstin}</td>
+        <td class="p-2 font-sans font-medium">${escapeHtml(i.party_name || '')}</td>
+        <td class="p-2 text-center font-mono">${escapeHtml(i.party_gstin || '')}</td>
         <td class="p-2 text-right">${formatCurrency(i.taxable_value)}</td>
         <td class="p-2 text-right">${formatCurrency(i.cgst)}</td>
         <td class="p-2 text-right">${formatCurrency(i.sgst)}</td>
@@ -3031,6 +3046,8 @@ async function loadGSTReport() {
     ['gstr3b-outward', 'gstr3b-itc', 'gstr3b-net'].forEach((k) => { const el = document.getElementById(k); if (el) el.setAttribute('data-drill', 'group:Duties & Taxes'); });
   } catch (err) {
     console.error('Failed to load GST reports:', err);
+    const b2bTbody = document.getElementById('gst-b2b-tbody');
+    if (b2bTbody) b2bTbody.innerHTML = `<tr><td colspan="9" class="p-3 text-center text-red-700 font-sans">Failed to load GST report: ${escapeHtml(err.message || 'Network error')}</td></tr>`;
   }
 }
 
@@ -3097,15 +3114,15 @@ async function loadBankReconciliation() {
       <tr class="hover:bg-slate-50" ${t.voucher_id ? `data-drill="voucher:${Number(t.voucher_id)}"` : ''}>
         <td class="p-2 text-center text-slate-500">${formatDateDisplay(t.date)}</td>
         <td class="p-2 font-sans font-medium text-slate-800">${escapeHtml(t.particulars)}</td>
-        <td class="p-2 text-center"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${getVoucherBadgeColor(t.voucher_type)}">${t.voucher_type}</span></td>
-        <td class="p-2 text-slate-600">${t.instrument_no || '-'}</td>
+        <td class="p-2 text-center"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${getVoucherBadgeColor(t.voucher_type)}">${escapeHtml(t.voucher_type)}</span></td>
+        <td class="p-2 text-slate-600">${escapeHtml(t.instrument_no || '-')}</td>
         <td class="p-2 text-right ${t.debit_amount > 0 ? 'text-blue-700 font-bold' : 'text-slate-300'}">${t.debit_amount > 0 ? formatCurrency(t.debit_amount) : '-'}</td>
         <td class="p-2 text-right ${t.credit_amount > 0 ? 'text-emerald-700 font-bold' : 'text-slate-300'}">${t.credit_amount > 0 ? formatCurrency(t.credit_amount) : '-'}</td>
         <td class="p-2 text-center">
-          <input type="date" value="${t.bank_clearing_date || ''}" id="bank-date-${t.entry_id}" class="border border-slate-300 rounded p-1 text-[11px] font-mono">
+          <input type="date" value="${escapeHtml(t.bank_clearing_date || '')}" id="bank-date-${Number(t.entry_id)}" class="border border-slate-300 rounded p-1 text-[11px] font-mono">
         </td>
         <td class="p-2 text-center">
-          <button onclick="clearBankEntry(${t.entry_id})" class="px-2 py-1 bg-[#1f3a52] hover:bg-[#162a3b] text-white rounded text-[10px] font-bold">
+          <button onclick="clearBankEntry(${Number(t.entry_id)})" class="px-2 py-1 bg-[#1f3a52] hover:bg-[#162a3b] text-white rounded text-[10px] font-bold">
             ${t.status === 'Cleared' ? 'Update' : 'Clear'}
           </button>
         </td>
@@ -3113,6 +3130,8 @@ async function loadBankReconciliation() {
     `).join('');
   } catch (err) {
     console.error('Failed to load BRS:', err);
+    const tbody = document.getElementById('brs-tbody');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="p-3 text-center text-red-700 font-sans">Failed to load Bank Reconciliation: ${escapeHtml(err.message || 'Network error')}</td></tr>`;
   }
 }
 
@@ -3577,7 +3596,13 @@ function openMasterCreateModal() { openModal('masterCreateModal'); }
 function openMasterAlterModal() { openModal('masterAlterModal'); }
 function openBankingUtilitiesModal() { openModal('bankingUtilitiesModal'); }
 function openOtherVouchersModal() { openModal('otherVouchersModal'); }
-function openStockJournalModal() { openVoucherScreen('Journal'); }
+function openStockJournalModal() {
+  if (window.RREInventory && typeof window.RREInventory.open === 'function') {
+    window.RREInventory.open('/transfers');
+    return;
+  }
+  openVoucherScreen('Journal');
+}
 function openDataMenuModal() {
   openModal('dataMenuModal');
   loadBackupDisasterRecoveryData();
@@ -3624,7 +3649,7 @@ async function loadBackupDisasterRecoveryData() {
 
     tbody.innerHTML = backups.map(b => {
       const dateStr = new Date(b.created_at).toLocaleString();
-      const safeName = b.filename;
+      const safeName = encodeURIComponent(b.filename);
       const noteStr = b.notes ? `<div class="text-[9px] text-slate-500 font-sans">${escapeHtml(b.notes)}</div>` : '';
       return `
         <tr class="hover:bg-slate-50 transition">
@@ -3632,10 +3657,10 @@ async function loadBackupDisasterRecoveryData() {
             <span class="font-bold text-slate-900">${escapeHtml(b.filename)}</span>
             ${noteStr}
           </td>
-          <td class="p-2 text-slate-600 font-sans">${dateStr}</td>
-          <td class="p-2 font-mono text-slate-700">${b.size_formatted}</td>
+          <td class="p-2 text-slate-600 font-sans">${escapeHtml(dateStr)}</td>
+          <td class="p-2 font-mono text-slate-700">${escapeHtml(b.size_formatted)}</td>
           <td class="p-2 text-right space-x-1 font-sans">
-            <button type="button" onclick="triggerRestoreBackup('${safeName}')" class="px-2 py-0.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-[10px] font-bold shadow-sm" title="Restore database from this point-in-time snapshot">
+            <button type="button" onclick="triggerRestoreBackup(decodeURIComponent('${safeName}'))" class="px-2 py-0.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-[10px] font-bold shadow-sm" title="Restore database from this point-in-time snapshot">
               Restore Drill
             </button>
             <a href="${API_BASE}/backup/download/${safeName}" download class="px-2 py-0.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[10px] font-bold">
@@ -3695,8 +3720,14 @@ async function triggerRestoreBackup(filename) {
     if (data.success) {
       alert(`Restore successful!\n${data.message}\nRollback snapshot saved as: ${data.rollback_snapshot}`);
       closeModal('dataMenuModal');
+      if (typeof loadMasters === 'function') await loadMasters();
       if (typeof loadGatewayInfo === 'function') await loadGatewayInfo();
       if (typeof loadDashboard === 'function') await loadDashboard();
+      if (typeof openReport === 'function' && appState.currentView && appState.currentView.startsWith('view-') && appState.currentView !== 'view-gateway' && appState.currentView !== 'view-dashboard') {
+        const rep = appState.currentView.replace(/^view-/, '');
+        openReport(rep);
+      }
+      window.dispatchEvent(new CustomEvent('rre:data-changed', { detail: { source: 'backup-restore' } }));
     } else {
       alert(`Restore failed: ${data.error}`);
     }
@@ -3847,9 +3878,13 @@ let __shownDay = null;
 setInterval(() => { const t = localToday(); if (__shownDay && __shownDay !== t) showWorkingDate(); __shownDay = t; }, 60 * 1000);
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { __shownDay = localToday(); showWorkingDate(); }); else { __shownDay = localToday(); showWorkingDate(); }
 
+function reportPeriodKey() {
+  const cid = appState.company?.id || appState.company?.company_number || 'default';
+  return `rre_report_period_${cid}`;
+}
 function reportPeriod() {
   let p = null;
-  try { p = JSON.parse(localStorage.getItem('rre_report_period') || 'null'); } catch (e) { /* storage unavailable */ }
+  try { p = JSON.parse(localStorage.getItem(reportPeriodKey()) || localStorage.getItem('rre_report_period') || 'null'); } catch (e) { /* storage unavailable */ }
   const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
   if (p && ok(p.from) && ok(p.to) && p.from <= p.to) return p;
   const fy = (appState.company && ok(appState.company.financial_year_from)) ? appState.company.financial_year_from : '2026-04-01';
@@ -3858,7 +3893,9 @@ function reportPeriod() {
 }
 function showReportPeriod() {
   const p = reportPeriod();
-  const el = document.getElementById('top-period'); if (el) el.textContent = `${formatDateDisplay(p.from)} to ${formatDateDisplay(p.to)}`;
+  const txt = `${formatDateDisplay(p.from)} to ${formatDateDisplay(p.to)}`;
+  const el = document.getElementById('top-period'); if (el) el.textContent = txt;
+  const gwEl = document.getElementById('gw-company-period'); if (gwEl) gwEl.textContent = txt;
   const a = document.getElementById('input-period-from'), b = document.getElementById('input-period-to');
   if (a) a.value = p.from; if (b) b.value = p.to;
 }
@@ -3871,9 +3908,18 @@ async function handleChangeDate(e) {
   const pFrom = document.getElementById('input-period-from')?.value, pTo = document.getElementById('input-period-to')?.value;
   if (pFrom && pTo) {
     if (pFrom > pTo) { alert('The period must start before it ends.'); return; }
-    try { localStorage.setItem('rre_report_period', JSON.stringify({ from: pFrom, to: pTo })); } catch (err) { /* this device keeps the default */ }
+    try { localStorage.setItem(reportPeriodKey(), JSON.stringify({ from: pFrom, to: pTo })); } catch (err) { /* this device keeps the default */ }
     showReportPeriod();
-    const reload = { 'view-profit-loss': 'loadProfitLoss', 'view-balance-sheet': 'loadBalanceSheet', 'view-trial-balance': 'loadTrialBalance' }[appState.currentView];
+    const reload = {
+      'view-profit-loss': 'loadProfitLoss',
+      'view-balance-sheet': 'loadBalanceSheet',
+      'view-trial-balance': 'loadTrialBalance',
+      'view-ratio-analysis': 'loadRatioAnalysis',
+      'view-outstandings': 'loadOutstandings',
+      'view-daybook': 'loadDaybook',
+      'view-gst': 'loadGSTReport',
+      'view-dashboard': 'loadDashboard'
+    }[appState.currentView];
     if (reload && typeof window[reload] === 'function') window[reload]();
   }
 
@@ -4015,11 +4061,11 @@ function isFinancialQuestion(query) {
 
 function getActionReportButton(action) {
   const go = {
-    'view-profit-loss': ["showReport('view-profit-loss')", 'pie-chart', 'Open Profit & Loss'],
-    'view-balance-sheet': ["showReport('view-balance-sheet')", 'scale', 'Open Balance Sheet'],
-    'view-stock': ["showReport('view-stock-summary')", 'boxes', 'Open Stock Summary'],
-    'view-stock-summary': ["showReport('view-stock-summary')", 'boxes', 'Open Stock Summary'],
-    'view-daybook': ["showReport('view-daybook')", 'book-open', 'Open Day Book'],
+    'view-profit-loss': ["openReport('profit-loss')", 'pie-chart', 'Open Profit & Loss'],
+    'view-balance-sheet': ["openReport('balance-sheet')", 'scale', 'Open Balance Sheet'],
+    'view-stock': ["openReport('stock-summary')", 'boxes', 'Open Stock Summary'],
+    'view-stock-summary': ["openReport('stock-summary')", 'boxes', 'Open Stock Summary'],
+    'view-daybook': ["openReport('daybook')", 'book-open', 'Open Day Book'],
     'view-ledger': ["openReport('chart-accounts')", 'list', 'Chart of Accounts'],
     'view-chart-accounts': ["openReport('chart-accounts')", 'list', 'Chart of Accounts'],
     'view-sales': ["openVoucherScreen('Sales')", 'plus-circle', 'New sales voucher'],
@@ -4222,10 +4268,16 @@ function toggleAiWorkspaceView() {
 }
 
 async function loadAiWorkspaceData() {
+  const feed = document.getElementById('ai-anomaly-feed');
   try {
     const res = await fetchApi('/ai/insights');
     const data = await res.json();
-    if (!data.success) return;
+    if (!data.success) {
+      if (feed) {
+        feed.innerHTML = `<div class="aic-alert" style="--c:#f59e0b"><div><i data-lucide="alert-circle"></i><div><div class="t">Could not load insights</div><div class="d">${escapeHtml(data.error || 'Please try refreshing.')}</div></div></div></div>`;
+      }
+      return;
+    }
 
     aiState.insightsCache = data;
 
@@ -4266,7 +4318,6 @@ async function loadAiWorkspaceData() {
     if (gstEl) gstEl.textContent = formatCurrency(gstQ.data?.data?.totalGst || 0);
 
     // 3. Populate Anomaly Feed
-    const feed = document.getElementById('ai-anomaly-feed');
     if (feed) {
       if (data.issues && data.issues.length > 0) {
         feed.innerHTML = data.issues.map((iss) => {
@@ -4289,6 +4340,9 @@ async function loadAiWorkspaceData() {
     }
   } catch (err) {
     console.warn('[AI Workspace] Load notice:', err.message);
+    if (feed) {
+      feed.innerHTML = `<div class="aic-alert" style="--c:#f43f5e"><div><i data-lucide="alert-triangle"></i><div><div class="t">Insights unavailable</div><div class="d">${escapeHtml(err.message || 'Could not reach the server.')}</div></div></div></div>`;
+    }
   } finally {
     if (window.lucide) window.lucide.createIcons();
   }
@@ -4390,7 +4444,7 @@ const OMNI_COMMANDS = [
   { title: 'AI Executive Workspace', category: 'AI', hotkey: '⚡', action: () => toggleAiWorkspaceView() },
   { title: 'Parse Invoice / Bill Document', category: 'AI', hotkey: '🧾', action: () => openAiDocParserModal() },
   { title: 'Upload / Import Documents (PDF, Excel, CSV, Scan)', category: 'Utilities', hotkey: '📤', action: () => window.openDocImport && window.openDocImport() },
-  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Security Control & User Management', category: 'System', hotkey: 'Alt+K', action: () => openUserManagement() }] : []),
+  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Security Control & User Management', category: 'System', hotkey: 'Alt+K', action: () => (window.openUserManagement || openUserManagement)() }] : []),
   { title: 'Change Theme Palette', category: 'System', hotkey: 'Alt+T', action: () => openThemeSelectorModal() },
   { title: 'Change Current Date', category: 'System', hotkey: 'F2', action: () => openChangeDateModal() }
 ];
@@ -4445,11 +4499,11 @@ function renderOmniResults(list) {
     <div onclick="executeOmniAction(${idx})" class="flex items-center justify-between p-2.5 rounded-lg hover:bg-indigo-950/70 cursor-pointer border border-transparent hover:border-indigo-500/30 transition text-xs">
       <div class="flex items-center space-x-2.5">
         <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${item.category.includes('AI') ? 'bg-purple-900/60 text-purple-300' : 'bg-slate-800 text-slate-400'}">
-          ${item.category}
+          ${escapeHtml(item.category)}
         </span>
-        <span class="text-slate-200 font-semibold">${item.title}</span>
+        <span class="text-slate-200 font-semibold">${escapeHtml(item.title)}</span>
       </div>
-      <kbd class="px-1.5 py-0.5 bg-slate-800 text-slate-400 font-mono text-[10px] rounded">${item.hotkey || 'Go'}</kbd>
+      <kbd class="px-1.5 py-0.5 bg-slate-800 text-slate-400 font-mono text-[10px] rounded">${escapeHtml(item.hotkey || 'Go')}</kbd>
     </div>
   `).join('');
 
@@ -4511,11 +4565,11 @@ async function handleAiDocParse() {
       preview.innerHTML = `
         <div class="space-y-2">
           <div class="flex justify-between items-center text-xs">
-            <span class="font-bold text-indigo-900">Extracted Invoice: ${doc.invoice_no}</span>
+            <span class="font-bold text-indigo-900">Extracted Invoice: ${escapeHtml(doc.invoice_no || '')}</span>
             <span class="font-bold text-emerald-700">${formatCurrency(doc.detected_amount)}</span>
           </div>
           <div class="text-[11px] text-slate-600 font-mono">
-            Voucher Type: <strong>${v.voucher_type}</strong> | Balanced: <strong>${v.is_balanced ? 'Yes' : 'No'}</strong>
+            Voucher Type: <strong>${escapeHtml(v.voucher_type || '')}</strong> | Balanced: <strong>${v.is_balanced ? 'Yes' : 'No'}</strong>
           </div>
           <button type="button" onclick="saveAiDraftFromChat('${jsonStr}'); closeModal('aiDocParserModal');" class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs shadow transition">
             💾 Confirm &amp; Save Voucher to Books
@@ -4539,145 +4593,160 @@ async function handleAiDocParse() {
 // ========================================================
 function setupKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
-    const isInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+    const activeEl = document.activeElement;
+    const isInput = !!activeEl && (['INPUT', 'SELECT', 'TEXTAREA'].includes(activeEl.tagName) || !!activeEl.isContentEditable);
+    const modalOpen = !!document.querySelector('.modal-backdrop:not(.hidden), #um-root, #sp-app.open, #pt-app.open, #sp-panel:not([hidden]), #vx-panel:not([hidden])');
 
     // Escape: handled in one place, ext/nav.js - one level back per press (the top window, then the previous screen)
     if (e.key === 'Escape') return;
 
     // Ctrl+K: AI Omni-Search Command Palette
-    if (e.ctrlKey && (e.key === 'k' || e.key === 'K')) {
+    if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
       openOmniSearchModal();
       return;
     }
 
     // Alt+A: AI Copilot Toggle
-    if (e.altKey && (e.key === 'a' || e.key === 'A')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'a' || e.key === 'A')) {
       e.preventDefault();
       toggleAiCopilot();
       return;
     }
 
     // Alt+W: AI Executive Workspace Toggle
-    if (e.altKey && (e.key === 'w' || e.key === 'W')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'w' || e.key === 'W')) {
       e.preventDefault();
       toggleAiWorkspaceView();
       return;
     }
 
     // Ctrl+N: Calculator
-    if (e.ctrlKey && (e.key === 'n' || e.key === 'N')) {
+    if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'n' || e.key === 'N')) {
       e.preventDefault();
       toggleCalculator();
       return;
     }
 
     // Alt+G: Universal Go To Search & Jump
-    if (e.altKey && (e.key === 'g' || e.key === 'G')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'g' || e.key === 'G')) {
       e.preventDefault();
       openGoToModal();
       return;
     }
 
     // Alt+D: Dashboard
-    if (e.altKey && (e.key === 'd' || e.key === 'D')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'd' || e.key === 'D')) {
       e.preventDefault();
       toggleDashboard();
       return;
     }
 
     // Alt+C: Create Ledger
-    if (e.altKey && (e.key === 'c' || e.key === 'C')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
       e.preventDefault();
       openModal('createLedgerModal');
       return;
     }
 
     // Alt+K: User Security & Passwords (when logins/security are visible)
-    if (e.altKey && (e.key === 'k' || e.key === 'K')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
       if (window.__RRE_AUTH_ENABLED === true) {
         e.preventDefault();
-        openUserManagement();
+        (window.openUserManagement || openUserManagement)();
       }
       return;
     }
 
     // Alt+T: Themes
-    if (e.altKey && (e.key === 't' || e.key === 'T')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 't' || e.key === 'T')) {
       e.preventDefault();
       openThemeSelectorModal();
       return;
     }
 
     // Alt+Y: Data Menu
-    if (e.altKey && (e.key === 'y' || e.key === 'Y')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'y' || e.key === 'Y')) {
       e.preventDefault();
       openDataMenuModal();
       return;
     }
 
     // Alt+Z: Exchange Menu
-    if (e.altKey && (e.key === 'z' || e.key === 'Z')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
       e.preventDefault();
       openExchangeMenuModal();
       return;
     }
 
-    // Ctrl+A: Accept Form in Voucher
-    if (e.ctrlKey && (e.key === 'a' || e.key === 'A') && appState.currentView === 'view-voucher') {
-      e.preventDefault();
-      document.getElementById('form-voucher')?.dispatchEvent(new Event('submit'));
-      return;
+    // Ctrl+A: Accept Form in Voucher (outside non-empty text/textarea selection so typing Ctrl+A still works inside text fields)
+    if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'a' || e.key === 'A') && appState.currentView === 'view-voucher' && !modalOpen) {
+      const isTextField = activeEl && ((activeEl.tagName === 'TEXTAREA') || (activeEl.tagName === 'INPUT' && !['number', 'checkbox', 'radio', 'button', 'submit'].includes((activeEl.type || '').toLowerCase()))) && String(activeEl.value || '').length > 0 && activeEl.selectionStart !== 0;
+      if (!isTextField) {
+        e.preventDefault();
+        const f = document.getElementById('form-voucher');
+        if (f) {
+          if (typeof f.requestSubmit === 'function') f.requestSubmit();
+          else f.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+        return;
+      }
     }
 
     // Alt+F2: Change Period
-    if (e.altKey && (e.key === 'F2')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'F2')) {
       e.preventDefault();
       openChangeDateModal();
       return;
     }
 
     // Alt+F5: Debit Note
-    if (e.altKey && (e.key === 'F5')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'F5')) {
       e.preventDefault();
       openVoucherScreen('Debit Note');
       return;
     }
 
     // Alt+F6: Credit Note
-    if (e.altKey && (e.key === 'F6')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'F6')) {
       e.preventDefault();
       openVoucherScreen('Credit Note');
       return;
     }
 
     // Alt+F7: Stock Journal
-    if (e.altKey && (e.key === 'F7')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'F7')) {
       e.preventDefault();
       openStockJournalModal();
       return;
     }
 
-    // Function keys (F1 to F12)
-    if (e.altKey && e.key === 'F1') {
+    // Alt+F1: Expand/Collapse Financial Reports
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'F1') {
       if (appState.currentView === 'view-balance-sheet') { e.preventDefault(); toggleBalanceSheetExpandAll(); return; }
       if (appState.currentView === 'view-trial-balance') { e.preventDefault(); toggleTrialBalanceExpandAll(); return; }
     }
-    if (e.key === 'F1') { e.preventDefault(); openHelpModal(); return; }
-    if (e.key === 'F2') { e.preventDefault(); openChangeDateModal(); return; }
-    if (e.key === 'F3') { e.preventDefault(); openAlterCompany(); return; }
-    if (e.key === 'F4') { e.preventDefault(); openVoucherScreen('Contra'); return; }
-    if (e.key === 'F5') { e.preventDefault(); openVoucherScreen('Payment'); return; }
-    if (e.key === 'F6') { e.preventDefault(); openVoucherScreen('Receipt'); return; }
-    if (e.key === 'F7') { e.preventDefault(); openVoucherScreen('Journal'); return; }
-    if (e.key === 'F8') { e.preventDefault(); openVoucherScreen('Sales'); return; }
-    if (e.key === 'F9') { e.preventDefault(); openVoucherScreen('Purchase'); return; }
-    if (e.key === 'F10') { e.preventDefault(); openOtherVouchersModal(); return; }
-    if (e.key === 'F11') { e.preventDefault(); openF11FeaturesModal(); return; }
-    if (e.key === 'F12') { e.preventDefault(); openF12ConfigModal(); return; }
 
-    // Gateway Single-Key Shortcuts (when on Gateway screen and not typing)
-    if (!isInput && appState.currentView === 'view-gateway') {
+    // Unmodified Function keys (F1 to F12) - avoid hijacking Shift+F1, Alt+F4, Ctrl+F4, Ctrl+F5 etc.
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+      if (e.key === 'F1') { e.preventDefault(); openHelpModal(); return; }
+      if (e.key === 'F2') { e.preventDefault(); openChangeDateModal(); return; }
+      if (e.key === 'F3') { e.preventDefault(); openAlterCompany(); return; }
+      if (!modalOpen) {
+        if (e.key === 'F4') { e.preventDefault(); openVoucherScreen('Contra'); return; }
+        if (e.key === 'F5') { e.preventDefault(); openVoucherScreen('Payment'); return; }
+        if (e.key === 'F6') { e.preventDefault(); openVoucherScreen('Receipt'); return; }
+        if (e.key === 'F7') { e.preventDefault(); openVoucherScreen('Journal'); return; }
+        if (e.key === 'F8') { e.preventDefault(); openVoucherScreen('Sales'); return; }
+        if (e.key === 'F9') { e.preventDefault(); openVoucherScreen('Purchase'); return; }
+        if (e.key === 'F10') { e.preventDefault(); openOtherVouchersModal(); return; }
+        if (e.key === 'F11') { e.preventDefault(); openF11FeaturesModal(); return; }
+        if (e.key === 'F12') { e.preventDefault(); openF12ConfigModal(); return; }
+      }
+    }
+
+    // Gateway Single-Key Shortcuts (when on Gateway screen, no modal/overlay open, no modifier keys, and not typing)
+    if (!isInput && !modalOpen && !e.ctrlKey && !e.altKey && !e.metaKey && appState.currentView === 'view-gateway') {
       const k = e.key.toUpperCase();
       if (k === 'W') { e.preventDefault(); toggleAiWorkspaceView(); return; }
       if (k === 'O') { e.preventDefault(); toggleAiCopilot(); return; }
@@ -4697,7 +4766,7 @@ function setupKeyboardShortcuts() {
     }
 
     // Display More Reports Single-Key Shortcuts
-    if (!isInput && appState.currentView === 'view-display-more') {
+    if (!isInput && !modalOpen && !e.ctrlKey && !e.altKey && !e.metaKey && appState.currentView === 'view-display-more') {
       const k = e.key.toUpperCase();
       if (k === 'T') { e.preventDefault(); openReport('trial-balance'); return; }
       if (k === 'D') { e.preventDefault(); openReport('daybook'); return; }
@@ -4770,6 +4839,9 @@ function formatDateDisplay(dStr) {
 let cachedUsers = [];
 
 async function openUserManagement() {
+  if (window.RREUsers && typeof window.RREUsers.open === 'function') {
+    return window.RREUsers.open();
+  }
   if (window.__RRE_AUTH_ENABLED !== true) { showGateway(); return; }
   if (appState.currentView === 'view-login' || !appState.currentUser) {
     selectQuickUser('admin');
@@ -4815,7 +4887,7 @@ async function loadUsersList() {
     const res = await fetchApi('/auth/users');
     const data = await res.json();
     if (!data.success) {
-      tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-rose-500">${data.error || 'Failed to load users'}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-rose-500">${escapeHtml(data.error || 'Failed to load users')}</td></tr>`;
       return;
     }
 
@@ -4850,20 +4922,22 @@ async function loadUsersList() {
         providerBadge = '<span class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-black bg-blue-50 text-blue-600 border border-blue-200">Email</span>';
       }
 
+      const safeUsernameArg = encodeURIComponent(u.username || '');
+      const safeStatusArg = u.status === 'Active' ? 'Active' : 'Inactive';
       return `
         <tr class="hover:bg-slate-50 transition border-b border-slate-100">
-          <td class="p-2.5 font-bold text-slate-900">${u.username} ${providerBadge}</td>
-          <td class="p-2.5 text-slate-700">${u.full_name}</td>
+          <td class="p-2.5 font-bold text-slate-900">${escapeHtml(u.username)} ${providerBadge}</td>
+          <td class="p-2.5 text-slate-700">${escapeHtml(u.full_name)}</td>
           <td class="p-2.5">
-            <span class="px-2 py-0.5 rounded text-[10px] ${roleBadgeClass}">${u.role}</span>
+            <span class="px-2 py-0.5 rounded text-[10px] ${roleBadgeClass}">${escapeHtml(u.role)}</span>
           </td>
           <td class="p-2.5">${statusBadge}</td>
           <td class="p-2.5">${backdatedBadge}</td>
-          <td class="p-2.5 text-slate-500 text-[11px]">${lastLoginStr}</td>
+          <td class="p-2.5 text-slate-500 text-[11px]">${escapeHtml(lastLoginStr)}</td>
           <td class="p-2.5 text-right space-x-1.5">
-            <button onclick="openEditUserModal(${u.id})" class="text-blue-600 hover:text-blue-800 font-bold hover:underline">Edit</button>
-            <button onclick="toggleUserStatus(${u.id}, '${u.status}')" class="text-amber-600 hover:text-amber-800 font-bold hover:underline">${u.status === 'Active' ? 'Deactivate' : 'Activate'}</button>
-            ${u.role !== 'Owner' ? `<button onclick="handleDeleteUser(${u.id}, '${u.username}')" class="text-rose-600 hover:text-rose-800 font-bold hover:underline">Delete</button>` : ''}
+            <button onclick="openEditUserModal(${Number(u.id)})" class="text-blue-600 hover:text-blue-800 font-bold hover:underline">Edit</button>
+            <button onclick="toggleUserStatus(${Number(u.id)}, '${safeStatusArg}')" class="text-amber-600 hover:text-amber-800 font-bold hover:underline">${u.status === 'Active' ? 'Deactivate' : 'Activate'}</button>
+            ${u.role !== 'Owner' ? `<button onclick="handleDeleteUser(${Number(u.id)}, decodeURIComponent('${safeUsernameArg}'))" class="text-rose-600 hover:text-rose-800 font-bold hover:underline">Delete</button>` : ''}
           </td>
         </tr>
       `;
@@ -5021,16 +5095,16 @@ async function loadAuditTrail() {
 
       return `
         <tr class="hover:bg-slate-50 border-b border-slate-100">
-          <td class="p-2.5 text-slate-800 font-mono text-[11px]">${timeStr}</td>
-          <td class="p-2.5 font-bold text-slate-900">${l.username}</td>
-          <td class="p-2.5"><span class="px-2 py-0.5 rounded text-[10px] ${roleBadge}">${l.role}</span></td>
-          <td class="p-2.5 text-slate-600 font-mono">${l.ip_address || '127.0.0.1'}</td>
-          <td class="p-2.5 text-slate-500 truncate max-w-xs text-[10px]">${l.user_agent || 'Desktop'}</td>
+          <td class="p-2.5 text-slate-800 font-mono text-[11px]">${escapeHtml(timeStr)}</td>
+          <td class="p-2.5 font-bold text-slate-900">${escapeHtml(l.username)}</td>
+          <td class="p-2.5"><span class="px-2 py-0.5 rounded text-[10px] ${roleBadge}">${escapeHtml(l.role)}</span></td>
+          <td class="p-2.5 text-slate-600 font-mono">${escapeHtml(l.ip_address || '127.0.0.1')}</td>
+          <td class="p-2.5 text-slate-500 truncate max-w-xs text-[10px]">${escapeHtml(l.user_agent || 'Desktop')}</td>
         </tr>
       `;
     }).join('');
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-rose-500">Error loading audit: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-rose-500">Error loading audit: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -5052,7 +5126,7 @@ window.startCleanSlate = startCleanSlate;
 window.loadDemoData = loadDemoData;
 window.handleUpdateCompany = handleUpdateCompany;
 window.openAlterCompany = openAlterCompany;
-window.openUserManagement = openUserManagement;
+window.openUserManagement = window.RREUsers ? window.RREUsers.open : openUserManagement;
 window.switchUserTab = switchUserTab;
 window.loadUsersList = loadUsersList;
 window.openCreateUserModal = openCreateUserModal;

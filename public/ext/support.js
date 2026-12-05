@@ -144,6 +144,7 @@
   async function welcome() {
     let sug = [];
     try { sug = await call(`/suggest?view=${encodeURIComponent(currentView())}`); } catch (e) { /* offline: the box still works */ }
+    if (!$('sp-thread') || S.conversation.length) return;
     bot(`<div>Hello${currentUser() && currentUser().full_name ? ', ' + esc(String(currentUser().full_name).split(' ')[0]) : ''}! Ask me how to do anything in RRE Tally, or paste the error you see. You can type in English, Tamil, Hindi and other languages.</div>${chips(sug)}`);
   }
   const chips = (list) => (list && list.length ? `<div class="aic-chips" style="margin-top:8px;flex-wrap:wrap">${list.map((s) => `<button type="button" class="aic-chip sp-sug" data-q="${esc(s.q)}" data-id="${esc(s.id || '')}">${esc(s.q)}</button>`).join('')}</div>` : '');
@@ -254,7 +255,7 @@
         ${d.items.length ? d.items.map((t) => `<button type="button" class="sp-card sp-topen" data-id="${t.id}" style="display:block;width:100%;text-align:left;cursor:pointer"><div class="sp-row" style="justify-content:space-between"><b>#${t.id} ${esc(t.title)}</b>${statusPill(t.status)}</div>
           <div class="sp-small">${scope === 'all' ? `${esc(t.username)} (${esc(t.user_role || '')}${t.portal ? ', portal' : ''}) · ` : ''}${esc(t.module || '')} · ${esc(t.updated_at || t.created_at || '')}${t.priority && t.priority !== 'Normal' ? ' · ' + esc(t.priority) : ''}</div></button>`).join('') : '<div class="sp-small">No tickets yet. If the assistant cannot solve something, create a ticket and a person will help.</div>'}</div>`;
       $('sp-new').addEventListener('click', () => ticketForm({}));
-      body.querySelectorAll('.sp-topen').forEach((b) => b.addEventListener('click', async () => { try { renderTicket(await call(`/tickets/${b.dataset.id}`), false, scope); } catch (e) { note(e.message); } }));
+      body.querySelectorAll('.sp-topen').forEach((b) => b.addEventListener('click', async () => { try { renderTicket(await call(`/tickets/${b.dataset.id}`), false, scope); } catch (e) { note(e.message); if (body.isConnected && !$('sp-note')?.isConnected) body.insertAdjacentHTML('afterbegin', `<div class="sp-card" style="border-color:#e11d48;color:#e11d48">${esc(e.message)}</div>`); } }));
     } catch (e) { if (body.isConnected) body.innerHTML = `<div class="sp-pad sp-small">${esc(e.message)}</div>`; }
   }
   function renderTicket(t, justCreated, scope) {
@@ -344,7 +345,7 @@
       $('sp-ffs').addEventListener('change', () => { F.status = $('sp-ffs').value; renderManage(); });
       const gu = $('sp-goun'); if (gu) gu.addEventListener('click', () => { S.manage = 'unanswered'; renderManage(); });
       const act = async (fn) => { try { await fn(); renderManage(); } catch (e) { note(e.message); alert(e.message); } };
-      mb.querySelectorAll('.sp-fedit').forEach((b) => b.addEventListener('click', async () => faqEditor(await call(`/admin/faqs/${b.dataset.s}`), d)));
+      mb.querySelectorAll('.sp-fedit').forEach((b) => b.addEventListener('click', async () => { try { faqEditor(await call(`/admin/faqs/${b.dataset.s}`), d); } catch (e) { note(e.message); alert(e.message); } }));
       mb.querySelectorAll('.sp-fpub').forEach((b) => b.addEventListener('click', () => act(() => post(`/admin/faqs/${b.dataset.s}/status`, { status: b.dataset.st }))));
       mb.querySelectorAll('.sp-fdel').forEach((b) => b.addEventListener('click', () => { if (confirm('Remove this FAQ? Users will no longer get this answer (a built-in one can be restored).')) act(() => call(`/admin/faqs/${b.dataset.s}`, { method: 'DELETE' })); }));
       mb.querySelectorAll('.sp-frestore').forEach((b) => b.addEventListener('click', () => act(() => post(`/admin/faqs/${b.dataset.s}/restore`))));
@@ -420,7 +421,7 @@
     };
     wrapHelp();
   }
-  document.addEventListener('keydown', (e) => { if (e.key === 'F1' && e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggle(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'F1' && e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); toggle(); } });
   // with the sidebar on screen, Help & Support is its bottom item; the floating "?" stays for screens without it (phones, other themes)
   function placeFab() {
     const fab = $('sp-fab'); if (!fab) return;

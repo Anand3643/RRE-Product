@@ -220,7 +220,7 @@ async function prepare(text, nlu, user, overrides = {}) {
       if (!dm && !(overrides.debit_id && overrides.credit_id)) ask('debit_id', type === 'Contra' ? 'Say "from <cash or bank> to <cash or bank>", or "debit <ledger> credit <ledger>".' : 'Say "debit <ledger> credit <ledger>".');
       else {
         const dr = pick(dm ? dm[1] : '', 'debit_id'), cr = pick(dm ? dm[2] : '', 'credit_id');
-        const contraFrom = type === 'Contra' && dm && !/\bdebit\b/i.test(text); // "from X to Y": money leaves X (credit), arrives in Y (debit)
+        const contraFrom = type === 'Contra' && dm && !/\b(?:debit|dr)\b/i.test(text); // "from X to Y": money leaves X (credit), arrives in Y (debit)
         const D = contraFrom ? cr : dr, C = contraFrom ? dr : cr;
         if (D && C && D.id === C.id) ask('credit_id', 'The debit and credit ledgers are the same.');
         if (D && C && !questions.length) { total = amount; lines.push({ ledger_id: D.id, name: D.name, debit: total, credit: 0 }, { ledger_id: C.id, name: C.name, debit: 0, credit: total }); }

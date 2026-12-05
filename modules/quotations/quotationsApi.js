@@ -150,9 +150,11 @@ async function buildQuotePayload(body) {
   const customerName = (body.customer_name || (party && party.name) || '').trim();
   if (!customerName) throw new HttpError(400, 'Select a customer ledger or enter a customer name.');
 
-  const posCode = body.place_of_supply_code || (party && party.state_code) || company.state_code || '33';
+  const gstinState = /^\d{2}/.test(String(body.customer_gstin || '').trim()) ? String(body.customer_gstin).trim().slice(0, 2) : '';
+  const posCode = String(body.place_of_supply_code || (party && party.state_code) || gstinState || company.state_code || '33').trim().padStart(2, '0');
   const posName = body.place_of_supply || (party && party.state) || company.state || '';
-  const interState = String(posCode) !== String(company.state_code || '33');
+  const coCode = String(company.state_code || '33').trim().padStart(2, '0');
+  const interState = posCode !== coCode;
 
   const totals = computeTotals(items, { discount_pct: body.discount_pct, shipping_charges: body.shipping_charges, interState });
   const date = body.date || today();
@@ -547,9 +549,12 @@ router.post('/:id/convert', async (req, res) => {
           : { ledger_id: ro.id, debit_amount: Math.abs(q.round_off), credit_amount: 0, particulars: ro.name });
       }
 
+      const defaultGodown = await get('SELECT id FROM godowns WHERE is_active = 1 ORDER BY id LIMIT 1');
+      const godownId = defaultGodown ? defaultGodown.id : 1;
+      const discFactor = 1 - Math.min(100, Math.max(0, Number(q.discount_pct) || 0)) / 100;
       const inventory = q.items
         .filter((i) => i.stock_item_id)
-        .map((i) => ({ stock_item_id: i.stock_item_id, quantity: i.quantity, rate: i.rate, discount_pct: i.discount_pct, amount: i.amount, godown_id: 1 }));
+        .map((i) => ({ stock_item_id: i.stock_item_id, quantity: i.quantity, rate: i.rate, discount_pct: i.discount_pct, amount: round2((Number(i.amount) || 0) * discFactor), godown_id: godownId }));
 
       const due = addDays(date, party.credit_period || 30);
       const vNo = `RRE/SAL/${q.quote_no}`;

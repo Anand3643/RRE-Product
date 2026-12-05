@@ -298,9 +298,11 @@
     const top = topLayer();
     if (top) {
       if (top.id === 'sp-app' || top.id === 'pt-app') {
-        const scope = top.querySelector('.ov') || top;
+        const ov = top.querySelector('.ov');
+        const scope = ov || top;
         const form = [...scope.querySelectorAll('form')].find((f) => isVisible(f) && !f.matches(NOSAVE_SEL));
-        return form ? triggerFormSave(form) : triggerButtonSave(scope);
+        if (form) return triggerFormSave(form);
+        return ov ? triggerButtonSave(ov) : false;
       }
       if (top.id === 'um-dlg') return triggerFormSave(top.querySelector('form'));
       if (top.id === 'um-root') {

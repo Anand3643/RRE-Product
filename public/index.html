@@ -491,7 +491,7 @@
           <div class="p-6 bg-slate-50/70 space-y-4">
             <div class="border-b border-slate-200 pb-3">
               <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Current Period</span>
-              <div class="text-xs font-mono font-bold text-slate-800">1-Apr-2026 to 31-Mar-2027</div>
+              <div class="text-xs font-mono font-bold text-slate-800" id="gw-company-period">1-Apr-2026 to 31-Mar-2027</div>
             </div>
 
             <div class="border-b border-slate-200 pb-3">
@@ -504,7 +504,7 @@
               <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Name of Company</span>
               <h2 class="text-base font-black text-slate-900 tracking-tight" id="gw-company-name">—</h2>
               <div class="text-[11px] text-slate-600 font-mono mt-0.5">GSTIN: <span id="gw-company-gstin">-</span></div>
-              <div class="text-[10px] text-slate-500 font-mono">Company No: 100000</div>
+              <div class="text-[10px] text-slate-500 font-mono">Company No: <span id="gw-company-no">100000</span></div>
             </div>
 
             <div class="border-b border-slate-200 pb-3">
@@ -872,7 +872,7 @@
               <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i>
               <span>AI Assist</span>
             </button>
-            <button onclick="showGateway()"
+            <button onclick="window.RRENav ? RRENav.back() : showGateway()"
               class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs text-white">Esc: Quit</button>
           </div>
         </div>
@@ -1797,7 +1797,7 @@
             <p class="text-[10px] text-slate-300">GST is calculated per line; IGST applies automatically for inter-state
               place of supply</p>
           </div>
-          <button onclick="openQuotations()"
+          <button onclick="window.RRENav ? RRENav.back() : openQuotations()"
             class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Esc: Back</button>
         </div>
 
@@ -2833,7 +2833,7 @@
               </div>
             </button>
             <button
-              onclick="alert('Stock Groups: Screw Compressors, Spare Parts, Lubricants'); closeModal('masterCreateModal');"
+              onclick="closeModal('masterCreateModal'); if (window.RREInventory) { RREInventory.open('/products'); } else { alert('Stock Groups: Screw Compressors, Spare Parts, Lubricants'); }"
               class="p-2.5 bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-300 rounded text-left transition flex items-center space-x-2">
               <i data-lucide="folder" class="w-4 h-4 text-teal-600"></i>
               <div>
@@ -2841,7 +2841,7 @@
                 <div class="text-[10px] text-slate-500">Product classifications</div>
               </div>
             </button>
-            <button onclick="alert('Units of Measure: NOS, KGS, SET, LTR, BOX'); closeModal('masterCreateModal');"
+            <button onclick="closeModal('masterCreateModal'); if (window.RREInventory) { RREInventory.open('/products'); } else { alert('Units of Measure: NOS, KGS, SET, LTR, BOX'); }"
               class="p-2.5 bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-300 rounded text-left transition flex items-center space-x-2">
               <i data-lucide="scale" class="w-4 h-4 text-sky-600"></i>
               <div>
@@ -2850,7 +2850,7 @@
               </div>
             </button>
             <button
-              onclick="alert('Godowns: Main Location (Chennai Plant), Coimbatore Depot'); closeModal('masterCreateModal');"
+              onclick="closeModal('masterCreateModal'); if (window.RREInventory) { RREInventory.open('/warehouses'); } else { alert('Godowns: Main Location (Chennai Plant), Coimbatore Depot'); }"
               class="p-2.5 bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-300 rounded text-left transition flex items-center space-x-2">
               <i data-lucide="warehouse" class="w-4 h-4 text-amber-700"></i>
               <div>

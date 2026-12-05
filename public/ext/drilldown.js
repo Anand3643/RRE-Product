@@ -81,7 +81,9 @@
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const el = e.target.closest && e.target.closest('[data-drill]');
     if (!el || e.target !== el) return;
-    e.preventDefault(); go(el.getAttribute('data-drill'));
+    e.preventDefault();
+    const inModal = el.closest('#ddModal') && modalCtx ? modalCtx : {};
+    go(el.getAttribute('data-drill'), { back: inModal.back, from: el.getAttribute('data-from') || inModal.from || undefined, to: el.getAttribute('data-to') || inModal.to || undefined });
   });
   // every marked element can be reached with Tab and says what it opens
   const label = (spec) => { const k = spec.split(':')[0]; return { ledger: 'Open this ledger’s vouchers', voucher: 'Open this voucher', group: 'Open this group', item: 'Open this item’s movements', report: 'Open the report', quote: 'Open this quotation' }[k] || 'Open'; };

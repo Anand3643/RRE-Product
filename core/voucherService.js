@@ -167,17 +167,24 @@ async function checkContra(voucherType, payload, validatedEntries) {
  * so two sales at the same moment can never both take the last unit. (For an alteration it runs after the voucher's own old stock lines
  * were removed, so the voucher's previous quantity is available again.)
  */
-async function checkStock(voucher_type, inventory) {
+async function checkStock(voucher_type, inventory, extraItemIds = []) {
   const { lockKeys } = require('./tx');
   const outward = ['Sales', 'Debit Note'].includes(voucher_type) && Array.isArray(inventory) ? inventory.filter((i) => i.stock_item_id && (parseFloat(i.quantity) || 0) > 0) : [];
-  if (!outward.length || (await negativeStockPolicy()) !== 'block') return;
+  const inward = ['Purchase', 'Credit Note'].includes(voucher_type) && Array.isArray(inventory) ? inventory.filter((i) => i.stock_item_id && (parseFloat(i.quantity) || 0) > 0) : [];
   const want = new Map();
   for (const i of outward) want.set(parseInt(i.stock_item_id, 10), (want.get(parseInt(i.stock_item_id, 10)) || 0) + parseFloat(i.quantity));
-  await lockKeys([...want.keys()].map((id) => 'stock:' + id)); // sales of the same item take turns for its last units; other items do not wait
-  for (const [itemId, qty] of want) {
+  const add = new Map();
+  for (const i of inward) add.set(parseInt(i.stock_item_id, 10), (add.get(parseInt(i.stock_item_id, 10)) || 0) + parseFloat(i.quantity));
+  const checkIds = new Set([...want.keys(), ...add.keys(), ...extraItemIds.map((x) => parseInt(x, 10)).filter(Boolean)]);
+  if (!checkIds.size || (await negativeStockPolicy()) !== 'block') return;
+  await lockKeys([...checkIds].map((id) => 'stock:' + id)); // sales/purchases of the same item take turns; other items do not wait
+  for (const itemId of checkIds) {
+    const qtyOut = want.get(itemId) || 0;
+    const qtyIn = add.get(itemId) || 0;
     const s = await get(`SELECT s.name, s.opening_qty + COALESCE((SELECT SUM(CASE WHEN e.direction = 'IN' THEN e.quantity ELSE -e.quantity END) FROM inventory_entries e WHERE e.stock_item_id = s.id), 0) AS on_hand FROM stock_items s WHERE s.id = ?`, [itemId]);
     if (!s) throw new VoucherValidationError(`Stock item #${itemId} does not exist.`);
-    if (Number(s.on_hand) - qty < -1e-9) throw Object.assign(new VoucherValidationError(`Not enough stock of ${s.name}: ${Number(s.on_hand)} on hand, ${qty} requested. (Negative stock is blocked for this company.)`), { status: 409 });
+    const projected = Number(s.on_hand) + qtyIn - qtyOut;
+    if (projected < -1e-9) throw Object.assign(new VoucherValidationError(`Not enough stock of ${s.name}: ${Number(s.on_hand) + qtyIn} available after change, ${qtyOut} outward needed. (Negative stock is blocked for this company.)`), { status: 409 });
   }
 }
 
@@ -298,7 +305,7 @@ async function snapshotOf(id) {
 }
 
 /** Why an existing voucher may not be altered (null = it may). Each case keeps other records consistent. */
-async function alterationBlocker(v, newPartyAmount) {
+async function alterationBlocker(v, newPartyAmount, newBills) {
   if (String(v.reference_no || '').startsWith('Reversal of ')) return `${v.voucher_no} is a cancellation (reversal) entry. Reversal entries are not altered.`;
   const rev = await get('SELECT voucher_no FROM vouchers WHERE reference_no = ?', [`Reversal of ${v.voucher_no}`]);
   if (rev) return `${v.voucher_no} was cancelled by ${rev.voucher_no}, so it cannot be altered any more.`;
@@ -310,11 +317,16 @@ async function alterationBlocker(v, newPartyAmount) {
     const n = await get(`SELECT COUNT(*) AS n FROM ${t} WHERE inventory_entry_id IN (SELECT id FROM inventory_entries WHERE voucher_id = ?)`, [v.id]).catch(() => ({ n: 0 }));
     if (Number(n.n)) return `${v.voucher_no} has batch or serial numbers recorded. Cancel it with a reversal and enter it again.`;
   }
-  // a bill of this voucher that a receipt / payment has already settled: its amount must stay
+  // a bill of this voucher that a receipt / payment has already settled: its amount must stay and cannot be deleted
   const own = await all("SELECT ledger_id, bill_ref, amount FROM bill_allocations WHERE voucher_id = ? AND bill_type = 'New Ref'", [v.id]);
   for (const b of own) {
     const settled = await get("SELECT v.voucher_no FROM bill_allocations a JOIN vouchers v ON v.id = a.voucher_id WHERE a.bill_type = 'Agst Ref' AND a.ledger_id = ? AND a.bill_ref = ? AND a.voucher_id <> ? LIMIT 1", [b.ledger_id, b.bill_ref, v.id]);
-    if (settled && newPartyAmount != null && Math.abs(Number(b.amount) - newPartyAmount) > 0.004) return `Bill ${b.bill_ref} of ${v.voucher_no} is already settled by ${settled.voucher_no}, so its amount cannot change. Cancel it with a reversal instead.`;
+    if (!settled) continue;
+    if (newPartyAmount != null && Math.abs(Number(b.amount) - newPartyAmount) > 0.004) return `Bill ${b.bill_ref} of ${v.voucher_no} is already settled by ${settled.voucher_no}, so its amount cannot change. Cancel it with a reversal instead.`;
+    if (Array.isArray(newBills)) {
+      const kept = newBills.find((nb) => nb.bill_type === 'New Ref' && Number(nb.ledger_id) === Number(b.ledger_id) && String(nb.bill_ref) === String(b.bill_ref));
+      if (!kept || Math.abs(Number(kept.amount) - Number(b.amount)) > 0.004) return `Bill ${b.bill_ref} of ${v.voucher_no} is already settled by ${settled.voucher_no}, so that bill cannot be removed or changed. Cancel it with a reversal instead.`;
+    }
   }
   return null;
 }
@@ -335,8 +347,10 @@ async function alterVoucher(id, payload, { user = null, ip = null } = {}) {
     if (!v) throw Object.assign(new VoucherValidationError('Voucher not found.'), { status: 404 });
     if (payload.voucher_type !== v.voucher_type) throw new VoucherValidationError(`A ${v.voucher_type} voucher cannot be turned into a ${payload.voucher_type}. Cancel it (reversal) and enter a new voucher.`);
     const partyId = payload.party_ledger_id ? parseInt(payload.party_ledger_id, 10) : null;
-    const partyAmount = partyId ? validatedEntries.filter((e) => e.ledger_id === partyId).reduce((s, e) => s + e.debit_amount + e.credit_amount, 0) : null;
-    const blocked = await alterationBlocker(v, partyAmount);
+    const effectivePartyId = partyId || v.party_ledger_id;
+    const partyAmount = effectivePartyId ? validatedEntries.filter((e) => e.ledger_id === effectivePartyId).reduce((s, e) => s + e.debit_amount + e.credit_amount, 0) : null;
+    const bills = payload.bill_allocations === undefined ? undefined : (Array.isArray(payload.bill_allocations) ? payload.bill_allocations : []);
+    const blocked = await alterationBlocker(v, partyAmount, bills);
     if (blocked) throw new VoucherConflictError(blocked);
     await checkPeriod(v.date, 'This voucher'); // a voucher in a locked period stays as it is
     if (payload.date && payload.date !== v.date) await checkPeriod(payload.date, 'The new');
@@ -346,15 +360,15 @@ async function alterVoucher(id, payload, { user = null, ip = null } = {}) {
     const vNo = payload.voucher_no ? String(payload.voucher_no).trim() : v.voucher_no;
     if (vNo !== v.voucher_no && await get('SELECT id FROM vouchers WHERE voucher_no = ? AND id <> ?', [vNo, id])) throw new VoucherConflictError(`Voucher number ${vNo} is already used. Choose another number.`);
     const before = await snapshotOf(id);
+    const oldItemIds = (before.inventory || []).map((i) => i.stock_item_id).filter(Boolean);
 
     // out with the old lines (and their pending bank-reconciliation items) ...
     await run('DELETE FROM bank_reconciliation WHERE ledger_entry_id IN (SELECT id FROM ledger_entries WHERE voucher_id = ?)', [id]);
     await run('DELETE FROM ledger_entries WHERE voucher_id = ?', [id]);
     const inventory = payload.inventory === undefined ? undefined : (Array.isArray(payload.inventory) ? payload.inventory : []);
     if (inventory !== undefined) await run('DELETE FROM inventory_entries WHERE voucher_id = ?', [id]);
-    const bills = payload.bill_allocations === undefined ? undefined : (Array.isArray(payload.bill_allocations) ? payload.bill_allocations : []);
     if (bills !== undefined) await run('DELETE FROM bill_allocations WHERE voucher_id = ?', [id]);
-    await checkStock(v.voucher_type, inventory); // the voucher's own previous quantity counts as available again
+    await checkStock(v.voucher_type, inventory, inventory !== undefined ? oldItemIds : []); // check both removed inward stock and new outward stock
 
     // ... in with the new ones, through the same code as a new voucher
     const date = payload.date || v.date;

@@ -451,8 +451,8 @@ function buildRecords(doc, category, mapping) {
         else if (t && Math.abs(amt - total) <= 1) taxable = r2(total - t);
       }
       if (taxable == null && total != null && rate != null && cgst == null && igst == null) { taxable = r2(total / (1 + rate / 100)); }
-      if (cgst == null && sgst == null && igst == null && rate != null && taxable != null) { cgst = r2(taxable * rate / 200); sgst = cgst; }
-      if (total == null && taxable != null) total = r2(taxable + (cgst || 0) + (sgst || 0) + (igst || 0));
+      if (cgst == null && sgst == null && igst == null && rate != null && taxable != null && taxTotal == null) { taxTotal = r2(taxable * rate / 100); }
+      if (total == null && taxable != null) total = r2(taxable + (cgst || 0) + (sgst || 0) + (igst || 0) + (cgst == null && sgst == null && igst == null ? (taxTotal || 0) : 0));
       if (taxable == null && total != null && cgst == null && sgst == null && igst == null && taxTotal == null) { taxable = total; }
       if (taxable == null) p.push('Taxable value / amount is missing');
       const items = r.item && r.qty != null ? itemsFromRows([{ ...r, gst_rate: rate, amount: r.amount != null ? r.amount : r.taxable }], numOrNull) : [];

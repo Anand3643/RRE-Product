@@ -670,14 +670,18 @@ function exportReport(format) {
     const isInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(tag);
     const modalOpen = document.querySelector('.modal-backdrop:not(.hidden)');
 
-    if (e.altKey && (e.key === 'n' || e.key === 'N') && view !== 'view-login') {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'n' || e.key === 'N') && !isInput && !modalOpen && view !== 'view-login') {
       e.preventDefault(); e.stopImmediatePropagation(); openQuotationEditor(); return;
     }
-    if (e.ctrlKey && (e.key === 'a' || e.key === 'A') && view === 'view-quotation-editor') {
-      e.preventDefault(); e.stopImmediatePropagation();
-      const form = document.getElementById('qe-form');
-      if (form.reportValidity()) handleSaveQuotation({ preventDefault() {} }, 'Sent');
-      return;
+    if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'a' || e.key === 'A') && view === 'view-quotation-editor' && !modalOpen) {
+      const activeEl = document.activeElement;
+      const isTextField = activeEl && ((activeEl.tagName === 'TEXTAREA') || (activeEl.tagName === 'INPUT' && !['number', 'checkbox', 'radio', 'button', 'submit'].includes((activeEl.type || '').toLowerCase()))) && String(activeEl.value || '').length > 0 && activeEl.selectionStart !== 0;
+      if (!isTextField) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const form = document.getElementById('qe-form');
+        if (form.reportValidity()) handleSaveQuotation({ preventDefault() {} }, 'Sent');
+        return;
+      }
     }
     if (!isInput && !modalOpen && !e.ctrlKey && !e.altKey && !e.metaKey && view === 'view-gateway') {
       const k = e.key.toUpperCase();

@@ -66,7 +66,9 @@ async function calculateClosingStockValuation(asOfDate = null) {
       COALESCE(SUM(CASE WHEN i.direction = 'OUT' THEN i.quantity ELSE 0 END), 0) as outward_qty,
       COALESCE(SUM(CASE WHEN i.direction = 'OUT' THEN i.amount ELSE 0 END), 0) as outward_val,
       COALESCE(SUM(CASE WHEN i.direction = 'IN' AND v.voucher_type = 'Credit Note' THEN i.quantity ELSE 0 END), 0) as return_qty,
-      COALESCE(SUM(CASE WHEN i.direction = 'IN' AND v.voucher_type = 'Credit Note' THEN i.amount ELSE 0 END), 0) as return_val
+      COALESCE(SUM(CASE WHEN i.direction = 'IN' AND v.voucher_type = 'Credit Note' THEN i.amount ELSE 0 END), 0) as return_val,
+      COALESCE(SUM(CASE WHEN i.direction = 'OUT' AND v.voucher_type = 'Debit Note' THEN i.quantity ELSE 0 END), 0) as debit_return_qty,
+      COALESCE(SUM(CASE WHEN i.direction = 'OUT' AND v.voucher_type = 'Debit Note' THEN i.amount ELSE 0 END), 0) as debit_return_val
     FROM stock_items s
     JOIN units_of_measure u ON s.uom_id = u.id
     LEFT JOIN inventory_entries i ON s.id = i.stock_item_id ${upTo}
@@ -77,13 +79,13 @@ async function calculateClosingStockValuation(asOfDate = null) {
   let totalStockValuation = 0;
   const detailed = items.map((it) => {
     const closingQty = it.opening_qty + it.inward_qty - it.outward_qty;
-    // the cost rate: opening stock and what was bought / made in. Goods a customer returns (Credit Note) come back at their COST, not at
-    // the price they were sold for: they add quantity, never raise the rate (otherwise a return would inflate stock and profit)
-    const totalAvailQty = it.opening_qty + it.inward_qty - it.return_qty;
-    const totalAvailVal = it.opening_val + it.inward_val - it.return_val;
-    const weightedAvgRate = totalAvailQty > 0 ? (totalAvailVal / totalAvailQty) : (it.opening_rate || it.standard_cost || 0);
+    // the cost rate: opening stock and purchases. Customer returns (Credit Note IN) stay at cost, and supplier returns/reversals
+    // (Debit Note OUT) back out those inward units/values so reversed purchases do not shift average rate. Negative qty is clamped to 0 value.
+    const totalAvailQty = it.opening_qty + it.inward_qty - it.return_qty - it.debit_return_qty;
+    const totalAvailVal = it.opening_val + it.inward_val - it.return_val - it.debit_return_val;
+    const weightedAvgRate = totalAvailQty > 0 ? Math.max(0, totalAvailVal / totalAvailQty) : (it.opening_rate || it.standard_cost || 0);
 
-    const valuation = closingQty * weightedAvgRate;
+    const valuation = Math.max(closingQty, 0) * weightedAvgRate;
     totalStockValuation += valuation;
 
     return {
@@ -128,13 +130,46 @@ async function nominalOpeningIncluded(from) {
 }
 const dayBefore = (d) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
 
+async function loadGroupAncestry() {
+  const rows = await all('SELECT id, name, parent_id, nature, affects_gross_profit FROM account_groups');
+  const byId = new Map(rows.map((g) => [Number(g.id), g]));
+  const chainNames = (groupId, fallbackName) => {
+    const names = [];
+    const seen = new Set();
+    let cur = byId.get(Number(groupId));
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      names.push(cur.name);
+      cur = cur.parent_id ? byId.get(Number(cur.parent_id)) : null;
+    }
+    if (!names.length && fallbackName) names.push(fallbackName);
+    return names;
+  };
+  const plBucket = (l) => {
+    const names = chainNames(l.group_id, l.group_name);
+    for (const k of ['Sales Accounts', 'Purchase Accounts', 'Direct Expenses', 'Direct Incomes', 'Indirect Expenses', 'Indirect Incomes']) {
+      if (names.includes(k)) return k;
+    }
+    const g = byId.get(Number(l.group_id));
+    const nature = l.group_nature || (g && g.nature);
+    const gross = Number(l.affects_gross_profit ?? (g && g.affects_gross_profit) ?? 0) === 1;
+    if (nature === 'Income') return gross ? 'Direct Incomes' : 'Indirect Incomes';
+    if (nature === 'Expenses') return gross ? 'Direct Expenses' : 'Indirect Expenses';
+    return null;
+  };
+  return { chainNames, plBucket };
+}
+
 /**
  * Profit & Loss up to `date` (all of it when none). With `from`: for the period from..date only — the incomes and expenses of that
  * period, opening stock = the stock as on the day before it, closing stock = the stock as on `date`.
  */
 async function calculateProfitLoss(date = null, from = null) {
-  const ledgers = from ? await calculatePeriodBalances(from, date) : await calculateAllLedgerBalances(date);
-  const { totalStockValuation } = await calculateClosingStockValuation(date);
+  const [ledgers, { totalStockValuation }, { plBucket }] = await Promise.all([
+    from ? calculatePeriodBalances(from, date) : calculateAllLedgerBalances(date),
+    calculateClosingStockValuation(date),
+    loadGroupAncestry()
+  ]);
 
   const openingStock = from
     ? (await calculateClosingStockValuation(dayBefore(from))).totalStockValuation
@@ -149,7 +184,7 @@ async function calculateProfitLoss(date = null, from = null) {
 
   // Each ledger counts with its SIGN: an income ledger adds its credit balance and subtracts a debit balance (a "Sales Return"
   // ledger under Sales Accounts reduces sales), an expense ledger the other way round (a "Purchase Return" ledger reduces purchases).
-  // Adding every balance as positive made a sales return INCREASE sales.
+  // Walk group ancestry so custom P&L sub-groups also roll up into the right P&L section cleanly.
   let salesReturns = 0, purchaseReturns = 0;
   ledgers.forEach((l) => {
     const val = l.closing_balance;
@@ -157,13 +192,14 @@ async function calculateProfitLoss(date = null, from = null) {
     const cr = l.closing_type === 'Cr' ? val : -val; // + = credit balance
     const dr = -cr;                                  // + = debit balance
     const item = (amount) => ({ ...l, closing_balance: amount, unsigned_balance: val });
+    const bucket = plBucket(l);
 
-    if (l.group_name === 'Sales Accounts') { salesTotal += cr; if (cr < 0) salesReturns += -cr; salesList.push(item(cr)); }
-    else if (l.group_name === 'Purchase Accounts') { purchaseTotal += dr; if (dr < 0) purchaseReturns += -dr; purchaseList.push(item(dr)); }
-    else if (l.group_name === 'Direct Expenses') { directExpensesTotal += dr; directExpList.push(item(dr)); }
-    else if (l.group_name === 'Direct Incomes') { directIncomesTotal += cr; directIncList.push(item(cr)); }
-    else if (l.group_name === 'Indirect Expenses') { indirectExpensesTotal += dr; indirectExpList.push(item(dr)); }
-    else if (l.group_name === 'Indirect Incomes') { indirectIncomesTotal += cr; indirectIncList.push(item(cr)); }
+    if (bucket === 'Sales Accounts') { salesTotal += cr; if (cr < 0) salesReturns += -cr; salesList.push(item(cr)); }
+    else if (bucket === 'Purchase Accounts') { purchaseTotal += dr; if (dr < 0) purchaseReturns += -dr; purchaseList.push(item(dr)); }
+    else if (bucket === 'Direct Expenses') { directExpensesTotal += dr; directExpList.push(item(dr)); }
+    else if (bucket === 'Direct Incomes') { directIncomesTotal += cr; directIncList.push(item(cr)); }
+    else if (bucket === 'Indirect Expenses') { indirectExpensesTotal += dr; indirectExpList.push(item(dr)); }
+    else if (bucket === 'Indirect Incomes') { indirectIncomesTotal += cr; indirectIncList.push(item(cr)); }
   });
 
   const cogs = openingStock + purchaseTotal + directExpensesTotal - closingStock;
@@ -200,10 +236,13 @@ async function calculateProfitLoss(date = null, from = null) {
 
 // 4. Balance Sheet Engine
 async function calculateBalanceSheet(date = null) {
-  const plData = await calculateProfitLoss(date);
+  const [plData, { totalStockValuation }, ledgers, { chainNames }] = await Promise.all([
+    calculateProfitLoss(date),
+    calculateClosingStockValuation(date),
+    calculateAllLedgerBalances(date),
+    loadGroupAncestry()
+  ]);
   const netProfit = plData.indirect.net_profit;
-  const { totalStockValuation } = await calculateClosingStockValuation(date);
-  const ledgers = await calculateAllLedgerBalances(date);
 
   const liabilities = {
     capital_account: { total: 0, items: [] },
@@ -218,17 +257,16 @@ async function calculateBalanceSheet(date = null) {
   };
 
   ledgers.forEach((l) => {
+    const names = chainNames(l.group_id, l.group_name);
     const val = l.closing_balance;
-    if (val === 0) return;
-
-    const netLiab = l.closing_type === 'Cr' ? val : -val;
-    const netAsset = l.closing_type === 'Dr' ? val : -val;
 
     if (l.group_nature === 'Liabilities') {
-      if (l.group_name === 'Capital Account' || l.group_name === 'Reserves & Surplus') {
+      if (val === 0) return;
+      const netLiab = l.closing_type === 'Cr' ? val : -val;
+      if (names.includes('Capital Account') || names.includes('Reserves & Surplus')) {
         liabilities.capital_account.total += netLiab;
         liabilities.capital_account.items.push(l);
-      } else if (l.group_name.includes('Loan') || l.group_name.includes('Bank OD')) {
+      } else if (names.some((n) => n.includes('Loan') || n.includes('Bank OD') || n.includes('Bank O/D'))) {
         liabilities.loans.total += netLiab;
         liabilities.loans.items.push(l);
       } else {
@@ -236,13 +274,24 @@ async function calculateBalanceSheet(date = null) {
         liabilities.current_liabilities.items.push(l);
       }
     } else if (l.group_nature === 'Assets') {
-      if (l.group_name === 'Fixed Assets') {
+      if (names.includes('Stock-in-hand')) {
+        // Opening balances on Stock-in-hand ledgers are superseded by stock_items valuation, but any posted voucher movements must stay reflected so Assets = Liabilities
+        const voucherNet = (Number(l.total_debit) || 0) - (Number(l.total_credit) || 0);
+        if (Math.abs(voucherNet) >= 0.005) {
+          assets.current_assets.total += voucherNet;
+          assets.current_assets.items.push({ ...l, closing_balance: Math.abs(voucherNet), closing_type: voucherNet >= 0 ? 'Dr' : 'Cr' });
+        }
+        return;
+      }
+      if (val === 0) return;
+      const netAsset = l.closing_type === 'Dr' ? val : -val;
+      if (names.includes('Fixed Assets')) {
         assets.fixed_assets.total += netAsset;
         assets.fixed_assets.items.push(l);
-      } else if (l.group_name === 'Investments') {
+      } else if (names.includes('Investments')) {
         assets.investments.total += netAsset;
         assets.investments.items.push(l);
-      } else if (l.group_name !== 'Stock-in-hand') {
+      } else {
         assets.current_assets.total += netAsset;
         assets.current_assets.items.push(l);
       }
@@ -299,8 +348,11 @@ async function calculateBalanceSheet(date = null) {
 
 // 5. Ratio Analysis Engine
 async function calculateRatioAnalysis() {
-  const ledgers = await calculateAllLedgerBalances();
-  const { totalStockValuation } = await calculateClosingStockValuation();
+  const [ledgers, { totalStockValuation }, { chainNames, plBucket }] = await Promise.all([
+    calculateAllLedgerBalances(),
+    calculateClosingStockValuation(),
+    loadGroupAncestry()
+  ]);
 
   let currentAssets = totalStockValuation;
   let currentLiabilities = 0;
@@ -309,6 +361,7 @@ async function calculateRatioAnalysis() {
   let sales = 0;
   let purchases = 0;
   let directExp = 0;
+  let directInc = 0;
   let indirectExp = 0;
   let indirectInc = 0;
 
@@ -316,34 +369,48 @@ async function calculateRatioAnalysis() {
   const openingStock = opStockRow.total || 0;
 
   ledgers.forEach((l) => {
+    const names = chainNames(l.group_id, l.group_name);
     const val = l.closing_balance;
+
+    if (l.group_nature === 'Assets') {
+      if (names.includes('Stock-in-hand')) {
+        const voucherNet = (Number(l.total_debit) || 0) - (Number(l.total_credit) || 0);
+        if (Math.abs(voucherNet) >= 0.005) currentAssets += voucherNet;
+        return;
+      }
+      if (val === 0) return;
+      const netAsset = l.closing_type === 'Dr' ? val : -val;
+      if (!names.includes('Fixed Assets') && !names.includes('Investments')) {
+        currentAssets += netAsset;
+      }
+      return;
+    }
+
     if (val === 0) return;
-
     const netLiab = l.closing_type === 'Cr' ? val : -val;
-    const netAsset = l.closing_type === 'Dr' ? val : -val;
+    const netAsset = -netLiab;
 
-    if (l.group_nature === 'Assets' && l.group_id !== 4 && l.group_id !== 5 && l.group_id !== 21) {
-      currentAssets += netAsset;
+    if (l.group_nature === 'Liabilities') {
+      if (names.includes('Capital Account') || names.includes('Reserves & Surplus')) {
+        capitalAndReserves += netLiab;
+      } else if (names.some((n) => n.includes('Loan') || n.includes('Bank OD') || n.includes('Bank O/D'))) {
+        totalLoans += netLiab;
+      } else {
+        currentLiabilities += netLiab;
+      }
     }
-    if (l.group_nature === 'Liabilities' && l.group_id !== 1 && l.group_id !== 2 && l.group_id !== 28) {
-      currentLiabilities += netLiab;
-    }
-    if (l.group_id === 2 || l.group_id === 22 || l.group_id === 23) {
-      totalLoans += netLiab;
-    }
-    if (l.group_id === 1 || l.group_id === 28) {
-      capitalAndReserves += netLiab;
-    }
-    // signed, as in the Profit & Loss (a return ledger reduces its group)
-    if (l.group_name === 'Sales Accounts') sales += netLiab;
-    if (l.group_name === 'Purchase Accounts') purchases += netAsset;
-    if (l.group_name === 'Direct Expenses') directExp += netAsset;
-    if (l.group_name === 'Indirect Expenses') indirectExp += netAsset;
-    if (l.group_name === 'Indirect Incomes') indirectInc += netLiab;
+
+    const bucket = plBucket(l);
+    if (bucket === 'Sales Accounts') sales += netLiab;
+    else if (bucket === 'Purchase Accounts') purchases += netAsset;
+    else if (bucket === 'Direct Expenses') directExp += netAsset;
+    else if (bucket === 'Direct Incomes') directInc += netLiab;
+    else if (bucket === 'Indirect Expenses') indirectExp += netAsset;
+    else if (bucket === 'Indirect Incomes') indirectInc += netLiab;
   });
 
   const cogs = openingStock + purchases + directExp - totalStockValuation;
-  const grossProfit = sales - cogs;
+  const grossProfit = sales + directInc - cogs;
   const netProfit = grossProfit + indirectInc - indirectExp;
 
   const quickAssets = currentAssets - totalStockValuation;

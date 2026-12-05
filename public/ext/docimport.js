@@ -186,11 +186,11 @@
           <tbody>${p.records.map((r) => `<tr class="border-t border-slate-200 ${r.status === 'error' ? 'bg-red-50/60' : r.status === 'duplicate' ? 'bg-amber-50/60' : ''}" data-n="${r.n}">
             <td class="p-1.5 text-center">${r.status === 'ok' && canImport ? `<input type="checkbox" class="di-take" value="${r.n}" ${only.has(String(r.n)) ? 'checked' : ''}>` : ''}</td>
             <td class="p-1.5 text-slate-500 whitespace-nowrap">${esc(r.sheet && !/^Page 1|^Image|^Document/.test(r.sheet) ? r.sheet + ' · ' : '')}${r.row ? 'row ' + r.row : ''}</td>
-            <td class="p-1.5 text-center"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${STATUS_CLASS[r.status] || ''}">${STATUS_LABEL[r.status] || r.status}</span>${r.edited ? '<div class="text-[9px] text-indigo-700">corrected</div>' : ''}</td>
+            <td class="p-1.5 text-center"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${STATUS_CLASS[r.status] || ''}">${esc(STATUS_LABEL[r.status] || r.status)}</span>${r.edited ? '<div class="text-[9px] text-indigo-700">corrected</div>' : ''}</td>
             ${cols.map(([k, , num]) => `<td class="p-1 ${num ? 'text-right font-mono' : ''}"><span ${p.kind !== 'report' ? `contenteditable="true" class="di-cell block min-w-[3rem] px-1 rounded hover:bg-white focus:bg-white focus:outline focus:outline-1 focus:outline-indigo-400" data-k="${k}"` : ''}>${esc(r.data[k] == null ? '' : r.data[k])}</span></td>`).join('')}
             ${p.category === 'transactions' ? `<td class="p-1.5 text-[11px] text-slate-600">${(r.data.lines || []).map((l) => `${l.debit ? 'Dr' : 'Cr'} ${esc(l.ledger)} ${money(l.debit || l.credit)}`).join('<br>')}</td>` : ''}
             ${p.kind === 'report' && p.category !== 'gst_report' ? `<td class="p-1.5 text-right font-mono">${r.compare && r.compare.in_books != null ? money(r.compare.in_books) : '—'}</td><td class="p-1.5 text-right font-mono ${r.compare && r.compare.difference ? 'text-red-700 font-bold' : 'text-emerald-700'}">${r.compare && r.compare.difference != null ? money(r.compare.difference) : esc(r.compare && r.compare.note || '')}</td>` : ''}
-            <td class="p-1.5 text-[11px]">${r.errors.map((e) => `<div class="text-red-700">${esc(e)}</div>`).join('')}${r.warnings.map((w) => `<div class="text-amber-700">${esc(w)}</div>`).join('')}${(r.voucher && r.voucher.inventory) || (r.quotation && r.quotation.items) ? `<div class="text-slate-600">${((r.voucher && r.voucher.inventory) || r.quotation.items).length} item line(s): ${((r.voucher && r.voucher.inventory) || r.quotation.items).slice(0, 4).map((i) => `${esc(i.item || i.item_name)} × ${i.quantity}${i.create ? ' <span class="text-indigo-700">(new item)</span>' : ''}`).join(', ')}${((r.voucher && r.voucher.inventory) || r.quotation.items).length > 4 ? '…' : ''}</div>` : ''}${r.data && r.data.payment_status ? `<div class="${r.data.payment_status === 'paid' ? 'text-emerald-700' : 'text-slate-600'}">Payment status: ${esc(r.data.payment_status)}${r.voucher && r.voucher.payment ? ` — a ${r.voucher.payment.voucher_type} through ${esc(r.voucher.payment.ledger)} is recorded with it` : ''}</div>` : ''}${r.quotation ? `<div class="text-slate-500">Saved to Quotations: taxable ${money(r.quotation.taxable)} + GST ${money(r.quotation.gst)} = ${money(r.quotation.total)}</div>` : ''}${r.voucher ? `<div class="text-slate-500">${esc(r.voucher.voucher_type)}: ${r.voucher.lines.map((l) => (l.debit ? 'Dr ' : 'Cr ') + esc(l.ledger)).join(', ')}</div>` : ''}</td>
+            <td class="p-1.5 text-[11px]">${r.errors.map((e) => `<div class="text-red-700">${esc(e)}</div>`).join('')}${r.warnings.map((w) => `<div class="text-amber-700">${esc(w)}</div>`).join('')}${(r.voucher && r.voucher.inventory) || (r.quotation && r.quotation.items) ? `<div class="text-slate-600">${((r.voucher && r.voucher.inventory) || r.quotation.items).length} item line(s): ${((r.voucher && r.voucher.inventory) || r.quotation.items).slice(0, 4).map((i) => `${esc(i.item || i.item_name)} × ${i.quantity}${i.create ? ' <span class="text-indigo-700">(new item)</span>' : ''}`).join(', ')}${((r.voucher && r.voucher.inventory) || r.quotation.items).length > 4 ? '…' : ''}</div>` : ''}${r.data && r.data.payment_status ? `<div class="${r.data.payment_status === 'paid' ? 'text-emerald-700' : 'text-slate-600'}">Payment status: ${esc(r.data.payment_status)}${r.voucher && r.voucher.payment ? ` — a ${esc(r.voucher.payment.voucher_type)} through ${esc(r.voucher.payment.ledger)} is recorded with it` : ''}</div>` : ''}${r.quotation ? `<div class="text-slate-500">Saved to Quotations: taxable ${money(r.quotation.taxable)} + GST ${money(r.quotation.gst)} = ${money(r.quotation.total)}</div>` : ''}${r.voucher ? `<div class="text-slate-500">${esc(r.voucher.voucher_type)}: ${r.voucher.lines.map((l) => (l.debit ? 'Dr ' : 'Cr ') + esc(l.ledger)).join(', ')}</div>` : ''}</td>
           </tr>`).join('') || `<tr><td colspan="9" class="p-4 text-center text-slate-400">${p.category ? 'No records found in this document for that type.' : 'Choose what kind of document this is.'}</td></tr>`}</tbody></table>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -356,7 +356,7 @@
         ${v.ledgers && v.ledgers.length ? `<div class="mt-1">${v.ledgers.map((l) => `<span class="whitespace-nowrap">${esc(l.name)}: <b class="font-mono">${money(l.closing)} ${l.type}</b></span>`).join('<span class="text-slate-400"> &nbsp;·&nbsp; </span>')}</div><div class="text-[10px] text-slate-500 mt-0.5">Closing balances of the ledgers these vouchers touched, read back after saving.</div>` : ''}</div>` : ''}
       ${c.vouchers && c.vouchers.length ? `<div><div class="font-bold text-slate-700 mb-1">Vouchers posted (they are in the Day Book, ledgers, GST and reports)</div><div class="flex flex-wrap gap-1.5">${c.vouchers.slice(0, 300).map((v) => `<button type="button" class="di-v px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-indigo-50 font-mono" data-id="${v.id}">${esc(v.voucher_type)} ${esc(v.voucher_no)} · ${money(v.total)}</button>`).join('')}</div></div>` : ''}
       ${c.ledgers && c.ledgers.length ? `<div>New ledgers: ${c.ledgers.map((l) => `${esc(l.name)} (${esc(l.group)})`).join(', ')}</div>` : ''}
-      ${c.parties && c.parties.length ? `<div>Customers / suppliers created: ${c.parties.length}</div>` : ''}${c.items && c.items.length ? `<div>Stock items created: ${c.items.length}</div>` : ''}
+      ${c.parties && c.parties.length ? `<div>Customers / suppliers created: ${c.parties.length}</div>` : ''}
       ${c.quotations && c.quotations.length ? `<div><div class="font-bold text-slate-700 mb-1">Saved to Quotations (not revenue until converted to an invoice)</div><div class="flex flex-wrap gap-1.5">${c.quotations.map((q) => `<span class="px-2 py-0.5 rounded border border-slate-300 bg-white font-mono">${esc(q.quote_no)} · ${esc(q.customer)} · ${esc(q.status)} · ${money(q.total)}</span>`).join('')}</div><button type="button" id="di-quotes" class="mt-1.5 px-3 py-1 rounded border border-slate-300 bg-white font-bold">Open Quotations</button></div>` : ''}
       ${c.orders && c.orders.length ? `<div><div class="font-bold text-slate-700 mb-1">Saved to Orders as draft(s) (nothing is posted until goods are received / invoiced there)</div><div class="flex flex-wrap gap-1.5">${c.orders.map((o) => `<span class="px-2 py-0.5 rounded border border-slate-300 bg-white font-mono">${esc(o.number)} · ${esc(o.party)}${o.reference ? ' · ref ' + esc(o.reference) : ''} · ${money(o.total)}</span>`).join('')}</div><button type="button" id="di-orders" data-kind="${esc(c.orders[0].kind)}" class="mt-1.5 px-3 py-1 rounded border border-slate-300 bg-white font-bold">Open ${c.orders[0].kind === 'sales' ? 'Sales' : 'Purchase'} Orders</button></div>` : ''}
       ${c.payments && c.payments.length ? `<div>Payments recorded with the invoices marked Paid: ${c.payments.map((x) => `${esc(x.voucher_type)} ${esc(x.voucher_no)} (against ${esc(x.against)}) ${money(x.total)}`).join(', ')}</div>` : ''}
@@ -446,8 +446,16 @@
         renderList(); renderReview();
       }));
       box.querySelectorAll('.di-res').forEach((b) => b.addEventListener('click', async () => {
-        const d = await api(`/${b.dataset.id}`); const entry = { key: 'h' + d.id, file: { name: d.file_name, size: d.size || 0 }, id: d.id, status: `Imported ${d.imported} record(s)`, result: d.result, settings: {} };
-        files.unshift(entry); active = entry; tab('import'); renderList(); renderReview();
+        b.disabled = true;
+        try {
+          const d = await api(`/${b.dataset.id}`);
+          const entry = { key: 'h' + d.id, file: { name: d.file_name, size: d.size || 0 }, id: d.id, status: `Imported ${d.imported} record(s)`, result: d.result, settings: {} };
+          files.unshift(entry); active = entry; tab('import'); renderList(); renderReview();
+        } catch (e) {
+          alert(`Could not open import result: ${e.message}`);
+        } finally {
+          b.disabled = false;
+        }
       }));
     } catch (e) { box.innerHTML = `<div class="p-4 text-red-700 text-xs">${esc(e.message)}</div>`; }
   }
@@ -470,7 +478,7 @@
       <div class="bg-[#1f3a52] text-white px-5 py-2.5 flex flex-wrap gap-2 justify-between items-center">
         <div><h2 class="text-sm font-bold uppercase tracking-wider">Import Documents</h2><p class="text-[10px] text-slate-300">PDF · Excel · CSV · scanned documents → checked, previewed, then saved into the right place</p></div>
         <div class="flex items-center gap-1.5"><button type="button" id="di-t1">Upload &amp; Preview</button><button type="button" id="di-t2">History</button>
-          <button type="button" onclick="showGateway()" class="ml-2 px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Esc</button></div>
+          <button type="button" onclick="window.RRENav ? RRENav.back() : showGateway()" class="ml-2 px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Esc</button></div>
       </div>
       <div id="di-tab-import" class="p-4 grid grid-cols-1 lg:grid-cols-[17rem_1fr] gap-4">
         <div class="space-y-2">

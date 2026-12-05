@@ -137,7 +137,7 @@ function taxKind(name) {
 
 async function validateTaxes({ from_date, to_date } = {}) {
   const company = (await get('SELECT state_code FROM company_info LIMIT 1')) || {};
-  const companyState = String(company.state_code || '').padStart(2, '0');
+  const companyState = company.state_code ? String(company.state_code).trim().padStart(2, '0') : '';
   const params = [];
   let where = "v.voucher_type IN ('Sales','Purchase','Credit Note','Debit Note')";
   if (from_date) { where += ' AND v.date >= ?'; params.push(from_date); }
@@ -162,12 +162,13 @@ async function validateTaxes({ from_date, to_date } = {}) {
     const entries = entriesBy.get(v.id) || [];
     const inv = invBy.get(v.id) || [];
 
-    const tax = { cgst: 0, sgst: 0, igst: 0, cess: 0 };
+    const taxNet = { cgst: 0, sgst: 0, igst: 0, cess: 0 };
     for (const e of entries) {
       if (e.group_name !== 'Duties & Taxes') continue;
       const k = taxKind(e.ledger_name);
-      if (k) tax[k] += e.debit_amount + e.credit_amount;
+      if (k) taxNet[k] += (v.voucher_type === 'Sales' || v.voucher_type === 'Debit Note') ? (e.credit_amount - e.debit_amount) : (e.debit_amount - e.credit_amount);
     }
+    const tax = { cgst: Math.abs(taxNet.cgst), sgst: Math.abs(taxNet.sgst), igst: Math.abs(taxNet.igst), cess: Math.abs(taxNet.cess) };
     const totalTax = tax.cgst + tax.sgst + tax.igst + tax.cess;
     const flag = (severity, code, message) => findings.push({ voucher_id: v.id, voucher_no: v.voucher_no, type: v.voucher_type, date: v.date, party: v.party, severity, code, message });
 
