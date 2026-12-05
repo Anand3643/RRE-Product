@@ -1,25 +1,36 @@
-TESTING REPORT - RRE Entries 1.1.0, 4 December 2026
+TESTING REPORT - RRE Entries 1.2.0, 5 December 2026
 
-How it was tested: on the build computer, with the program files taken out of the distributed ZIP, an empty data folder
-and no Python or Node on the system path. This is NOT the same as a test on a separate clean computer.
+How it was tested: on the build computer, with the program files taken out of the installer in the distributed ZIP, an
+empty data folder and no Python or Node on the system path; screens driven in a hidden browser. This is NOT the same as a
+test on a separate clean computer.
 
-PASSED
-  First launch creates an empty database in the user's AppData folder
-  Create company; default account groups, no duplicates; create group and ledgers
-  Purchase, Sales (with GST), Receipt, Payment, Contra and Journal vouchers
-  GST report; Day Book; Profit and Loss; Balance Sheet balanced; P&L print with narration
-  Inventory module starts with the bundled Python
-  Speech model found without downloading
-  Data kept after restart
-  A second installation (separate data folder) starts empty and shows nothing from the first
-  Books made by the earlier version open with data kept, numbering continued, and a backup taken before the update
-  Portable program starts and shows its window (about 100 seconds)
+PASSED (59 of 59 package checks)
+  Fresh start: no company name or data of anyone; welcome screen creates the new company
+  All 28 standard groups with their hierarchy; ledgers under cash, bank, sales, purchase, debtor and creditor groups
+  Sales, Purchase, Receipt, Payment, Contra, Journal, Credit Note and Debit Note vouchers saved
+  Each of those prints its own document; Sales invoice shows the saved items, taxes and totals
+  Print from the Day Book, the voucher screen and after saving
+  Bill To / Ship To editing, template change, show / hide fields, save, duplicate, rename, default, restore, delete
+  Printing and customization leave the books unchanged
+  Templates, addresses, company, groups and vouchers kept after restart
+  A second company is separate (own groups, vouchers and templates)
+  Missing groups are restored at start; the person's own groups are kept
+  Update over version 1.1.0 books keeps company, ledgers and balances
+PASSED (other)
+  PDF files made by the desktop engine: A4, A5 and A4 landscape
   Developer project test suite: 54 of 54 test files
+
+KNOWN ISSUE
+  On A4 landscape a short invoice can put its last footer line on a second page.
+
+NOT AVAILABLE
+  Delivery Note, Receipt Note and Stock Journal are not voucher types in this application, so they have no print format.
 
 NOT TESTED
   A separate or freshly installed Windows computer
   Running the installer itself (its files were unpacked and tested instead): shortcuts, uninstall, install-over-install
+  The portable program (built from the same files)
   Windows SmartScreen / antivirus behaviour
-  Speaking a voice command; using the inventory screens beyond starting the module
-  A physical printer
+  The Windows print dialog and a physical printer
+  Speaking a voice command; inventory screens
   Connected-to-a-server (cloud) mode

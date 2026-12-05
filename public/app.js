@@ -2167,6 +2167,7 @@ async function saveVoucherNow(e) {
     if (json.success) {
       alert(`✨ ${voucherType} Voucher ${json.voucher_no} ACCEPTED & POSTED!\nTotal Amount: ${formatCurrency(json.total_amount)}`);
       showGateway();
+      window.dispatchEvent(new CustomEvent('rre:voucher-saved', { detail: { id: json.id, voucher_no: json.voucher_no, voucher_type: voucherType } })); // offers Print
     } else {
       alert(`Error: ${json.error}`);
     }
@@ -2863,6 +2864,7 @@ function renderDaybook() {
       continue;
     }
     const isRev = /^Reversal of /.test(v.reference_no || '');
+    const printButton = `<button type="button" class="db-print px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100" onclick="event.stopPropagation(); openVoucherPrint(${Number(v.id)})">Print</button> `;
     const actions = canEdit && !isRev ? `<button type="button" class="px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold text-blue-700 hover:bg-blue-50" onclick="event.stopPropagation(); openVoucherForAlter(${v.id})">Alter</button>
       <button type="button" class="px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold text-red-700 hover:bg-red-50" onclick="event.stopPropagation(); cancelVoucher(${v.id}, '${escapeHtml(v.voucher_no).replace(/'/g, '&#39;')}')">Cancel</button>` : (isRev ? '<span class="text-[10px] text-slate-400">reversal</span>' : '');
     html += `<tr data-vid="${v.id}" data-drill="voucher:${Number(v.id)}" class="hover:bg-slate-50 cursor-pointer">
@@ -2874,7 +2876,7 @@ function renderDaybook() {
         <td class="p-2 text-right font-mono font-bold text-slate-900">${formatCurrency(dr)}</td>
         <td class="p-2 text-right font-mono font-bold text-slate-900">${formatCurrency(cr)}</td>
         <td class="p-2 text-slate-600">${escapeHtml(v.narration || '')}</td>
-        <td class="p-2 text-center whitespace-nowrap">${actions}</td>
+        <td class="p-2 text-center whitespace-nowrap">${printButton}${actions}</td>
       </tr>`;
     if (detailed) {
       for (const e of lines) html += `<tr class="db-line text-slate-600" data-drill="voucher:${Number(v.id)}"><td colspan="4"></td><td class="px-2 py-1 pl-6">${Number(e.debit_amount) > 0 ? 'Dr' : 'Cr'} &nbsp;${escapeHtml(e.ledger_name)}</td>

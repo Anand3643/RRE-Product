@@ -358,25 +358,7 @@
 
   // ------------------------------------------------------------------ 4. Voucher detail + printable invoice
   // The Day Book already calls viewVoucherDetail(id) on row click, but the function was never defined.
-  const INVOICE_TYPES = ['Sales', 'Purchase', 'Credit Note', 'Debit Note'];
   const fmt = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-  async function printInvoice(id) {
-    const st = document.getElementById('ext-vd-status');
-    try {
-      const res = await api(`/invoice/${id}`);
-      if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || `Failed (${res.status})`); }
-      const html = await res.text();
-      const frame = document.createElement('iframe');
-      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-      document.body.appendChild(frame);
-      frame.srcdoc = html;
-      frame.onload = () => {
-        try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { if (st) st.textContent = 'Could not open print dialog.'; }
-        setTimeout(() => frame.remove(), 60000);
-      };
-    } catch (e) { if (st) st.textContent = e.message; }
-  }
 
   // ---- attachments (documents stored with the voucher) ----
   const fileSize = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
@@ -467,7 +449,7 @@
           <div class="flex items-center justify-between">
             <span id="ext-vd-status" class="text-[10px] text-slate-500"></span>
             <div class="space-x-2">
-              ${INVOICE_TYPES.includes(v.voucher_type) ? `<button type="button" data-print class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold">Print Invoice / Save as PDF</button>` : ''}
+              <button type="button" data-print class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold">${v.voucher_type === 'Sales' ? 'Print Invoice' : 'Print Voucher'} / Save as PDF</button>
               <button type="button" data-close class="px-3 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded font-bold">Close</button>
             </div>
           </div>
@@ -475,7 +457,7 @@
       </div>`;
       modal.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => modal.classList.add('hidden')));
       const pb = modal.querySelector('[data-print]');
-      if (pb) pb.addEventListener('click', () => printInvoice(id));
+      if (pb) pb.addEventListener('click', () => window.openVoucherPrint(id));
       const fi = modal.querySelector('#ext-vd-file');
       if (fi) fi.addEventListener('change', () => { uploadAttachment(id, fi.files[0]); fi.value = ''; });
       renderAttachments(id);

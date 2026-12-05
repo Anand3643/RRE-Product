@@ -1,7 +1,7 @@
 FIRST-TIME SETUP
 
-1. First start: the program creates an empty database and asks for your business details (name, GSTIN, PAN, state, state
-   code, address, PIN). Save. You can change them any time with F3.
+1. First start: a welcome screen asks you to create your company (name, mailing name, address, country, state,
+   financial year, books beginning date, GSTIN, PAN, phone, e-mail). Press "Create company". Change details later with F3.
 2. Standard account groups and basic ledgers (Cash, Bank, Capital, Sales, Purchase, GST, Round Off ...) are already there.
 3. Add your customers, suppliers and other ledgers with Alt+C. Customers go under Sundry Debtors, suppliers under
    Sundry Creditors.
@@ -11,3 +11,6 @@ FIRST-TIME SETUP
 6. Enter vouchers: F4 Contra, F5 Payment, F6 Receipt, F7 Journal, F8 Sales, F9 Purchase. Alt+S saves.
 7. More than one business: use the "Companies" button beside the company name to create another company and switch.
    Each company keeps separate books.
+8. Printing: use "Print" on the voucher screen (after saving), on the message shown after saving, or on any line of the
+   Day Book. For a Sales invoice, "Invoice Customization" changes Bill To / Ship To, layout, logo, bank details, terms and
+   fields, and saves templates. Printing never changes your books.

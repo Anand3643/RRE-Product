@@ -631,6 +631,7 @@ app.use('/api/gst', gstRouter); // new: GSTIN/HSN validation, tax checks, GSTR-2
 app.use('/api/platform', platformRouter); // new: notifications, search, export, activity log, backup verify
 app.use('/api/quotations', quotationsRouter);
 app.use('/api/documents', documentsRouter);
+app.use('/api/print', require('./modules/documents/voucherPrintApi')); // print preview / PDF of every voucher, invoice templates
 app.use('/api/report-center', reportCenterRouter);
 
 // 3. Tally XML Protocol (for external connectors and ERP bridges)

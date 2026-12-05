@@ -1,10 +1,10 @@
 INSTALLATION
 
 Installer (recommended)
-  Run "RRE Entries Setup 1.1.0.exe", choose the folder, finish, and open "RRE Entries" from the desktop.
+  Run "RRE Entries Setup 1.2.0.exe", choose the folder, finish, and open "RRE Entries" from the desktop.
 
 Portable
-  Run "RRE Entries 1.1.0.exe". Nothing is installed. It unpacks itself at every start: expect to wait one to two minutes
+  Run "RRE Entries 1.2.0.exe". Nothing is installed. It unpacks itself at every start: expect to wait one to two minutes
   before the window appears. Do not start it a second time while waiting. The installer version starts much faster.
   IMPORTANT: the portable version keeps its books in the same place as the installed version (on the computer, not beside
   the .exe). Copying the .exe to another computer or a USB stick does NOT carry your books with it.

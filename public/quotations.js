@@ -70,7 +70,7 @@ function openDocumentWindow(path) {
 }
 function downloadQuotePdf(id) { openDocumentWindow(`/api/documents/quotation/${id}/pdf`); }
 function viewQuoteDocument(id) { openDocumentWindow(`/api/documents/quotation/${id}`); }
-function viewInvoiceDocument(voucherId) { openDocumentWindow(`/api/documents/invoice/${voucherId}`); }
+function viewInvoiceDocument(voucherId) { if (window.openVoucherPrint) window.openVoucherPrint(voucherId); else openDocumentWindow(`/api/documents/invoice/${voucherId}`); }
 function downloadInvoicePdf(voucherId) { openDocumentWindow(`/api/documents/invoice/${voucherId}/pdf`); }
 // Day Book rows call this; show the Zoho-style printable voucher
 function viewVoucherDetail(voucherId) { viewInvoiceDocument(voucherId); }

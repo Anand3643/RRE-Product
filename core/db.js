@@ -598,11 +598,18 @@ async function initDb() {
   // a brand-new installation: an EMPTY company of its own (standard groups and core ledgers, no sample customers, stock or vouchers);
   // the sample data is still one click away (Load demo data). RRE_DEMO_DATA=1 starts with the samples instead.
   const freshInstall = !Number((await get('SELECT COUNT(*) AS c FROM company_info')).c);
-  await seedTallyMasters();
   if (freshInstall && process.env.RRE_DEMO_DATA !== '1') {
+    // standard groups and core ledgers only. The company row is written LAST: a start that stops half way is simply done again.
+    await ensureDefaultGroups();
     await resetCleanCompany({ backup: false, fresh: true });
-    await run("UPDATE company_info SET name = 'My Company', formal_name = 'My Company'");
-    console.log('[Tally Core DB] New installation: an empty company was created (rename it and enter its details in Company settings).');
+    const now = new Date();
+    const fy = `${now.getFullYear() - (now.getMonth() < 3 ? 1 : 0)}-04-01`;
+    await run(`INSERT INTO company_info (company_number, name, formal_name, financial_year_from, books_beginning_from, gstin, pan, address, state, state_code, pin_code)
+      VALUES ('100000', 'My Company', 'My Company', ?, ?, '', '', '', 'Tamil Nadu', '33', '')`, [fy, fy]);
+    console.log('[Tally Core DB] New installation: an empty company was created (its details are asked on the welcome screen).');
+  } else {
+    await seedTallyMasters();
+    await ensureDefaultGroups();
   }
   await seedStandardTallyLedgers();
   await seedDefaultUsers(); // security columns, first-run administrator, and account hardening for existing databases
@@ -808,6 +815,62 @@ async function markCleanMasters() {
   await run("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('standard_masters', 'clean')");
 }
 
+/** The 28 standard accounting groups: [id, name, nature, parent id, affects gross profit]. Parents come before their sub-groups. */
+const DEFAULT_GROUPS = [
+  [1, 'Capital Account', 'Liabilities', null, 0],
+  [2, 'Loans (Liability)', 'Liabilities', null, 0],
+  [3, 'Current Liabilities', 'Liabilities', null, 0],
+  [4, 'Fixed Assets', 'Assets', null, 0],
+  [5, 'Investments', 'Assets', null, 0],
+  [6, 'Current Assets', 'Assets', null, 0],
+  [7, 'Sales Accounts', 'Income', null, 1],
+  [8, 'Purchase Accounts', 'Expenses', null, 1],
+  [9, 'Direct Incomes', 'Income', null, 1],
+  [10, 'Direct Expenses', 'Expenses', null, 1],
+  [11, 'Indirect Incomes', 'Income', null, 0],
+  [12, 'Indirect Expenses', 'Expenses', null, 0],
+  [13, 'Suspense A/c', 'Liabilities', null, 0],
+  [14, 'Misc. Expenses (ASSET)', 'Assets', null, 0],
+  [15, 'Branch / Divisions', 'Liabilities', null, 0],
+  [16, 'Sundry Debtors', 'Assets', 6, 0],
+  [17, 'Sundry Creditors', 'Liabilities', 3, 0],
+  [18, 'Bank Accounts', 'Assets', 6, 0],
+  [19, 'Cash-in-hand', 'Assets', 6, 0],
+  [20, 'Duties & Taxes', 'Liabilities', 3, 0],
+  [21, 'Stock-in-hand', 'Assets', 6, 0],
+  [22, 'Bank OD A/c', 'Liabilities', 2, 0],
+  [23, 'Secured Loans', 'Liabilities', 2, 0],
+  [24, 'Unsecured Loans', 'Liabilities', 2, 0],
+  [25, 'Deposits (Asset)', 'Assets', 6, 0],
+  [26, 'Loans & Advances (Asset)', 'Assets', 6, 0],
+  [27, 'Provisions', 'Liabilities', 3, 0],
+  [28, 'Reserves & Surplus', 'Liabilities', 1, 0]
+];
+/**
+ * Makes sure this company has every standard group. Runs each time a company is opened and only ADDS what is missing (matched by name,
+ * whatever the capitals): nothing is changed, renamed or deleted, and the person's own groups are left alone. (The groups used to be
+ * created only together with the company row, so a first start that stopped half way left the company without them for good.)
+ * A group keeps its usual id when that id is free (the standard ledgers refer to it); otherwise it takes a new one.
+ */
+async function ensureDefaultGroups() {
+  const have = await all('SELECT id, name FROM account_groups');
+  const byName = new Map(have.map((g) => [String(g.name).trim().toLowerCase(), Number(g.id)]));
+  const used = new Set(have.map((g) => Number(g.id)));
+  const added = [];
+  for (const [id, name, nature, parent, affects] of DEFAULT_GROUPS) {
+    if (byName.has(name.toLowerCase())) continue;
+    const parentId = parent ? byName.get(DEFAULT_GROUPS.find((g) => g[0] === parent)[1].toLowerCase()) : null;
+    const cols = ['name', 'nature', 'parent_id', 'affects_gross_profit', 'is_primary'];
+    const values = [name, nature, parentId, affects, parent ? 0 : 1];
+    if (!used.has(id)) { cols.unshift('id'); values.unshift(id); }
+    const r = await run(`INSERT INTO account_groups (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, values);
+    const newId = used.has(id) ? Number(r.lastID || r.id) : id;
+    byName.set(name.toLowerCase(), newId); used.add(newId); added.push(name);
+  }
+  if (added.length && have.length) console.warn(`[Tally Core DB] Restored ${added.length} missing standard group(s) in company ${activeCompany}: ${added.join(', ')}`);
+  return added;
+}
+
 async function seedTallyMasters(force = false) {
   const comp = await get('SELECT COUNT(*) as count FROM company_info');
   if (comp.count > 0 && !force) return;
@@ -827,56 +890,7 @@ async function seedTallyMasters(force = false) {
   }
 
   // 2. Standard Tally 28 Groups (15 Primary + 13 Secondary)
-  const grpCount = await get('SELECT COUNT(*) as count FROM account_groups');
-  if (grpCount.count === 0) {
-    const primaryGroups = [
-      { id: 1, name: 'Capital Account', nature: 'Liabilities', aff: 0 },
-      { id: 2, name: 'Loans (Liability)', nature: 'Liabilities', aff: 0 },
-      { id: 3, name: 'Current Liabilities', nature: 'Liabilities', aff: 0 },
-      { id: 4, name: 'Fixed Assets', nature: 'Assets', aff: 0 },
-      { id: 5, name: 'Investments', nature: 'Assets', aff: 0 },
-      { id: 6, name: 'Current Assets', nature: 'Assets', aff: 0 },
-      { id: 7, name: 'Sales Accounts', nature: 'Income', aff: 1 },
-      { id: 8, name: 'Purchase Accounts', nature: 'Expenses', aff: 1 },
-      { id: 9, name: 'Direct Incomes', nature: 'Income', aff: 1 },
-      { id: 10, name: 'Direct Expenses', nature: 'Expenses', aff: 1 },
-      { id: 11, name: 'Indirect Incomes', nature: 'Income', aff: 0 },
-      { id: 12, name: 'Indirect Expenses', nature: 'Expenses', aff: 0 },
-      { id: 13, name: 'Suspense A/c', nature: 'Liabilities', aff: 0 },
-      { id: 14, name: 'Misc. Expenses (ASSET)', nature: 'Assets', aff: 0 },
-      { id: 15, name: 'Branch / Divisions', nature: 'Liabilities', aff: 0 }
-    ];
-
-    for (const g of primaryGroups) {
-      await run(
-        'INSERT INTO account_groups (id, name, nature, parent_id, affects_gross_profit, is_primary) VALUES (?, ?, ?, NULL, ?, 1)',
-        [g.id, g.name, g.nature, g.aff]
-      );
-    }
-
-    const subGroups = [
-      { id: 16, name: 'Sundry Debtors', nature: 'Assets', parent: 6, aff: 0 },
-      { id: 17, name: 'Sundry Creditors', nature: 'Liabilities', parent: 3, aff: 0 },
-      { id: 18, name: 'Bank Accounts', nature: 'Assets', parent: 6, aff: 0 },
-      { id: 19, name: 'Cash-in-hand', nature: 'Assets', parent: 6, aff: 0 },
-      { id: 20, name: 'Duties & Taxes', nature: 'Liabilities', parent: 3, aff: 0 },
-      { id: 21, name: 'Stock-in-hand', nature: 'Assets', parent: 6, aff: 0 },
-      { id: 22, name: 'Bank OD A/c', nature: 'Liabilities', parent: 2, aff: 0 },
-      { id: 23, name: 'Secured Loans', nature: 'Liabilities', parent: 2, aff: 0 },
-      { id: 24, name: 'Unsecured Loans', nature: 'Liabilities', parent: 2, aff: 0 },
-      { id: 25, name: 'Deposits (Asset)', nature: 'Assets', parent: 6, aff: 0 },
-      { id: 26, name: 'Loans & Advances (Asset)', nature: 'Assets', parent: 6, aff: 0 },
-      { id: 27, name: 'Provisions', nature: 'Liabilities', parent: 3, aff: 0 },
-      { id: 28, name: 'Reserves & Surplus', nature: 'Liabilities', parent: 1, aff: 0 }
-    ];
-
-    for (const g of subGroups) {
-      await run(
-        'INSERT INTO account_groups (id, name, nature, parent_id, affects_gross_profit, is_primary) VALUES (?, ?, ?, ?, ?, 0)',
-        [g.id, g.name, g.nature, g.parent, g.aff]
-      );
-    }
-  }
+  await ensureDefaultGroups();
 
   // 3. Units of Measure
   const uCount = await get('SELECT COUNT(*) as count FROM units_of_measure');
@@ -1519,6 +1533,7 @@ async function resetCleanCompany(opts = {}) {
       { symbol: 'NOS', formal: 'Numbers', dec: 0 },
       { symbol: 'SET', formal: 'Sets', dec: 0 },
       { symbol: 'PCS', formal: 'Pieces', dec: 0 },
+      { symbol: 'DRUM', formal: 'Drums', dec: 0 },
       { symbol: 'KGS', formal: 'Kilograms', dec: 2 },
       { symbol: 'MTR', formal: 'Metres', dec: 2 }
     ];
