@@ -247,7 +247,7 @@
 
   async function renderPortfolio() {
     if (!isOn()) return; buildPortfolio(); if (!portfolioEl) return; const seq = ++renderSeq;
-    const co = $('#top-company-name'); if (co && $('#au-co')) $('#au-co').textContent = co.textContent.trim() || 'your business';
+    const co = $('#top-company-name'); if (co && $('#au-co')) $('#au-co').textContent = co.textContent.replace('—', '').trim() || 'your business';
     const per = typeof reportPeriod === 'function' ? reportPeriod() : null, pq = per ? `?from=${per.from}&date=${per.to}` : ''; // the reporting period (F2), as the reports use
     const [tiles, pl, tr, vch] = await Promise.all([get('/dashboard/tiles' + pq), get('/reports/profit-loss' + pq), get('/insights/trends'), get('/vouchers?limit=500')]);
     if (seq !== renderSeq) return;
