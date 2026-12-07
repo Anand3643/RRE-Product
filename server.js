@@ -984,14 +984,12 @@ function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1') {
       server.headersTimeout = 66000;
 
       server.on('error', (err) => {
-        if (err.code === 'EADDRINUSE') {
-          console.log(`[Tally Web Server] Port ${portToTry} in use. Attempting next available port...`);
-          if (portToTry < basePort + 10) {
-            tryBind(portToTry + 1);
-          } else {
-            console.log(`[Tally Web Server] Assuming existing Tally instance active on port ${basePort}.`);
-            resolve({ port: basePort, host, existing: true });
-          }
+        // EADDRINUSE: another program has the port. EACCES: Windows keeps ranges of ports for itself (Hyper-V, Docker, WSL, VPN software) and refuses
+        // to let a program use them, so a port that is free can still say "permission denied". Either way: try the next few, then let Windows pick one.
+        if ((err.code === 'EADDRINUSE' || err.code === 'EACCES') && portToTry !== 0) {
+          console.log(`[Tally Web Server] Port ${portToTry} is not available (${err.code}). Attempting next available port...`);
+          if (portToTry < basePort + 10) tryBind(portToTry + 1);
+          else { console.log('[Tally Web Server] Ports ' + basePort + '-' + (basePort + 10) + ' are not available; asking Windows for a free port.'); tryBind(0); }
         } else {
           console.error('[Tally Web Server] Server error:', err.message);
           resolve({ port: portToTry, host, error: err.message });
@@ -999,6 +997,8 @@ function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1') {
       });
 
       server.listen(portToTry, host, () => {
+        portToTry = server.address().port; // the real port when Windows chose it
+        process.env.PORT = String(portToTry); // the inventory module and the e-mail links must come back to this very port
         console.log(`=======================================================`);
         console.log(`✨ RRE Entries (V5 Edition) Running!`);
         console.log(`👉 Web Interface: http://${host}:${portToTry}`);

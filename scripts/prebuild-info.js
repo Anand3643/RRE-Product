@@ -10,12 +10,12 @@ try {
 } catch (e) {}
 
 const info = {
-  productName: pkg.productName || 'RRE Entries',
+  productName: pkg.productName || 'RRE Tally',
   version: pkg.version || '1.0.0',
   commit,
   buildDate: new Date().toISOString(),
   repository: 'https://github.com/Anand3643/RRE-Product',
-  setupInstaller: 'dist/RRE Entries Setup 1.0.0.exe'
+  setupInstaller: 'dist/RRE-Tally-Setup.exe'
 };
 
 fs.writeFileSync(path.join(root, 'build-info.json'), JSON.stringify(info, null, 2) + '\n', 'utf8');
