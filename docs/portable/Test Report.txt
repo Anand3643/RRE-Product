@@ -1,4 +1,4 @@
-TEST REPORT - RRE Tally 1.3.1 (extract-and-run ZIP), 5 December 2026
+TEST REPORT - RRE Tally 1.3.2 (extract-and-run ZIP), 7 December 2026
 
 How it was tested: on the build computer. The ZIP was extracted to a new folder and "RRE Tally.exe" itself was started,
 with an empty application-data folder and no Node.js or Python on the system path. This is NOT a test on a separate
@@ -18,7 +18,7 @@ PASSED (57 of 57 checks on the extracted program)
   Copying the program files over the folder keeps the books
   A second copy on the same computer does not open the first copy's books by itself
   A computer without books starts empty
-PASSED (developer project tests): 54 of 54 test files
+PASSED (developer project tests): 54 of 54 test files, run on the final source (the voice test included)
 
 NOT TESTED
   A separate or freshly installed Windows computer or virtual machine; restarting Windows
@@ -38,3 +38,17 @@ PASSED  With the server unreachable from the screen (simulated), a red message a
 ADDED   Microsoft Visual C++ runtime files beside RRE Tally.exe.
 NOT TESTED  On a computer without that runtime, or on the computer that reported "could not reach the server".
             The cause of that report is not yet known; the missing runtime files do not explain it.
+
+ADDED IN 1.3.2 (run on the build computer, on a new empty company each time)
+PASSED  New Group opens in front of the New Ledger screen; saved once even when clicked twice; the typed ledger details
+        are kept; the group is selected in Under (Group) at once; the ledger is saved under it; changing the group is saved;
+        a duplicate group name and a missing / invalid group are refused; everything is still there after restarting (15 checks)
+PASSED  Up / Down arrow = previous / next voucher of the same type (Sales, Purchase, Receipt, Payment, Contra, Journal),
+        first / last boundaries, order by date, Save / Discard / Cancel for unsaved changes, arrow keys normal inside fields,
+        another company never mixed in (65 checks)
+PASSED  Print on a new voucher saves it (normal checks) and opens its print preview directly: no Day Book; a changed voucher
+        asks Save & print / Print saved version / Cancel; preview scaled to fit a phone-sized screen (20 checks)
+PASSED  The company name entered by the person shows in the header, titles and dashboard (no placeholder company)
+KNOWN   test_drilldown_browser.js fails about 1 run in 4 on one check (a ledger opened from a group); it does the same on
+        the code from before 1.3.2, so it is an existing timing problem, not caused by these changes.
+NOT TESTED  Cloud database synchronisation between devices (the cloud database is not configured on the build computer).
