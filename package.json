@@ -37,7 +37,7 @@
     "test:invorders": "node test_invorders.js",
     "test:asr": "node test_asr.js",
     "prebuild:win": "node scripts/prebuild-info.js",
-    "build:win": "electron-builder --win nsis",
+    "build:win": "npm run build:installer",
     "build:portable": "electron-builder --win portable",
     "install:desktop": "powershell -ExecutionPolicy Bypass -File create-shortcuts.ps1",
     "test:invreports": "node test_invreports.js",
@@ -77,7 +77,8 @@
     "test:contra-browser": "node test_contra_browser.js",
     "test:fixedcompany": "node test_fixedcompany.js",
     "test:paymentmode-browser": "node test_paymentmode_browser.js",
-    "test:workflow-live": "node -e \"process.env.RRE_WORKFLOW_LIVE='1';require('./test_workflow.js')\""
+    "test:workflow-live": "node -e \"process.env.RRE_WORKFLOW_LIVE='1';require('./test_workflow.js')\"",
+    "build:installer": "node scripts/prebuild-info.js && electron-builder --win nsis --x64"
   },
   "repository": {
     "type": "git",
@@ -115,8 +116,8 @@
   },
   "build": {
     "appId": "com.rre.entries",
-    "productName": "RRE Entries",
-    "copyright": "Copyright © 2026 RRE Entries",
+    "productName": "RRE Tally",
+    "copyright": "Copyright © 2026 RRE Tally",
     "npmRebuild": false,
     "directories": {
       "output": "dist"
@@ -210,14 +211,32 @@
       "inventory-app/**/*"
     ],
     "extraFiles": [
-      { "from": "C:/Windows/System32/msvcp140.dll", "to": "msvcp140.dll" },
-      { "from": "C:/Windows/System32/msvcp140_1.dll", "to": "msvcp140_1.dll" },
-      { "from": "C:/Windows/System32/vcruntime140.dll", "to": "vcruntime140.dll" },
-      { "from": "C:/Windows/System32/vcruntime140_1.dll", "to": "vcruntime140_1.dll" }
+      {
+        "from": "C:/Windows/System32/msvcp140.dll",
+        "to": "msvcp140.dll"
+      },
+      {
+        "from": "C:/Windows/System32/msvcp140_1.dll",
+        "to": "msvcp140_1.dll"
+      },
+      {
+        "from": "C:/Windows/System32/vcruntime140.dll",
+        "to": "vcruntime140.dll"
+      },
+      {
+        "from": "C:/Windows/System32/vcruntime140_1.dll",
+        "to": "vcruntime140_1.dll"
+      }
     ],
     "extraResources": [
-      { "from": "build-python", "to": "python" },
-      { "from": "models/Xenova/whisper-small", "to": "models/Xenova/whisper-small" },
+      {
+        "from": "build-python",
+        "to": "python"
+      },
+      {
+        "from": "models/Xenova/whisper-small",
+        "to": "models/Xenova/whisper-small"
+      },
       "tally.ini",
       "tally_icon.ico",
       "rre_icon.ico"
@@ -225,18 +244,28 @@
     "win": {
       "icon": "rre_icon.ico",
       "target": [
-        "nsis",
-        "portable"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
-      "compression": "maximum"
+      "compression": "maximum",
+      "artifactName": "RRE-Tally-Setup.exe"
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
+      "allowElevation": true,
+      "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "RRE Entries",
-      "deleteAppDataOnUninstall": false
+      "shortcutName": "RRE Tally",
+      "uninstallDisplayName": "RRE Tally",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "RRE-Tally-Setup.exe"
     }
   }
 }

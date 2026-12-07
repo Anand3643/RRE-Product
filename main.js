@@ -93,7 +93,7 @@ async function startBackendServer() {
     const backend = require('./server.js');
     serverInfo = await backend.startServer(4000, '127.0.0.1');
     process.env.PORT = String(serverInfo.port); // another copy may hold 4000: the inventory module must come back to this one
-    serverProblem = serverInfo.error || serverInfo.dbError || (serverInfo.existing ? 'Ports 4000-4010 on this computer are used by other programs.' : null) || await checkServer(serverInfo.port);
+    serverProblem = serverInfo.error || serverInfo.dbError || await checkServer(serverInfo.port);
     logDesktop(`[Electron] Backend server is active at http://${serverInfo.host}:${serverInfo.port}`);
   } catch (err) {
     logDesktop('[Electron] Backend startup failed:', err.stack || err.message);

@@ -1,0 +1,27 @@
+RRE TALLY - INSTALLING, UPDATING AND REMOVING
+=============================================
+
+INSTALL
+1. Double-click RRE-Tally-Setup.exe.
+2. Follow the wizard. The program is installed for your Windows user (no administrator password needed).
+   You may choose another folder on the "Choose Install Location" page.
+3. A shortcut is placed on the Desktop and in the Start Menu. Leave "Run RRE Tally" ticked and click Finish.
+4. The first start shows the company set-up screen. Enter your own company; nothing from anybody else is included.
+
+WHERE THINGS ARE
+ Program files : the folder you chose (default C:\Users\<you>\AppData\Local\Programs\RRE Tally)
+ Your books    : C:\Users\<you>\AppData\Roaming\TallyPrimeGold\data   (one folder per company, backups included)
+ Log file      : C:\Users\<you>\AppData\Roaming\TallyPrimeGold\desktop_runtime.log
+The books are never stored with the program files, so installing, updating or removing the program does not touch them.
+
+UPDATE
+Run the newer RRE-Tally-Setup.exe on top of the installed copy. Your companies, ledgers and vouchers stay as they are.
+
+REMOVE
+Settings > Apps > RRE Tally > Uninstall (or "Uninstall RRE Tally" in the program folder). This removes the program and its shortcuts.
+Your books in AppData\Roaming\TallyPrimeGold are KEPT on purpose. Delete that folder yourself only if you want them gone.
+
+IF THE PROGRAM SAYS IT COULD NOT START
+RRE Tally uses a private local port (4000, or the next free one, or one Windows chooses). Programs such as Hyper-V, Docker or VPN
+software can reserve ports, which used to show "EACCES permission denied 127.0.0.1:4000". This is handled automatically now.
+If a start-up message still appears, choose "Show the log file" and send desktop_runtime.log.
