@@ -823,6 +823,16 @@ async function handleUpdateCompany(e) {
   }
 }
 
+// The header and the "Gateway of ..." titles carry the name of the company that is open (the product name only until one is known)
+const withCompanyName = (text) => (appState.company && appState.company.name ? text.replace('RRE Entries', () => appState.company.name) : text);
+function showCompanyNameInTitles() {
+  document.querySelectorAll('span').forEach((el) => {
+    if (el.children.length) return;
+    if (!el.dataset.title && el.textContent.includes('RRE Entries') && el.textContent.trim().match(/^(RRE Entries$|Gateway of RRE Entries|RRE Entries Live)/)) el.dataset.title = el.textContent.trim();
+    if (el.dataset.title) el.textContent = withCompanyName(el.dataset.title);
+  });
+}
+
 async function loadGatewayInfo() {
   try {
     const res = await fetch(`${API_BASE}/gateway/info`);
@@ -839,7 +849,10 @@ async function loadGatewayInfo() {
 
     setElText('top-company-name', companyTitle);
     setElText('gw-company-name', companyTitle);
+    setElText('disp-company-name', companyTitle);
+    setElText('au-co', d.company?.name || 'your business'); // the dashboard greeting may have been drawn before the name arrived
     setElText('login-company-name', companyTitle);
+    showCompanyNameInTitles();
 
     const detailsStr = `Company No: ${d.company?.company_number || '100000'} | ${d.company?.state || 'Tamil Nadu'} (${d.company?.state_code || '33'})`;
     setElText('login-company-details', detailsStr);
@@ -1020,7 +1033,7 @@ function showView(viewId) {
   }
 
   // Update Breadcrumb and Bottom Status Bar Context
-  const label = VIEW_BREADCRUMBS[viewId] || 'Gateway of RRE Entries';
+  const label = withCompanyName(VIEW_BREADCRUMBS[viewId] || 'Gateway of RRE Entries');
   const topCrumb = document.getElementById('top-breadcrumb');
   if (topCrumb) topCrumb.textContent = label;
   const statusCtx = document.getElementById('status-bar-context');
@@ -1170,6 +1183,9 @@ function openReport(reportType) {
 function openVoucherScreen(type = 'Sales') {
   appState.currentVoucherType = type;
   appState.contraGrid = false;
+  if (appState.editingVoucher) { // leaving an altered voucher: its narration and reference must not stay in the next, new voucher
+    for (const id of ['v-narration', 'v-ref']) { const el = document.getElementById(id); if (el) el.value = ''; }
+  }
   appState.editingVoucher = null; // a fresh voucher (Alter sets this again after the form is drawn)
   const typeSel = document.getElementById('v-select-type'); if (typeSel) typeSel.disabled = false;
   showView('view-voucher');

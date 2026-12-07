@@ -45,6 +45,24 @@ router.get('/', async (req, res) => {
   }
 });
 
+// Previous / next voucher of the SAME type in this company (arrow keys on the voucher screen): by date, then voucher number, then entry order.
+// ?type=Sales&id=12 -> { total, position (1-based; 0 when id is not given: a new voucher), prev_id, next_id }
+const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+router.get('/navigation', async (req, res) => {
+  try {
+    const type = String(req.query.type || '');
+    if (!type) return res.status(400).json({ success: false, error: 'Voucher type is required' });
+    const rows = await all('SELECT id, date, voucher_no FROM vouchers WHERE voucher_type = ?', [type]);
+    rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : natural(a.voucher_no, b.voucher_no) || a.id - b.id));
+    const id = req.query.id === undefined || req.query.id === '' ? null : parseInt(req.query.id, 10);
+    const at = id == null ? -1 : rows.findIndex((r) => r.id === id);
+    if (id != null && at < 0) return res.status(404).json({ success: false, error: 'Voucher not found in ' + type + ' vouchers' });
+    res.json({ success: true, data: { type, total: rows.length, position: at + 1, prev_id: at < 0 ? (rows.length ? rows[rows.length - 1].id : null) : at > 0 ? rows[at - 1].id : null, next_id: at >= 0 && at < rows.length - 1 ? rows[at + 1].id : null } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Single voucher detail
 router.get('/:id', async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next(); // /settings/... is another route (it was answered here as "voucher not found")
