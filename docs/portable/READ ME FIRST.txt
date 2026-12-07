@@ -1,4 +1,4 @@
-RRE TALLY (RRE Entries) - version 1.3.2, for Windows 10 / 11 (64-bit). No installation.
+RRE TALLY (RRE Entries) - version 1.3.4, for Windows 10 / 11 (64-bit). No installation.
 
 START
   1. Right-click RRE-Tally-Portable.zip and choose "Extract All". Choose a folder you can write to, for example

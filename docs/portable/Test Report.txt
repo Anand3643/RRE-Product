@@ -1,4 +1,4 @@
-TEST REPORT - RRE Tally 1.3.2 (extract-and-run ZIP), 7 December 2026
+TEST REPORT - RRE Tally 1.3.4 (extract-and-run ZIP), 7 December 2026
 
 How it was tested: on the build computer. The ZIP was extracted to a new folder and "RRE Tally.exe" itself was started,
 with an empty application-data folder and no Node.js or Python on the system path. This is NOT a test on a separate
@@ -52,3 +52,12 @@ PASSED  The company name entered by the person shows in the header, titles and d
 KNOWN   test_drilldown_browser.js fails about 1 run in 4 on one check (a ledger opened from a group); it does the same on
         the code from before 1.3.2, so it is an existing timing problem, not caused by these changes.
 NOT TESTED  Cloud database synchronisation between devices (the cloud database is not configured on the build computer).
+
+ADDED IN 1.3.3
+CHANGED The "This computer already has books" question is no longer asked about books that were opened but never given a
+        company (still "My Company"). It is still asked when the computer holds books with a company in them. (unit-tested;
+        the extracted-ZIP checks below cover the "asks" case)
+
+ADDED IN 1.3.4
+CHANGED The "This computer already has books" window now lists the folder each set of books is in, so it is always clear
+        where they came from. The program itself contains no books: the ZIP holds no database, company registry or company name.

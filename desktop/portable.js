@@ -32,7 +32,7 @@ function currentId(appDir, appData) {
   return fs.existsSync(homeFor(appData, id)) ? id : null;
 }
 
-/** Books already on this computer that this folder could open, newest first: [{ id, companies: [names], used: Date }] */
+/** Books already on this computer that this folder could open (not the empty, never-used ones), newest first: [{ id, companies: [names], used: Date }] */
 function existingBooks(appData) {
   let ids = [];
   try { ids = fs.readdirSync(portableRoot(appData)).filter((n) => /^[a-f0-9]{12}$/.test(n)); } catch (e) { /* none yet */ }
@@ -41,8 +41,10 @@ function existingBooks(appData) {
     const data = path.join(homeFor(appData, id), 'data');
     const db = path.join(data, '100000', 'company.db');
     if (!fs.existsSync(db)) continue;
-    let companies = [];
-    try { companies = JSON.parse(fs.readFileSync(path.join(data, 'companies.json'), 'utf8')).companies.map((c) => c.name); } catch (e) { /* not written yet */ }
+    let companies = [], known = false;
+    try { companies = JSON.parse(fs.readFileSync(path.join(data, 'companies.json'), 'utf8')).companies.map((c) => c.name); known = true; } catch (e) { /* not written yet: assume it holds books */ }
+    // books that were opened but never given a company (still the untouched "My Company") are not worth asking about
+    if (known && companies.every((n) => !n || /^my company$/i.test(String(n).trim()))) continue;
     const used = [db, db + '-wal'].reduce((t, f) => { try { return Math.max(t, fs.statSync(f).mtimeMs); } catch (e) { return t; } }, 0);
     out.push({ id, companies, used: new Date(used) });
   }

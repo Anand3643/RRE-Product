@@ -361,7 +361,7 @@ async function setUpPortableCopy() {
   if (books.length) {
     const label = (b) => `Open: ${(b.companies.join(', ') || 'books').slice(0, 40)} (${b.used.toLocaleDateString('en-IN')}${b.id === portable.INSTALLED ? ', installed edition' : ''})`;
     const { response } = await dialog.showMessageBox({ type: 'question', title: 'RRE Tally', message: 'This computer already has books.',
-      detail: 'Choose which books this copy of the program should use. "New empty books" leaves the existing ones untouched.',
+      detail: 'Choose which books this copy of the program should use. "New empty books" leaves the existing ones untouched.\n\nFound on this computer:\n' + books.map((b, i) => `${i + 1}. ${(b.companies.join(', ') || 'books').slice(0, 60)}\n    ${portable.homeFor(appDataRoot, b.id)}`).join('\n'),
       buttons: ['New empty books', ...books.map(label), 'Cancel'], defaultId: 1, cancelId: books.length + 1, noLink: true });
     if (response === books.length + 1) return app.exit(0);
     if (response > 0) id = books[response - 1].id;
