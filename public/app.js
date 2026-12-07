@@ -3247,8 +3247,10 @@ function handleGroupParentChange() {
   }
 }
 
+let savingGroup = false; // a second click while the first is being saved must not post the group twice
 async function handleSaveGroup(e) {
   if (e) e.preventDefault();
+  if (savingGroup) return;
   const nameInput = document.getElementById('m-group-name');
   const parentSelect = document.getElementById('m-group-parent');
   const natureSelect = document.getElementById('m-group-nature');
@@ -3264,6 +3266,7 @@ async function handleSaveGroup(e) {
     return;
   }
 
+  savingGroup = true;
   try {
     const res = await fetch(`${API_BASE}/masters/groups`, {
       method: 'POST',
@@ -3289,6 +3292,8 @@ async function handleSaveGroup(e) {
     }
   } catch (err) {
     alert(`Failed to save group: ${err.message}`);
+  } finally {
+    savingGroup = false;
   }
 }
 
@@ -3314,6 +3319,7 @@ function openModal(id) {
   if (m) {
     m.classList.remove('hidden');
     refreshIcons(m);
+    if (id === 'createGroupModal') setTimeout(() => { const n = document.getElementById('m-group-name'); if (n) n.focus(); }, 50);
   }
   if (id === 'createLedgerModal' || id === 'createGroupModal') {
     const sel = document.getElementById(id === 'createLedgerModal' ? 'm-ledger-group' : 'm-group-parent');

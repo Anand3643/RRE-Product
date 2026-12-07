@@ -472,6 +472,11 @@ body {
   display: none !important;
 }
 
+/* New Group is opened from the New Ledger screen (and others): it must be in front of the screen that opened it. */
+#createGroupModal.modal-backdrop {
+  z-index: 60;
+}
+
 .modal-backdrop:not(.hidden) {
   animation: smoothBackdropFadeIn var(--duration-normal) var(--ease-smooth) forwards;
 }
