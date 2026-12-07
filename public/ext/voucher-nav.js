@@ -69,17 +69,18 @@
   }
 
   // ---------------------------------------------------------------- Save / Discard / Cancel
-  function ask() {
+  function ask(title, message, labels) {
+    const L = Object.assign({ save: 'Save', discard: 'Discard', cancel: 'Cancel' }, labels || {});
     return new Promise((resolve) => {
       const back = document.createElement('div'); back.setAttribute('data-rre-modal', '1');
       back.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:100001;display:flex;align-items:center;justify-content:center';
       back.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="vn-q" style="background:#fff;color:#0f172a;border-radius:8px;padding:20px 22px;max-width:420px;box-shadow:0 20px 50px rgba(0,0,0,.4);font:13px Arial,sans-serif">
-        <div id="vn-q" style="font-weight:bold;font-size:15px;margin-bottom:8px">This voucher has unsaved changes</div>
-        <div style="margin-bottom:16px;color:#475569">Save them before opening the other voucher?</div>
+        <div id="vn-q" style="font-weight:bold;font-size:15px;margin-bottom:8px">${title || 'This voucher has unsaved changes'}</div>
+        <div style="margin-bottom:16px;color:#475569">${message || 'Save them before opening the other voucher?'}</div>
         <div style="display:flex;gap:8px;justify-content:flex-end">
-          <button type="button" data-a="cancel" style="padding:6px 14px;border:1px solid #94a3b8;border-radius:4px;background:#fff;cursor:pointer">Cancel</button>
-          <button type="button" data-a="discard" style="padding:6px 14px;border:1px solid #b91c1c;color:#b91c1c;border-radius:4px;background:#fff;cursor:pointer">Discard</button>
-          <button type="button" data-a="save" style="padding:6px 14px;border:0;border-radius:4px;background:#1f3a52;color:#fff;font-weight:bold;cursor:pointer">Save</button></div></div>`;
+          <button type="button" data-a="cancel" style="padding:6px 14px;border:1px solid #94a3b8;border-radius:4px;background:#fff;cursor:pointer">${L.cancel}</button>
+          <button type="button" data-a="discard" style="padding:6px 14px;border:1px solid #b91c1c;color:#b91c1c;border-radius:4px;background:#fff;cursor:pointer">${L.discard}</button>
+          <button type="button" data-a="save" style="padding:6px 14px;border:0;border-radius:4px;background:#1f3a52;color:#fff;font-weight:bold;cursor:pointer">${L.save}</button></div></div>`;
       const done = (a) => { document.removeEventListener('keydown', onKey, true); back.remove(); resolve(a); };
       const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('cancel'); } };
       back.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a) done(a.dataset.a); });
@@ -140,4 +141,5 @@
   function start() { buildControls(); wrap('openVoucherScreen'); wrap('openVoucherForAlter'); paint(); }
   window.addEventListener('load', () => setTimeout(start, 0));
   window.addEventListener('rre:voucher-saved', () => { baseline = ''; });
+  window.RREVoucherNav = { dirty, ask }; // the Print button asks the same question before printing a changed voucher
 })();

@@ -38,9 +38,24 @@
       if (!r.ok) { let m = text; try { m = JSON.parse(text).error; } catch (e) { /* not JSON */ } throw new Error(m); }
       if (mine !== latest) return;
       $('vpr-frame').onload = () => { if (mine === latest) { ready(true); say(''); } };
-      $('vpr-frame').srcdoc = text;
+      fit(); $('vpr-frame').srcdoc = text;
     } catch (e) { say(`The preview could not be made: ${e.message}`, true); }
   }
+  // On a phone or tablet the page is shown whole, scaled to fit (at its real paper width), instead of being squeezed into a narrow column.
+  const PAPER_MM = { A4: [210, 297], A5: [148, 210], Letter: [216, 279], Legal: [216, 356] };
+  function fit() {
+    const f = $('vpr-frame'), box = f && f.parentElement, m = $('voucherPrintModal'), ed = $('vpr-editor');
+    if (!f || !box || !m || m.classList.contains('hidden')) return;
+    const narrow = window.innerWidth < 900;
+    box.style.flexDirection = narrow ? 'column' : ''; box.style.overflow = narrow ? 'hidden' : '';
+    if (ed) { ed.style.width = narrow ? '100%' : '360px'; ed.style.maxHeight = narrow ? '36vh' : ''; }
+    if (!narrow) { f.style.cssText = ''; return; }
+    const [w, h] = PAPER_MM[$('vpr-size').value] || PAPER_MM.A4, land = $('vpr-orientation').value === 'landscape';
+    const pageW = Math.round((land ? h : w) * 96 / 25.4), room = box.clientWidth || window.innerWidth - 40, k = Math.min(1, room / pageW);
+    const availH = Math.max(240, Math.round(window.innerHeight * 0.6) - (ed && !ed.classList.contains('hidden') ? ed.offsetHeight : 0));
+    f.style.cssText = `flex:none;width:${pageW}px;height:${Math.round(availH / k)}px;transform:scale(${k});transform-origin:0 0;margin-bottom:${Math.round(availH * (k - 1))}px`;
+  }
+  window.addEventListener('resize', fit);
   const later = () => { clearTimeout(timer); ready(false); timer = setTimeout(preview, 350); };
 
   function print() {
@@ -227,13 +242,28 @@
   }
   window.addEventListener('rre:voucher-saved', (e) => { lastSaved = e.detail; toast(e.detail); });
 
-  /** On the voucher screen: the saved voucher being altered, otherwise the one saved last of the type on screen. */
-  function printFromScreen() {
-    const editing = typeof appState !== 'undefined' && appState.editingVoucher;
-    if (editing) return open(editing.id);
-    const type = $('v-select-type') && $('v-select-type').value;
-    if (lastSaved && lastSaved.voucher_type === type) return open(lastSaved.id);
-    alert('Save the voucher first, then print it. Earlier vouchers can be printed from the Day Book (Print button on each line).');
+  /** Saves the voucher on screen with the normal Save (all its checks), then shows the saved voucher on screen; returns its id, or null when it was not accepted. */
+  async function saveThenReload() {
+    window.__rrePrintAfterSave = true;
+    try { await saveVoucherNow(); } finally { window.__rrePrintAfterSave = false; }
+    const id = window.__rreSavedId; if (!id) return null; // not accepted: the reason was shown and everything typed is still there
+    await openVoucherForAlter(id); // the saved voucher stays on screen, so a second Print cannot post it twice
+    return id;
+  }
+  /** Print on the voucher screen -> straight to this voucher's print preview. A voucher not saved yet (or changed) is saved first. */
+  let printing = false;
+  async function printFromScreen() {
+    if (printing) return; printing = true;
+    try {
+      const editing = typeof appState !== 'undefined' && appState.editingVoucher, nav = window.RREVoucherNav;
+      if (editing && !(nav && nav.dirty())) return open(editing.id);
+      if (editing) {
+        const a = await nav.ask('This voucher has unsaved changes', 'Save the changes and print the voucher, or print the saved version as it is?', { save: 'Save & print', discard: 'Print saved version', cancel: 'Cancel' });
+        if (a === 'cancel') return;
+        if (a === 'discard') return open(editing.id);
+      }
+      const id = await saveThenReload(); if (id) open(id);
+    } finally { printing = false; }
   }
   const onVoucherScreen = () => { const v = $('view-voucher'); return !!v && !v.classList.contains('hidden'); };
   document.addEventListener('click', (e) => {

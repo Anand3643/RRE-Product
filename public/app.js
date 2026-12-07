@@ -1944,6 +1944,9 @@ async function handleSaveVoucher(e) {
   try { return await saveVoucherNow(e); } finally { handleSaveVoucher.busy = false; formButtons.forEach((b) => { b.disabled = false; }); }
 }
 async function saveVoucherNow(e) {
+  // Print on the voucher screen: save first, then show the print preview. No "posted" pop-up and no jump to the Gateway / Day Book;
+  // the id of the saved voucher is left in window.__rreSavedId (null when it was not accepted).
+  const printAfter = !!window.__rrePrintAfterSave; window.__rrePrintAfterSave = false; window.__rreSavedId = null;
 
   if (!checkPermission('canCreateVouchers', 'Accounting Voucher Entry')) {
     return;
@@ -2166,7 +2169,9 @@ async function saveVoucherNow(e) {
       if (appState.voucherMode !== 'invoice') { delete payload.inventory; delete payload.bill_allocations; }
       const res = await fetch(`${API_BASE}/vouchers/${editing.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const json = await res.json();
-      if (json.success) {
+      if (json.success && printAfter) {
+        appState.editingVoucher = null; window.__rreSavedId = editing.id;
+      } else if (json.success) {
         appState.editingVoucher = null;
         alert(`✔ ${json.voucher_type} Voucher ${json.voucher_no} ALTERED.\nTotal Amount: ${formatCurrency(json.total_amount)}\nThe Day Book, ledgers and reports now show the change; the previous version is kept in the audit log.`);
         openReport('daybook');
@@ -2183,7 +2188,9 @@ async function saveVoucherNow(e) {
     });
 
     const json = await res.json();
-    if (json.success) {
+    if (json.success && printAfter) {
+      window.__rreSavedId = json.id;
+    } else if (json.success) {
       alert(`✨ ${voucherType} Voucher ${json.voucher_no} ACCEPTED & POSTED!\nTotal Amount: ${formatCurrency(json.total_amount)}`);
       showGateway();
       window.dispatchEvent(new CustomEvent('rre:voucher-saved', { detail: { id: json.id, voucher_no: json.voucher_no, voucher_type: voucherType } })); // offers Print
