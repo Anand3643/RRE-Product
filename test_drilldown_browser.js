@@ -103,7 +103,8 @@ async function main() {
   const ledgerInGroup = await ev("(() => { const r = document.querySelector('#ddModal tbody tr[data-drill^=\"ledger:\"]'); return r ? r.cells[0].innerText : null; })()");
   if (ledgerInGroup) {
     await click('#ddModal tbody tr[data-drill^="ledger:"]');
-    await until("!document.getElementById('view-ledger-vouchers').classList.contains('hidden')");
+    // the screen is shown before its title is filled in, so wait for the title of this ledger and for the group window to close
+    await until(`!document.getElementById('view-ledger-vouchers').classList.contains('hidden') && document.getElementById('lv-title').textContent.includes(${JSON.stringify(ledgerInGroup.trim())}) && document.getElementById('ddModal').classList.contains('hidden')`).catch(() => {});
     assert((await ev("document.getElementById('lv-title').textContent")).includes(ledgerInGroup.trim()) && !(await modalOpen('ddModal')), `A ledger in the group opens its vouchers (${ledgerInGroup.trim()})`);
     assert(/Back to Group/.test(await ev("document.getElementById('lv-back').innerText")), 'Back is offered to the group');
     await click('#lv-back'); await wait(2200);
