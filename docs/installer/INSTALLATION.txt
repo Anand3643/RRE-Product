@@ -23,9 +23,10 @@ Settings > Apps > RRE Tally > Uninstall (or "Uninstall RRE Tally" in the program
 Your books in AppData\Roaming\TallyPrimeGold are KEPT on purpose. Delete that folder yourself only if you want them gone.
 
 IF THE PROGRAM SAYS IT COULD NOT START
-RRE Tally uses a private local port (4000, or the next free one, or one Windows chooses). Programs such as Hyper-V, Docker or VPN
-software can reserve ports, which used to show "EACCES permission denied 127.0.0.1:4000". This is handled automatically now.
-If a start-up message still appears, choose "Show the log file" and send desktop_runtime.log.
+RRE Tally talks to itself on this computer only. It uses port 4000, or the next free one, or one Windows chooses; if the computer
+allows no port at all, it uses a local Windows pipe instead. Nothing needs to be configured and no administrator rights are needed.
+In the pipe case the inventory module and the Tally XML gateway, which need a port of their own, may not work.
+If a start-up message still appears, note the version shown in it, choose "Show the log file" and send desktop_runtime.log.
 
 IF IT SAYS A BOOKS FILE IS DAMAGED
 Choose "Set it aside and start". The file is only renamed (it ends in .damaged-<date>), never deleted. That company starts empty;

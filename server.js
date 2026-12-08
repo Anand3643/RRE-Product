@@ -957,7 +957,7 @@ app.use((req, res) => {
 // Master Server Startup with Dynamic Port & Guaranteed Loopback Binding
 let startServerPromise = null;
 
-function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1') {
+function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1', options = {}) {
   if (startServerPromise) return startServerPromise;
 
   startServerPromise = new Promise(async (done) => {
@@ -977,6 +977,23 @@ function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1') {
     const host = process.env.HOST || preferredHost;
     let basePort = parseInt(process.env.PORT || preferredPort, 10);
 
+    // Last resort of the desktop program: this computer refuses every network port, so listen on a Windows named pipe instead
+    // (no network permission involved). Only programs of this Windows user can send to it, and its name is random.
+    const listenPipe = (tcpError) => {
+      const pipe = '\\\\.\\pipe\\rre-tally-' + process.pid + '-' + require('crypto').randomBytes(12).toString('hex');
+      const server = http.createServer(app);
+      server.on('connection', (socket) => Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' })); // a pipe is this computer
+      server.on('error', (err) => {
+        console.error('[Tally Web Server] Named pipe failed:', err.stack || err.message);
+        resolve({ host, error: tcpError.message + ' (and the local pipe failed: ' + err.message + ')' });
+      });
+      server.listen(pipe, () => {
+        console.warn('[Tally Web Server] No network port may be used on this computer (' + tcpError.message + '). Running through a local pipe instead.');
+        try { require('./core/invBridge').startAuto(); } catch (e) { console.warn('[Inventory bridge] not started:', e.message); }
+        resolve({ host, pipe, server, tcpError: tcpError.message });
+      });
+    };
+
     const tryBind = (portToTry) => {
       const server = http.createServer(app);
       // Keep-alive timeouts to prevent idle connection drop / Failed to fetch
@@ -991,10 +1008,16 @@ function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1') {
           if (portToTry < basePort + 10) tryBind(portToTry + 1);
           else { console.log('[Tally Web Server] Ports ' + basePort + '-' + (basePort + 10) + ' are not available; asking Windows for a free port.'); tryBind(0); }
         } else {
-          console.error('[Tally Web Server] Server error:', err.message);
-          resolve({ port: portToTry, host, error: err.message });
+          console.error(`[Tally Web Server] Server error: code=${err.code} host=${host} port=${portToTry || 'chosen by Windows'} pid=${process.pid}\n${err.stack || err.message}`);
+          if (options.pipeFallback && process.platform === 'win32') listenPipe(err);
+          else resolve({ port: portToTry, host, error: err.message });
         }
       });
+
+      // for testing the "no port allowed" case, which cannot be produced without changing Windows
+      if (process.env.RRE_SIMULATE_NO_TCP === '1') {
+        return process.nextTick(() => server.emit('error', Object.assign(new Error('listen EACCES: permission denied ' + host + (portToTry ? ':' + portToTry : '')), { code: 'EACCES' })));
+      }
 
       server.listen(portToTry, host, () => {
         portToTry = server.address().port; // the real port when Windows chose it
