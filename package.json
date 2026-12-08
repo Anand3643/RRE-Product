@@ -255,6 +255,7 @@
       "artifactName": "RRE-Tally-Setup.exe"
     },
     "nsis": {
+      "include": "build/installer.nsh",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

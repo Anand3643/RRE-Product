@@ -1,8 +1,8 @@
 {
   "productName": "RRE Entries",
   "version": "1.3.4",
-  "commit": "9c7042c",
-  "buildDate": "2026-12-07T11:05:47.526Z",
+  "commit": "e21a0e4",
+  "buildDate": "2026-12-07T11:32:56.190Z",
   "repository": "https://github.com/Anand3643/RRE-Product",
   "setupInstaller": "dist/RRE-Tally-Setup.exe"
 }
