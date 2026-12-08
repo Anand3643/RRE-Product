@@ -60,6 +60,7 @@
     ['#acct-overlay', null, 'block'], // choosing the password is required: Esc does not skip it
     ['#sp-app', () => window.StockPilotInv && window.StockPilotInv.escape ? window.StockPilotInv.escape() : window.RREInventory && window.RREInventory.close(), 'own'],
     ['#pt-app', () => window.RREPortal && window.RREPortal.escape && window.RREPortal.escape(), 'own'],
+    ['#rreDeleteModal', (el) => el.querySelector('[data-a="no"]').click()], // "Delete this voucher?": Esc keeps it
     ['#um-dlg', (el) => el.remove()],
     ['#um-root', (el) => (window.RREUsers ? window.RREUsers.close() : el.remove())],
     ['#ql-overlay', (el) => el.remove()],

@@ -1,8 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { all, get, run } = require('../../core/db');
-const { postVoucher, alterVoucher, snapshotOf, reverseVoucher, negativeStockPolicy, setNegativeStockPolicy, periodLock, setPeriodLock, checkPeriod, VoucherValidationError, VoucherConflictError } = require('../../core/voucherService');
-const { withTransaction } = require('../../core/tx');
+const { postVoucher, alterVoucher, snapshotOf, reverseVoucher, deleteVoucher, negativeStockPolicy, setNegativeStockPolicy, periodLock, setPeriodLock, VoucherValidationError, VoucherConflictError } = require('../../core/voucherService');
 const { logActivity, requireAuth } = require('../../core/auth');
 const numbering = require('../../core/numbering');
 
@@ -202,39 +201,15 @@ router.post('/:id/reverse', async (req, res) => {
   }
 });
 
-// Delete Voucher
-router.delete('/:id', async (req, res) => {
+// Delete one voucher (permission canDeleteVouchers: core/routeGuard.js). ?voucher_no= is the number the person confirmed.
+router.delete('/:id', async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
   try {
-    const v = await get('SELECT * FROM vouchers WHERE id = ?', [req.params.id]);
-    if (!v) return res.status(404).json({ success: false, error: 'Voucher not found' });
-    try { await checkPeriod(v.date, 'This voucher'); } catch (e) { return res.status(e.status || 400).json({ success: false, code: e.code, error: e.message }); }
-
-    // A voucher created from a purchase/sales order is part of that order's record: deleting it would leave the order claiming goods
-    // that were never received or invoiced. Reverse it with a Debit/Credit Note instead.
-    const linked = await get('SELECT o.number AS order_no, d.number AS doc_no FROM inv_order_docs d JOIN inv_orders o ON o.id = d.order_id WHERE d.voucher_id = ?', [v.id]).catch(() => null);
-    if (linked) return res.status(409).json({ success: false, error: `Voucher ${v.voucher_no} was created from order ${linked.order_no} (${linked.doc_no}), so it cannot be deleted. Reverse it with a ${v.voucher_type === 'Purchase' ? 'Debit' : 'Credit'} Note instead.` });
-
-    await withTransaction(async () => {
-      // never silent: the complete voucher (lines, stock lines, bills) goes to the audit log in the SAME transaction, so it can be
-      // reconstructed; if the audit record cannot be written, nothing is deleted
-      const snapshot = {
-        voucher: v,
-        entries: await all('SELECT ledger_id, entry_type, debit_amount, credit_amount, particulars, cost_centre_id FROM ledger_entries WHERE voucher_id = ? ORDER BY id', [v.id]),
-        inventory: await all('SELECT stock_item_id, direction, quantity, rate, amount, discount_pct, godown_id FROM inventory_entries WHERE voucher_id = ? ORDER BY id', [v.id]),
-        bill_allocations: await all('SELECT ledger_id, bill_type, bill_ref, amount, due_date FROM bill_allocations WHERE voucher_id = ? ORDER BY id', [v.id])
-      };
-      const u = req.user || {};
-      await run('INSERT INTO activity_log (user_id, username, role, action, entity, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [u.userId || null, u.username || 'system', u.role || null, 'VOUCHER_DELETE', 'voucher', String(v.id), JSON.stringify(snapshot), req.ip || null]);
-      await run('DELETE FROM ledger_entries WHERE voucher_id = ?', [v.id]);
-      await run('DELETE FROM inventory_entries WHERE voucher_id = ?', [v.id]);
-      await run('DELETE FROM bill_allocations WHERE voucher_id = ?', [v.id]);
-      await run("UPDATE quotations SET converted_voucher_id = NULL, status = 'Accepted' WHERE converted_voucher_id = ?", [v.id]).catch(() => {});
-      await run('DELETE FROM vouchers WHERE id = ?', [v.id]);
-    });
-    res.json({ success: true, message: `Voucher ${v.voucher_no} deleted successfully (a full copy is kept in the audit log)` });
+    const r = await deleteVoucher(parseInt(req.params.id, 10), { user: req.user, ip: req.ip, expectNo: req.query.voucher_no === undefined ? null : req.query.voucher_no });
+    res.json({ success: true, ...r, message: `Voucher ${r.voucher_no} deleted successfully (a full copy is kept in the audit log)` });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    const status = err instanceof VoucherValidationError ? (err.status || 400) : err instanceof VoucherConflictError ? 409 : 500;
+    res.status(status).json({ success: false, code: err.code, error: err.message });
   }
 });
 

@@ -1,17 +1,15 @@
 /**
- * RRE Tally — the extract-and-run (portable ZIP) copy: which books does THIS folder use?
+ * RRE Tally — the extract-and-run (standalone ZIP) copy: which books does it use?
  *
- * The books are never kept in the program folder or a temporary folder. They live in
- *   %APPDATA%\RRE Tally Portable\<id>\data
- * and the program folder only remembers its <id> (data-id.txt, written at first start and never part of the ZIP). So:
- *   - every extracted copy has books of its own;
- *   - copying a newer version over the folder keeps the same books;
- *   - a copy extracted somewhere new asks before it opens books that already exist on this computer.
- * "installed" as the id means the books of the installed edition (%APPDATA%\TallyPrimeGold\data).
+ * The books are never kept in the program folder or a temporary folder, and the program never asks or lists company names at start:
+ *   - each Windows account has its own books, in its own AppData: a new computer or a new account starts empty;
+ *   - the same account keeps using the same books, from whichever folder the program (or a newer version) is opened:
+ *     %APPDATA%TallyPrimeGolddata (also the books of the installed edition);
+ *   - a copy made by an earlier version keeps the books it already had (data-id.txt in its folder), and where only such earlier
+ *     books exist on this account, the most recently used ones are opened.
  */
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 
 const FLAG = 'portable.flag';
 const ID_FILE = 'data-id.txt';
@@ -51,12 +49,21 @@ function existingBooks(appData) {
   return out.sort((a, b) => b.used - a.used);
 }
 
-/** Remembers the choice in the program folder (and makes the folder of the books). Throws when the program folder is read-only. */
-function choose(appDir, appData, id) {
-  const chosen = id || crypto.randomBytes(6).toString('hex');
-  fs.mkdirSync(homeFor(appData, chosen), { recursive: true });
-  fs.writeFileSync(path.join(appDir, ID_FILE), chosen, 'utf8');
-  return chosen;
+/** The books a folder that has not been used yet opens (no question is asked). */
+function defaultId(appData) {
+  const books = existingBooks(appData); // newest first, never the untouched empty ones
+  if (books.some((b) => b.id === INSTALLED) || !books.length) return INSTALLED;
+  return books[0].id;
 }
 
-module.exports = { isPortable, portableRoot, homeFor, inTempFolder, currentId, existingBooks, choose, INSTALLED };
+/** The books of this folder, remembered in data-id.txt. A folder that cannot be written to works too: the same rule applies next time. */
+function resolve(appDir, appData) {
+  const known = currentId(appDir, appData);
+  if (known) return known;
+  const id = defaultId(appData);
+  fs.mkdirSync(homeFor(appData, id), { recursive: true });
+  try { fs.writeFileSync(path.join(appDir, ID_FILE), id, 'utf8'); } catch (e) { /* read-only folder */ }
+  return id;
+}
+
+module.exports = { isPortable, portableRoot, homeFor, inTempFolder, currentId, existingBooks, defaultId, resolve, INSTALLED };

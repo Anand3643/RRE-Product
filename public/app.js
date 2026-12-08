@@ -2864,6 +2864,9 @@ const dbSigned = (n) => `${formatCurrency(Math.abs(n))} ${n < 0 ? 'Cr' : 'Dr'}`;
 function daybookCanEdit() {
   try { const p = window.RRESession && window.RRESession.permissions && window.RRESession.permissions(); return !p || p.canEditVouchers !== false; } catch (e) { return true; }
 }
+function daybookCanDelete() {
+  try { const p = window.RRESession && window.RRESession.permissions && window.RRESession.permissions(); return !p || p.canDeleteVouchers !== false; } catch (e) { return true; }
+}
 function renderDaybook() {
   const tbody = document.getElementById('daybook-tbody');
   if (!tbody) return;
@@ -2905,6 +2908,7 @@ function renderDaybook() {
     const printButton = `<button type="button" class="db-print px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100" onclick="event.stopPropagation(); openVoucherPrint(${Number(v.id)})">Print</button> `;
     const actions = canEdit && !isRev ? `<button type="button" class="px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold text-blue-700 hover:bg-blue-50" onclick="event.stopPropagation(); openVoucherForAlter(${v.id})">Alter</button>
       <button type="button" class="px-1.5 py-0.5 rounded border border-slate-300 text-[10px] font-bold text-red-700 hover:bg-red-50" onclick="event.stopPropagation(); cancelVoucher(${v.id}, '${escapeHtml(v.voucher_no).replace(/'/g, '&#39;')}')">Cancel</button>` : (isRev ? '<span class="text-[10px] text-slate-400">reversal</span>' : '');
+    const deleteButton = daybookCanDelete() ? ` <button type="button" class="db-delete px-1.5 py-0.5 rounded border border-red-300 text-[10px] font-bold text-white bg-red-600 hover:bg-red-700" title="Delete this voucher (Delete key on the selected row)" onclick="event.stopPropagation(); confirmDeleteVoucher(${Number(v.id)})">Delete</button>` : '';
     html += `<tr data-vid="${v.id}" data-drill="voucher:${Number(v.id)}" class="hover:bg-slate-50 cursor-pointer">
         <td class="p-2 text-center font-mono text-slate-600">${formatDateDisplay(v.date)}</td>
         <td class="p-2 font-mono font-bold text-blue-700">${escapeHtml(v.voucher_no)}</td>
@@ -2914,7 +2918,7 @@ function renderDaybook() {
         <td class="p-2 text-right font-mono font-bold text-slate-900">${formatCurrency(dr)}</td>
         <td class="p-2 text-right font-mono font-bold text-slate-900">${formatCurrency(cr)}</td>
         <td class="p-2 text-slate-600">${escapeHtml(v.narration || '')}</td>
-        <td class="p-2 text-center whitespace-nowrap">${printButton}${actions}</td>
+        <td class="p-2 text-center whitespace-nowrap">${printButton}${actions}${deleteButton}</td>
       </tr>`;
     if (detailed) {
       for (const e of lines) html += `<tr class="db-line text-slate-600" data-drill="voucher:${Number(v.id)}"><td colspan="4"></td><td class="px-2 py-1 pl-6">${Number(e.debit_amount) > 0 ? 'Dr' : 'Cr'} &nbsp;${escapeHtml(e.ledger_name)}</td>
@@ -4624,7 +4628,7 @@ function setupKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
     const activeEl = document.activeElement;
     const isInput = !!activeEl && (['INPUT', 'SELECT', 'TEXTAREA'].includes(activeEl.tagName) || !!activeEl.isContentEditable);
-    const modalOpen = !!document.querySelector('.modal-backdrop:not(.hidden), #um-root, #sp-app.open, #pt-app.open, #sp-panel:not([hidden]), #vx-panel:not([hidden])');
+    const modalOpen = !!document.querySelector('.modal-backdrop:not(.hidden), #um-root, #sp-app.open, #pt-app.open, #sp-panel:not([hidden]), #vx-panel:not(.hidden)');
 
     // Escape: handled in one place, ext/nav.js - one level back per press (the top window, then the previous screen)
     if (e.key === 'Escape') return;

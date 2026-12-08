@@ -1,63 +1,38 @@
-TEST REPORT - RRE Tally 1.3.4 (extract-and-run ZIP), 7 December 2026
+TEST REPORT - RRE Tally 1.5.0 (extract-and-run ZIP), 8 December 2026
 
 How it was tested: on the build computer. The ZIP was extracted to a new folder and "RRE Tally.exe" itself was started,
 with an empty application-data folder and no Node.js or Python on the system path. This is NOT a test on a separate
 clean computer or virtual machine.
 
-PASSED (57 of 57 checks on the extracted program)
-  Starts directly; books are created in AppData, nothing of them in the program folder
-  No company or data of anyone; welcome screen that cannot be skipped
-  28 default groups; new group; Under (Group) list filled; ledgers with opening balances, saved and reopened
+PASSED (61 of 61 checks on the extracted program)
+  No books or company inside the program; first start creates empty books in AppData and asks for the company
+  28 default groups; new group; Under (Group) list filled, new group included; ledgers saved and reopened
   Sales, Purchase, Receipt, Payment, Contra, Journal, Credit Note, Debit Note: saved, saved as PDF; Sales print preview
-  Cash, bank, customer, supplier, sales and purchase balances; stock quantity; Trial Balance, P&L, Balance Sheet agree;
-  GST report totals
-  Main reports, quotations, data, exchange, help, theme and banking screens open without errors
-  Inventory module starts; speech model present
-  Backup and restore
+  Balances, stock, Trial Balance, Profit & Loss, Balance Sheet, GST report
+  Main report, quotation, data, exchange, help, theme and banking screens open without errors
+  Inventory module starts; speech model present; backup and restore
+  F7 opens Journal with "Delete voucher"; a journal is deleted from its screen; a GST sale with stock is deleted from
+  the Day Book, after which Trial Balance, stock and GST are as before it
   Everything kept after closing and reopening; second company separate
-  Copying the program files over the folder keeps the books
-  A second copy on the same computer does not open the first copy's books by itself
-  A computer without books starts empty
-PASSED (developer project tests): 54 of 54 test files, run on the final source (the voice test included)
+  A copy extracted to another folder opens the same books without asking
+  A second Windows account (simulated with its own application-data folder) starts empty
+
+PASSED (developer tests on the source)
+  Deleting vouchers, server (25 checks): Sales, Purchase, Payment, Receipt, Contra, Journal, Credit Note, Debit Note
+  each leave every report and ledger exactly as before; other vouchers untouched; repeated, simultaneous, out-of-date,
+  unauthorised and locked-period deletions refused; settled bills, reversals and blocked negative stock refused;
+  audit record kept
+  Deleting vouchers, screens (43 checks): Day Book button and Delete key, voucher details window, F4 Contra,
+  F5 Payment, F6 Receipt, F7 Journal, Alt+Delete, confirmation and Esc
+  Full run: 58 of 59 test files; the bank test failed, the cause was fixed, and it then passed (80 of 80)
 
 NOT TESTED
-  A separate or freshly installed Windows computer or virtual machine; restarting Windows
-  Clicking a choice in the "This computer already has books" window
+  A separate or freshly installed Windows computer or virtual machine; Windows 10; restarting Windows
+  A real second Windows account
+  Updating over a folder made by an earlier released version (the choice of books is covered by developer tests)
   Windows SmartScreen / antivirus; the Windows print window and a real printer
-  Excel / PDF import, bank import, AI features, quotation editing, user and role management, individual keyboard
-  shortcuts and inventory screens inside the packaged program (covered, where there are tests, only by the developer tests)
-  Connected-to-a-server mode
+  Cloud database synchronisation; connected-to-a-server mode
 
-NOT AVAILABLE
-  Delivery Note, Receipt Note and Stock Journal are not voucher types in this program ("Stock Journal" opens a Journal).
-
-ADDED IN 1.3.1 (run on the build computer)
-PASSED  With deliberately damaged books, the program showed an error window instead of an empty screen; the log
-        recorded the reason and the damaged file was left untouched.
-PASSED  With the server unreachable from the screen (simulated), a red message appeared and cleared on recovery.
-ADDED   Microsoft Visual C++ runtime files beside RRE Tally.exe.
-NOT TESTED  On a computer without that runtime, or on the computer that reported "could not reach the server".
-            The cause of that report is not yet known; the missing runtime files do not explain it.
-
-ADDED IN 1.3.2 (run on the build computer, on a new empty company each time)
-PASSED  New Group opens in front of the New Ledger screen; saved once even when clicked twice; the typed ledger details
-        are kept; the group is selected in Under (Group) at once; the ledger is saved under it; changing the group is saved;
-        a duplicate group name and a missing / invalid group are refused; everything is still there after restarting (15 checks)
-PASSED  Up / Down arrow = previous / next voucher of the same type (Sales, Purchase, Receipt, Payment, Contra, Journal),
-        first / last boundaries, order by date, Save / Discard / Cancel for unsaved changes, arrow keys normal inside fields,
-        another company never mixed in (65 checks)
-PASSED  Print on a new voucher saves it (normal checks) and opens its print preview directly: no Day Book; a changed voucher
-        asks Save & print / Print saved version / Cancel; preview scaled to fit a phone-sized screen (20 checks)
-PASSED  The company name entered by the person shows in the header, titles and dashboard (no placeholder company)
-KNOWN   test_drilldown_browser.js fails about 1 run in 4 on one check (a ledger opened from a group); it does the same on
-        the code from before 1.3.2, so it is an existing timing problem, not caused by these changes.
-NOT TESTED  Cloud database synchronisation between devices (the cloud database is not configured on the build computer).
-
-ADDED IN 1.3.3
-CHANGED The "This computer already has books" question is no longer asked about books that were opened but never given a
-        company (still "My Company"). It is still asked when the computer holds books with a company in them. (unit-tested;
-        the extracted-ZIP checks below cover the "asks" case)
-
-ADDED IN 1.3.4
-CHANGED The "This computer already has books" window now lists the folder each set of books is in, so it is always clear
-        where they came from. The program itself contains no books: the ZIP holds no database, company registry or company name.
+GOOD TO KNOW
+  The program is not code-signed.
+  It works without internet. Inside the program the screens talk to a small server that runs on the same computer.

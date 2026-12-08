@@ -1,4 +1,4 @@
-RRE TALLY (RRE Entries) - version 1.3.4, for Windows 10 / 11 (64-bit). No installation.
+RRE TALLY (RRE Entries) - version 1.5.0, for Windows 10 / 11 (64-bit). No installation.
 
 START
   1. Right-click RRE-Tally-Portable.zip and choose "Extract All". Choose a folder you can write to, for example
@@ -10,16 +10,22 @@ START
 Nothing else is needed: no Node.js, Python, database or development tool.
 
 WHERE YOUR BOOKS ARE
-  Not in this folder. They are in %APPDATA%\RRE Tally Portable\ on your Windows account.
-  The file "data-id.txt" (made at first start, in this folder) says which books this copy uses. Do not delete it.
+  Not in this folder. They are in %APPDATA%TallyPrimeGolddata on your Windows account.
+  - A computer or Windows account that has never used RRE Tally starts empty and asks for your company details.
+  - After that, this computer and account keep using the same books, from whichever folder you open the program.
   - Closing the program or restarting the computer keeps everything.
-  - Every extracted copy has its own books.
   - Moving this folder to ANOTHER computer does not take the books with it. Use Backup (see "Backup and Restore.txt").
+  A copy of an earlier version that already had books of its own keeps them (its data-id.txt says which; do not delete it).
 
 UPDATING TO A NEWER VERSION
-  1. Take a backup. 2. Close the program. 3. Extract the new ZIP and copy its files over this folder, replacing files.
-  Your books and data-id.txt are kept. If you extract the new version to a different folder instead, it asks at start
-  which books to open.
+  1. Take a backup. 2. Close the program. 3. Extract the new ZIP: over the old folder (replace files) or anywhere else.
+  Your books are kept either way. If your earlier copy has a data-id.txt, extract over that folder so it stays with it.
+
+DELETING A VOUCHER
+  Day Book: "Delete" on the line, or select the line and press the Delete key. On the voucher screens (F4 to F9):
+  "Delete voucher" or Alt+Delete deletes the open voucher, or lets you choose one from a list. A confirmation is shown first and a copy is kept in the audit log.
+  A voucher that other records depend on (a settled bill, an order, a locked period) is not
+  deleted; the message says what to undo first.
 
 EVERYDAY USE
   Standard account groups and basic ledgers are already there. Add ledgers with Alt+C (customers under Sundry Debtors,

@@ -22,15 +22,19 @@ let localFallback = false; // the saved server could not be reached and the pers
 
 // Runtime File Logging in %APPDATA%\TallyPrimeGold\desktop_runtime.log
 const appDataRoot = process.env.APPDATA || (process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'AppData', 'Roaming') : '.');
-// Extract-and-run copy (portable.flag beside the program): this folder has books of its own, see desktop/portable.js
+// Extract-and-run copy (portable.flag beside the program): which books it opens, see desktop/portable.js
 const portable = require('./desktop/portable');
 const appDir = path.dirname(process.execPath);
 const isPortableCopy = app.isPackaged && portable.isPortable(appDir);
-const portableId = isPortableCopy ? portable.currentId(appDir, appDataRoot) : null;
+// run straight from inside the ZIP, Windows unpacks to a temporary folder: nothing is created, the person is told to extract it first
+const insideZip = isPortableCopy && portable.inTempFolder(appDir, app.getPath('temp'));
+const portableId = isPortableCopy && !insideZip ? portable.resolve(appDir, appDataRoot) : null;
 if (portableId) {
   const home = portable.homeFor(appDataRoot, portableId);
   process.env.RRE_DATA_ROOT = path.join(home, 'data');
-  app.setPath('userData', path.join(home, 'profile')); // window settings and the one-copy-at-a-time lock, per set of books
+  // books of an earlier copy keep their own window settings; the shared books keep the usual ones, so that two copies of the program
+  // never open them at the same time
+  if (portableId !== portable.INSTALLED) app.setPath('userData', path.join(home, 'profile'));
 }
 if (isPortableCopy) process.env.RRE_PORTABLE = '1';
 const logDir = isPortableCopy ? (portableId ? portable.homeFor(appDataRoot, portableId) : portable.portableRoot(appDataRoot)) : path.join(appDataRoot, 'TallyPrimeGold');
@@ -201,15 +205,15 @@ async function createWindow() {
     {
       label: 'Vouchers',
       submenu: [
-        { label: 'Contra (F4)', accelerator: 'F4', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucher && window.openVoucher("Contra")') },
-        { label: 'Payment (F5)', accelerator: 'F5', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucher && window.openVoucher("Payment")') },
-        { label: 'Receipt (F6)', accelerator: 'F6', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucher && window.openVoucher("Receipt")') },
-        { label: 'Journal (F7)', accelerator: 'F7', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucher && window.openVoucher("Journal")') },
-        { label: 'Sales (F8)', accelerator: 'F8', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucher && window.openVoucher("Sales")') },
-        { label: 'Purchase (F9)', accelerator: 'F9', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucher && window.openVoucher("Purchase")') },
+        { label: 'Contra (F4)', accelerator: 'F4', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucherScreen && window.openVoucherScreen("Contra")') },
+        { label: 'Payment (F5)', accelerator: 'F5', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucherScreen && window.openVoucherScreen("Payment")') },
+        { label: 'Receipt (F6)', accelerator: 'F6', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucherScreen && window.openVoucherScreen("Receipt")') },
+        { label: 'Journal (F7)', accelerator: 'F7', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucherScreen && window.openVoucherScreen("Journal")') },
+        { label: 'Sales (F8)', accelerator: 'F8', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucherScreen && window.openVoucherScreen("Sales")') },
+        { label: 'Purchase (F9)', accelerator: 'F9', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucherScreen && window.openVoucherScreen("Purchase")') },
         { type: 'separator' },
-        { label: 'Debit Note (Alt+F5)', accelerator: 'Alt+F5', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucher && window.openVoucher("Debit Note")') },
-        { label: 'Credit Note (Alt+F6)', accelerator: 'Alt+F6', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucher && window.openVoucher("Credit Note")') }
+        { label: 'Debit Note (Alt+F5)', accelerator: 'Alt+F5', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucherScreen && window.openVoucherScreen("Debit Note")') },
+        { label: 'Credit Note (Alt+F6)', accelerator: 'Alt+F6', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openVoucherScreen && window.openVoucherScreen("Credit Note")') }
       ]
     },
     {
@@ -387,25 +391,6 @@ function registerConnectionIpc() {
   });
 }
 
-/** First start of an extracted copy: new books, or (asked) books already on this computer. Then the program starts again with them. */
-async function setUpPortableCopy() {
-  const stop = (message, detail) => { dialog.showMessageBoxSync({ type: 'error', title: 'RRE Tally', message, detail }); app.exit(0); };
-  if (portable.inTempFolder(appDir, app.getPath('temp'))) return stop('Extract the ZIP first', 'Right-click the ZIP file, choose "Extract All", then open "RRE Tally.exe" from the extracted folder.');
-  const books = portable.existingBooks(appDataRoot).slice(0, 3);
-  let id = null;
-  if (books.length) {
-    const label = (b) => `Open: ${(b.companies.join(', ') || 'books').slice(0, 40)} (${b.used.toLocaleDateString('en-IN')}${b.id === portable.INSTALLED ? ', installed edition' : ''})`;
-    const { response } = await dialog.showMessageBox({ type: 'question', title: 'RRE Tally', message: 'This computer already has books.',
-      detail: 'Choose which books this copy of the program should use. "New empty books" leaves the existing ones untouched.\n\nFound on this computer:\n' + books.map((b, i) => `${i + 1}. ${(b.companies.join(', ') || 'books').slice(0, 60)}\n    ${portable.homeFor(appDataRoot, b.id)}`).join('\n'),
-      buttons: ['New empty books', ...books.map(label), 'Cancel'], defaultId: 1, cancelId: books.length + 1, noLink: true });
-    if (response === books.length + 1) return app.exit(0);
-    if (response > 0) id = books[response - 1].id;
-  }
-  try { portable.choose(appDir, appDataRoot, id); } catch (e) { return stop('This folder cannot be written to', 'Move the extracted folder to a place such as Documents or Desktop and open it again.\n\n' + e.message); }
-  app.relaunch();
-  app.exit(0);
-}
-
 // Single instance lock
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -422,7 +407,10 @@ if (!gotTheLock) {
 
   app.whenReady().then(async () => {
     logDesktop('[Electron] App ready event fired.');
-    if (isPortableCopy && !portableId) return setUpPortableCopy();
+    if (insideZip) {
+      dialog.showMessageBoxSync({ type: 'error', title: 'RRE Tally', message: 'Extract the ZIP first', detail: 'Right-click the ZIP file, choose "Extract All", then open "RRE Tally.exe" from the extracted folder.' });
+      return app.exit(0);
+    }
     registerConnectionIpc();
     const saved = connection.readServerUrl(logDir);
     if (saved) {

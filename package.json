@@ -1,7 +1,7 @@
 {
   "name": "rre-entries",
   "productName": "RRE Entries",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "RRE Entries Enterprise Accounting & Inventory Suite",
   "main": "main.js",
   "scripts": {
