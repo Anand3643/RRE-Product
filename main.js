@@ -87,6 +87,27 @@ process.on('unhandledRejection', (reason) => {
   logDesktop('[UNHANDLED REJECTION]', reason);
 });
 
+/** a damaged books file is offered to be set aside (renamed, never deleted) before the server opens anything. false = the person closed. */
+function checkDamagedBooks() {
+  const damaged = require('./desktop/damaged');
+  const files = damaged.find(require('./core/paths').ROOT);
+  if (!files.length) return true;
+  logDesktop('[Electron] Damaged books file(s): ' + files.join(', '));
+  for (;;) {
+    const response = dialog.showMessageBoxSync({ type: 'error', title: 'RRE Tally', message: 'A books file is damaged and cannot be opened.',
+      detail: files.join('\n') + '\n\nRRE Tally can set it aside and start. Nothing is deleted: the file is only renamed to end in ".damaged-<date>", in the same folder. That company then starts empty, and you can restore a backup from the Data screen (Alt+Y).',
+      buttons: ['Set it aside and start', 'Show the file', 'Close'], defaultId: 0, cancelId: 2, noLink: true });
+    if (response === 1) { shell.showItemInFolder(files[0]); continue; }
+    if (response !== 0) return false;
+    try { logDesktop('[Electron] Set aside: ' + damaged.setAside(files).join(', ')); } catch (e) {
+      logDesktop('[Electron] Could not set aside: ' + e.message);
+      dialog.showErrorBox('RRE Tally', 'The damaged file could not be renamed: ' + e.message);
+      return false;
+    }
+    return true;
+  }
+}
+
 async function startBackendServer() {
   logDesktop('[Electron] Initializing in-process backend server on loopback 127.0.0.1...');
   try {
@@ -406,6 +427,7 @@ if (!gotTheLock) {
         app.quit(); return;
       }
     }
+    if (!remoteUrl && !checkDamagedBooks()) return app.exit(0);
     if (!remoteUrl) await startBackendServer();
     if (serverProblem) return reportServerProblem();
     createWindow();
