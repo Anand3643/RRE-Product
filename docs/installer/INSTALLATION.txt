@@ -26,3 +26,7 @@ IF THE PROGRAM SAYS IT COULD NOT START
 RRE Tally uses a private local port (4000, or the next free one, or one Windows chooses). Programs such as Hyper-V, Docker or VPN
 software can reserve ports, which used to show "EACCES permission denied 127.0.0.1:4000". This is handled automatically now.
 If a start-up message still appears, choose "Show the log file" and send desktop_runtime.log.
+
+IF IT SAYS A BOOKS FILE IS DAMAGED
+Choose "Set it aside and start". The file is only renamed (it ends in .damaged-<date>), never deleted. That company starts empty;
+restore a backup from the Data screen (Alt+Y). Keep the renamed file if it held entries you need.
