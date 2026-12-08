@@ -420,4 +420,54 @@ async function reverseVoucher(id, { date, narration, userId } = {}) {
   });
 }
 
-module.exports = { postVoucher, alterVoucher, snapshotOf, reverseVoucher, nextVoucherNo, negativeStockPolicy, setNegativeStockPolicy, periodLock, setPeriodLock, checkPeriod, VoucherValidationError, VoucherConflictError, round2 };
+/** Why a voucher may not be deleted (null = it may): deleting it would leave another record describing something that no longer exists. */
+async function deletionBlocker(v) {
+  const order = await get('SELECT o.number AS order_no, d.number AS doc_no FROM inv_order_docs d JOIN inv_orders o ON o.id = d.order_id WHERE d.voucher_id = ?', [v.id]).catch(() => null);
+  if (order) return `Voucher ${v.voucher_no} was created from order ${order.order_no} (${order.doc_no}), so it cannot be deleted. Reverse it with a ${v.voucher_type === 'Purchase' ? 'Debit' : 'Credit'} Note instead.`;
+  const rev = await get('SELECT voucher_no FROM vouchers WHERE reference_no = ? AND id <> ?', [`Reversal of ${v.voucher_no}`, v.id]);
+  if (rev) return `${v.voucher_no} was cancelled by ${rev.voucher_no}. Delete ${rev.voucher_no} first, otherwise the cancellation would stay in the books on its own.`;
+  const settled = await get(`SELECT o.voucher_no, o.voucher_type, b.bill_ref FROM bill_allocations b
+      JOIN bill_allocations a ON a.ledger_id = b.ledger_id AND a.bill_ref = b.bill_ref AND a.bill_type = 'Agst Ref' AND a.voucher_id <> b.voucher_id
+      JOIN vouchers o ON o.id = a.voucher_id
+      WHERE b.voucher_id = ? AND b.bill_type = 'New Ref' LIMIT 1`, [v.id]);
+  if (settled) return `Bill ${settled.bill_ref} of ${v.voucher_no} is already settled by ${settled.voucher_type} ${settled.voucher_no}. Delete ${settled.voucher_no} first.`;
+  // (a bank match is not a reason to refuse: the statement line simply returns to "unmatched")
+  const sold = await get('SELECT s.serial_no FROM serial_numbers s JOIN inventory_entries i ON i.id = s.in_entry_id WHERE i.voucher_id = ? AND s.out_entry_id IS NOT NULL LIMIT 1', [v.id]).catch(() => null);
+  if (sold) return `Serial number ${sold.serial_no}, received by ${v.voucher_no}, has since been sold. Delete that sale first.`;
+  return null;
+}
+
+/**
+ * Deletes ONE voucher with its ledger lines, stock lines and bills, in one transaction. Every report reads those same rows, so
+ * balances, cash / bank, stock, GST and the financial statements are correct at once. The complete voucher, who deleted it and when go
+ * to the audit log in the SAME transaction (no audit record = nothing is deleted).
+ * `expectNo` is the number the person confirmed: a screen showing out-of-date data can never delete a different voucher.
+ */
+async function deleteVoucher(id, { user = null, ip = null, expectNo = null } = {}) {
+  return require('./tx').withTransaction(async () => {
+    const { lockKeys } = require('./tx');
+    await lockKeys(['voucher:' + id]);
+    const v = await get('SELECT * FROM vouchers WHERE id = ?', [id]);
+    if (!v) throw Object.assign(new VoucherValidationError('Voucher not found. It may already have been deleted.'), { status: 404 });
+    if (expectNo != null && String(expectNo) !== String(v.voucher_no)) throw new VoucherConflictError('This voucher has changed since the list was shown. Nothing was deleted: refresh and try again.');
+    await checkPeriod(v.date, 'This voucher');
+    const blocked = await deletionBlocker(v);
+    if (blocked) throw new VoucherConflictError(blocked);
+
+    const snapshot = await snapshotOf(v.id);
+    const u = user || {};
+    await run('INSERT INTO activity_log (user_id, username, role, action, entity, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [u.userId || null, u.username || 'system', u.role || null, 'VOUCHER_DELETE', 'voucher', String(v.id), JSON.stringify(snapshot), ip || null]);
+    await run('DELETE FROM bank_reconciliation WHERE ledger_entry_id IN (SELECT id FROM ledger_entries WHERE voucher_id = ?)', [v.id]);
+    await run('DELETE FROM ledger_entries WHERE voucher_id = ?', [v.id]);
+    await run('DELETE FROM inventory_entries WHERE voucher_id = ?', [v.id]);
+    await run('DELETE FROM bill_allocations WHERE voucher_id = ?', [v.id]);
+    await run("UPDATE quotations SET converted_voucher_id = NULL, status = 'Accepted' WHERE converted_voucher_id = ?", [v.id]).catch(() => {});
+    await run('DELETE FROM vouchers WHERE id = ?', [v.id]);
+    // with negative stock blocked, goods that came in on this voucher and have already gone out again cannot be taken back
+    await checkStock(v.voucher_type, [], snapshot.inventory.filter((i) => i.direction === 'IN').map((i) => i.stock_item_id));
+    return { id: v.id, voucher_no: v.voucher_no, voucher_type: v.voucher_type, date: v.date };
+  });
+}
+
+module.exports = { deleteVoucher, postVoucher, alterVoucher, snapshotOf, reverseVoucher, nextVoucherNo, negativeStockPolicy, setNegativeStockPolicy, periodLock, setPeriodLock, checkPeriod, VoucherValidationError, VoucherConflictError, round2 };

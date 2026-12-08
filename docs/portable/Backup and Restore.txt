@@ -11,9 +11,9 @@ Restore a backup
 
 Move everything to another computer (all companies)
   1. Close the program on both computers.
-  2. Old computer: copy the folder %APPDATA%\RRE Tally Portable\<id>  (the id is written in data-id.txt).
-  3. New computer: extract the ZIP, start the program once, close it, note the id in its data-id.txt, and replace the
-     contents of %APPDATA%\RRE Tally Portable\<that id> with your copy.
+  2. Old computer: copy the folder %APPDATA%TallyPrimeGolddata
+     (if the old program folder has a data-id.txt with a code in it, copy %APPDATA%RRE Tally Portable<code>data).
+  3. New computer: extract the ZIP, start the program once, close it, and replace %APPDATA%TallyPrimeGolddata with your copy.
   To open %APPDATA%: press Windows + R, type %APPDATA% and press Enter.
 
 Your books exist only on your computer. Nobody else can recover them for you.

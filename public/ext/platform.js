@@ -449,6 +449,7 @@
           <div class="flex items-center justify-between">
             <span id="ext-vd-status" class="text-[10px] text-slate-500"></span>
             <div class="space-x-2">
+              <button type="button" data-delete class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-bold">Delete</button>
               <button type="button" data-print class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold">${v.voucher_type === 'Sales' ? 'Print Invoice' : 'Print Voucher'} / Save as PDF</button>
               <button type="button" data-close class="px-3 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded font-bold">Close</button>
             </div>
@@ -458,6 +459,11 @@
       modal.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => modal.classList.add('hidden')));
       const pb = modal.querySelector('[data-print]');
       if (pb) pb.addEventListener('click', () => window.openVoucherPrint(id));
+      const del = modal.querySelector('[data-delete]');
+      if (del) {
+        if (typeof window.canDeleteVouchers === 'function' && !window.canDeleteVouchers()) del.remove();
+        else del.addEventListener('click', () => window.confirmDeleteVoucher(id));
+      }
       const fi = modal.querySelector('#ext-vd-file');
       if (fi) fi.addEventListener('change', () => { uploadAttachment(id, fi.files[0]); fi.value = ''; });
       renderAttachments(id);

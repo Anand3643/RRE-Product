@@ -141,5 +141,6 @@
   function start() { buildControls(); wrap('openVoucherScreen'); wrap('openVoucherForAlter'); paint(); }
   window.addEventListener('load', () => setTimeout(start, 0));
   window.addEventListener('rre:voucher-saved', () => { baseline = ''; });
+  window.addEventListener('rre:voucher-deleted', () => { if (viewOpen()) refresh(); }); // "Voucher 2 of 5" counts again
   window.RREVoucherNav = { dirty, ask }; // the Print button asks the same question before printing a changed voucher
 })();
