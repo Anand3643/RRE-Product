@@ -4,7 +4,8 @@ RRE TALLY - INSTALLING, UPDATING AND REMOVING
 INSTALL
 1. Double-click RRE-Tally-Setup.exe.
 2. Follow the wizard. The program is installed for your Windows user (no administrator password needed).
-   You may choose another folder on the "Choose Install Location" page.
+   You may choose another folder on the "Choose Install Location" page. If that folder already holds other things, the program
+   is put in its own "RRE Tally" sub-folder there.
 3. A shortcut is placed on the Desktop and in the Start Menu. Leave "Run RRE Tally" ticked and click Finish.
 4. The first start shows the company set-up screen. Enter your own company; nothing from anybody else is included.
 
@@ -18,7 +19,7 @@ UPDATE
 Run the newer RRE-Tally-Setup.exe on top of the installed copy. Your companies, ledgers and vouchers stay as they are.
 
 REMOVE
-Settings > Apps > RRE Tally > Uninstall (or "Uninstall RRE Tally" in the program folder). This removes the program and its shortcuts.
+Settings > Apps > RRE Tally > Uninstall (or "Uninstall RRE Tally" in the program folder). This removes the program's own files and its shortcuts, and nothing else.
 Your books in AppData\Roaming\TallyPrimeGold are KEPT on purpose. Delete that folder yourself only if you want them gone.
 
 IF THE PROGRAM SAYS IT COULD NOT START
