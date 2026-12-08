@@ -1,5 +1,5 @@
 process.env.NODE_ENV = process.env.NODE_ENV || 'production';
-const { app, BrowserWindow, Menu, dialog, shell, globalShortcut, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, globalShortcut, ipcMain, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -55,13 +55,14 @@ for (const level of ['warn', 'error']) {
 }
 let serverProblem = null; // why this computer's server cannot be used
 /** Is the server really answering, with the books readable? (asked the same way the screens ask) */
-function checkServer(port) {
+function checkServer(info) {
   return new Promise((resolve) => {
-    const req = require('http').get({ host: '127.0.0.1', port, path: '/api/masters/groups', timeout: 20000 }, (res) => {
+    const to = info.pipe ? { socketPath: info.pipe } : { host: '127.0.0.1', port: info.port };
+    const req = require('http').get({ ...to, path: '/api/masters/groups', timeout: 20000 }, (res) => {
       let body = '';
       res.on('data', (c) => (body += c));
       res.on('end', () => {
-        try { const j = JSON.parse(body); resolve(j.success && j.data.length ? null : j.error || 'The account groups are empty.'); } catch (e) { resolve(`Unexpected answer (${res.statusCode}) from port ${port}.`); }
+        try { const j = JSON.parse(body); resolve(j.success && j.data.length ? null : j.error || 'The account groups are empty.'); } catch (e) { resolve(`Unexpected answer (${res.statusCode}) from the local server.`); }
       });
     });
     req.on('timeout', () => req.destroy(new Error('No answer within 20 seconds.')));
@@ -72,7 +73,7 @@ async function reportServerProblem() {
   logDesktop('[Electron] The server is not usable:', serverProblem);
   for (;;) {
     const { response } = await dialog.showMessageBox({ type: 'error', title: 'RRE Tally', message: 'RRE Tally could not start properly.',
-      detail: serverProblem + '\n\nNothing has been deleted. Try again; if it stays, send the log file:\n' + logFilePath, buttons: ['Try again', 'Show the log file', 'Close'], defaultId: 0, cancelId: 2, noLink: true });
+      detail: serverProblem + '\n\nRRE Tally ' + app.getVersion() + '\n\nNothing has been deleted. Try again; if it stays, send the log file:\n' + logFilePath, buttons: ['Try again', 'Show the log file', 'Close'], defaultId: 0, cancelId: 2, noLink: true });
     if (response === 1) { shell.showItemInFolder(logFilePath); continue; }
     if (response === 0) app.relaunch();
     return app.exit(0);
@@ -108,14 +109,27 @@ function checkDamagedBooks() {
   }
 }
 
+/** the port ranges Windows keeps for itself, written to the log (reading them needs no administrator rights) */
+function logPortRules() {
+  require('child_process').execFile('netsh', ['int', 'ipv4', 'show', 'excludedportrange', 'protocol=tcp'], { windowsHide: true, timeout: 10000 },
+    (err, out) => logDesktop('[Electron] Windows excluded port ranges:', err ? err.message : out.trim()));
+}
+
 async function startBackendServer() {
   logDesktop('[Electron] Initializing in-process backend server on loopback 127.0.0.1...');
   try {
+    // a HOST or PORT setting that some other software left in Windows must not decide where the installed program listens
+    if (app.isPackaged) { delete process.env.HOST; delete process.env.PORT; }
+    logDesktop(`[Electron] version=${app.getVersion()} pid=${process.pid} exe=${process.execPath} cwd=${process.cwd()}`);
     const backend = require('./server.js');
-    serverInfo = await backend.startServer(4000, '127.0.0.1');
-    process.env.PORT = String(serverInfo.port); // another copy may hold 4000: the inventory module must come back to this one
-    serverProblem = serverInfo.error || serverInfo.dbError || await checkServer(serverInfo.port);
-    logDesktop(`[Electron] Backend server is active at http://${serverInfo.host}:${serverInfo.port}`);
+    serverInfo = await backend.startServer(4000, '127.0.0.1', { pipeFallback: true });
+    if (serverInfo.port) process.env.PORT = String(serverInfo.port); // another copy may hold 4000: the inventory module must come back to this one
+    if (serverInfo.pipe) {
+      require('./desktop/pipeBridge').install(protocol, net, serverInfo.pipe);
+      logPortRules(); // why no port could be used, for whoever reads the log
+    }
+    serverProblem = serverInfo.error || serverInfo.dbError || await checkServer(serverInfo);
+    logDesktop(serverInfo.pipe ? '[Electron] Backend server is active through a local pipe (no network port).' : `[Electron] Backend server is active at http://${serverInfo.host}:${serverInfo.port}`);
   } catch (err) {
     logDesktop('[Electron] Backend startup failed:', err.stack || err.message);
     serverProblem = err.message;
@@ -298,7 +312,7 @@ async function createWindow() {
   const menu = Menu.buildFromTemplate(menuTemplate);
   Menu.setApplicationMenu(menu);
 
-  const targetUrl = remoteUrl || `http://${serverInfo.host}:${serverInfo.port}`;
+  const targetUrl = remoteUrl || (serverInfo.pipe ? require('./desktop/pipeBridge').ORIGIN : `http://${serverInfo.host}:${serverInfo.port}`);
   mainWindow.setTitle(remoteUrl ? `RRE Entries — ${new URL(remoteUrl).host}` : localFallback ? 'RRE Entries — this computer only (server not reachable)' : 'RRE Entries');
   const sameOrigin = (u) => { try { return new URL(u).origin === new URL(targetUrl).origin; } catch (e) { return false; } };
   mainWindow.webContents.on('will-navigate', (e, u) => { if (!sameOrigin(u) && !u.startsWith('file:')) { e.preventDefault(); shell.openExternal(u); } });
