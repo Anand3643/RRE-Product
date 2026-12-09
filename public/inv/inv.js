@@ -322,10 +322,11 @@
     const d = await api(`/stock?${qs({ q: q.q, warehouse: q.warehouse, status: q.status, page: q.page, page_size: 30 })}`), val = can.value();
     v.innerHTML = `<div class="sp-wrap"><div class="row wrap mb"><input class="input" data-f="q" placeholder="Search item or SKU…" value="${esc(q.q || '')}" style="max-width:280px">
       <select data-f="warehouse" style="width:190px"><option value="">All warehouses</option>${whs.map((w) => `<option value="${w.id}" ${String(q.warehouse) === String(w.id) ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
-      <select data-f="status" style="width:130px"><option value="">Any stock</option>${[['ok', 'In stock'], ['low', 'Low'], ['out', 'Out']].map(([k2, l]) => `<option value="${k2}" ${q.status === k2 ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <select data-f="status" style="width:130px"><option value="">Any stock</option>${[['ok', 'In stock'], ['low', 'Low'], ['out', 'Out']].map(([k2, l]) => `<option value="${k2}" ${q.status === k2 ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="grow"></span>${can.write() ? '<button class="btn primary" id="sp-new-stock">+ New item</button>' : ''}</div>
       <div class="card scroll-x">${d.items.length ? `<table><thead><tr><th>Item</th><th>Warehouse</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Available</th><th class="num">Reorder</th>${val ? '<th class="num">Value</th>' : ''}<th>Status</th></tr></thead><tbody>
       ${d.items.map((r) => `<tr><td>${esc(r.item)}<div class="small sub mono">${esc(r.sku)}</div></td><td>${esc(r.warehouse)}</td><td class="num">${num(r.on_hand)} ${esc(r.uom)}</td><td class="num">${num(r.reserved)}</td><td class="num">${num(r.available)}</td><td class="num">${num(r.reorder_level)}</td>${val ? `<td class="num">${inr(r.value)}</td>` : ''}<td>${badge(r.status)}</td></tr>`).join('')}</tbody></table>${pager(d, 'stock')}` : empty('No stock found', 'Nothing matches these filters.')}</div></div>`;
     bindFilters('stock');
+    v.querySelector('#sp-new-stock')?.addEventListener('click', () => itemForm());
   };
 
   // ---- movement history
