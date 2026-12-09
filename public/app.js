@@ -3451,33 +3451,35 @@ async function handleSaveLedger(e) {
   }
 }
 
+let savingStockItem = false;
 async function handleSaveStockItem(e) {
   e.preventDefault();
-  const name = document.getElementById('m-item-name').value;
-  const groupId = parseInt(document.getElementById('m-item-group').value, 10);
-  const uomId = parseInt(document.getElementById('m-item-uom').value, 10);
-  const hsn = document.getElementById('m-item-hsn').value;
-  const gst = parseFloat(document.getElementById('m-item-gst').value) || 18;
-  const opQty = parseFloat(document.getElementById('m-item-opqty').value) || 0;
-  const opRate = parseFloat(document.getElementById('m-item-oprate').value) || 0;
-
+  if (savingStockItem) return; // a double click saves one item
+  const v = (id) => (document.getElementById(id) || {}).value;
+  const gst = parseFloat(v('m-item-gst'));
+  const body = {
+    name: String(v('m-item-name') || '').trim(), sku: String(v('m-item-code') || '').trim(),
+    category_id: parseInt(v('m-item-group'), 10), uom_id: parseInt(v('m-item-uom'), 10), hsn_code: String(v('m-item-hsn') || '').trim(),
+    gst_rate: Number.isFinite(gst) ? gst : 18, // 0% is a real rate
+    standard_price: parseFloat(v('m-item-price')) || 0, opening_qty: parseFloat(v('m-item-opqty')) || 0, opening_rate: parseFloat(v('m-item-oprate')) || 0
+  };
+  savingStockItem = true;
   try {
-    const res = await fetch(`${API_BASE}/masters/stock-items`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, stock_group_id: groupId, uom_id: uomId, hsn_code: hsn, gst_rate: gst, opening_qty: opQty, opening_rate: opRate })
-    });
+    // the validated item master (unique name and code, automatic code, audit log): the same one the Inventory screens and quotations use
+    const res = await fetch(`${API_BASE}/inv/items`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const json = await res.json();
     if (json.success) {
-      alert(`Stock Item '${name}' created successfully!`);
+      alert(`Stock Item '${body.name}' created successfully${json.data && json.data.sku ? ' (code ' + json.data.sku + ')' : ''}!`);
       closeModal('createStockModal');
+      const form = document.querySelector('#createStockModal form'); if (form) form.reset();
       await loadMasters();
+      if (appState.currentView === 'view-stock-summary') loadStockSummary(); // the new item is in the list now
     } else {
       alert(`Error: ${json.error}`);
     }
   } catch (err) {
     alert(`Failed to save stock item: ${err.message}`);
-  }
+  } finally { savingStockItem = false; }
 }
 
 // ========================================================
