@@ -1894,16 +1894,18 @@
                   <th class="p-2 text-right w-28">Rate</th>
                   <th class="p-2 text-right w-16">Disc %</th>
                   <th class="p-2 text-right w-20">GST %</th>
-                  <th class="p-2 text-right w-28">Amount</th>
-                  <th class="p-2 w-8"></th>
+                  <th class="p-2 text-right w-28">Amount / GST / Total</th>
+                  <th class="p-2 w-20"></th>
                 </tr>
               </thead>
               <tbody id="qe-items" class="divide-y divide-slate-200"></tbody>
             </table>
             <div class="p-2 bg-slate-50 border-t border-slate-200">
+              <button type="button" id="qe-add-item" onclick="openQuoteItemPicker()"
+                class="px-3 py-1 bg-[#1f3a52] hover:bg-[#162a3b] text-white rounded font-bold">+ Add Item</button>
               <button type="button" onclick="addQuoteItemRow()"
                 class="px-3 py-1 border border-dashed border-slate-400 rounded text-slate-700 font-semibold hover:bg-white">+
-                Add Line</button>
+                Blank Line</button>
             </div>
           </div>
 
@@ -4003,6 +4005,7 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/invoice-compose.js"></script>
   <script src="app.js"></script>
   <script src="ext/first-run.js"></script><!-- first start: enter your business details; installed version -->
+  <script src="ext/quote-items.js"></script><!-- "+ Add Item" on the quotation screen: search / create items -->
   <script src="ext/voucher-setup.js"></script><!-- voucher numbering settings, list search, new-ledger links -->
   <script src="ext/voucher-print.js"></script><!-- print every voucher; invoice templates and customization -->
   <script src="ext/voucher-nav.js"></script><!-- Up / Down arrow: previous / next voucher -->

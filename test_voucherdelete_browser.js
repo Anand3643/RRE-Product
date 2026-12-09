@@ -156,6 +156,26 @@ async function main() {
     assert(await until('!appState.editingVoucher') && !(await exists(second)), k + ': an opened ' + type + ' voucher is deleted from its own screen');
   }
 
+  console.log('\n--- the number on screen after a deletion ---');
+  const vno = () => ev("document.getElementById('v-no').value");
+  const keep = await two('Payment', exp, bank, 30), latest = await two('Payment', exp, bank, 40);
+  await ev("openVoucherScreen('Payment')");
+  await until(`!!document.getElementById('v-no').value && document.getElementById('v-no').value !== ${JSON.stringify(latest.voucher_no)}`);
+  const offered = await vno();
+  await click('#btn-delete-voucher'); await until(`!!document.querySelector('#${picker} [data-del="${latest.id}"]')`);
+  await click(`#${picker} [data-del="${latest.id}"]`); await until('!!' + dialog); await click('#rreDeleteModal [data-a="yes"]');
+  assert(await until(`document.getElementById('v-no').value === ${JSON.stringify(latest.voucher_no)}`), 'the open new voucher takes the freed number at once', `${offered} -> ${await vno()}, expected ${latest.voucher_no}`);
+  await key('Escape', 'Escape', 27);
+  const saved = await two('Payment', exp, bank, 50);
+  assert(saved.voucher_no === latest.voucher_no && await exists(keep), 'and the next voucher saved gets it');
+  await ev('openNumberingSettings(); true');
+  await until("!!document.querySelector('#num-rows .n-reuse')");
+  assert(await ev("document.querySelectorAll('#num-rows .n-reuse').length === 8 && [...document.querySelectorAll('#num-rows .n-reuse')].every((s) => s.value === 'last')"), 'Numbering settings show "Deleted numbers" for all eight types');
+  await ev("document.querySelector('#num-rows tr[data-type=\"Payment\"] .n-reuse').value = 'fill'; true"); await click('#num-save');
+  assert(await until("document.getElementById('num-msg').textContent === 'Saved.'") && await ev("document.querySelector('#num-rows tr[data-type=\"Payment\"] .n-reuse').value === 'fill'"), 'the choice is saved');
+  await click('#num-close');
+  for (const v of [keep, saved]) await api('DELETE', '/api/vouchers/' + v.id, admin);
+
   console.log('\n--- reports ---');
   await ev("openReport('trial-balance')"); await wait(1500);
   assert(!(await ev("document.getElementById('view-trial-balance').textContent.includes('UI Del Expense')")) || /UI Del Expense[^\n]*-/.test(await ev("document.getElementById('view-trial-balance').textContent")), 'the Trial Balance carries no amount for the deleted journals');

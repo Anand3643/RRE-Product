@@ -52,6 +52,8 @@
     for (const id of ['voucherDetailModal', 'ddModal']) { const m = $(id); if (m) m.classList.add('hidden'); }
     if (state().currentView === 'view-voucher' && editing && Number(editing.id) === Number(deleted.id) && typeof window.openVoucherScreen === 'function') {
       window.openVoucherScreen(deleted.voucher_type); // the deleted voucher leaves the form: a new, empty one of the same type
+    } else if (state().currentView === 'view-voucher' && !editing && typeof window.voucherDateChanged === 'function') {
+      window.voucherDateChanged(); // a new voucher on screen: show the number it will get now
     }
     if (state().currentView !== 'view-voucher' && typeof window.loadMasters === 'function') window.loadMasters();
     if (window.RRESync) window.RRESync.refresh();

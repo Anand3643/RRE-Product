@@ -5,11 +5,17 @@
  *         'manual' the person types the number on the voucher screen; a number already used is refused
  * prefix / suffix may contain {FY} (e.g. "PAY/{FY}/" -> "PAY/26-27/"): each financial year then has a series of its own.
  *
+ * reuse   what happens to the number of a deleted voucher (automatic numbering):
+ *         'last'  the next number follows the highest one still in the books, so deleting the latest voucher frees its number (default)
+ *         'fill'  the lowest free number is given, so gaps left anywhere in the series are filled
+ *         'never' a number once issued is not given out again
+ * A freed number is still skipped while another record names it (a reversal of it, or a settlement of its bill).
  * A company that already has vouchers numbered RRE/<TYP>/... keeps that series until it chooses another; existing numbers are never
- * changed. The highest number issued in a series is remembered, so the number of a removed voucher is not given out again.
+ * changed.
  */
 const { run, get, all } = require('./db');
 
+const REUSE = ['last', 'fill', 'never'];
 const TYPES = ['Contra', 'Payment', 'Receipt', 'Journal', 'Sales', 'Purchase', 'Credit Note', 'Debit Note'];
 const DEFAULT_PREFIX = { Contra: 'CON-', Payment: 'PAY-', Receipt: 'REC-', Journal: 'JRN-', Sales: 'INV-', Purchase: 'PUR-', 'Credit Note': 'CRN-', 'Debit Note': 'DBN-' };
 const legacyPrefix = (type) => `RRE/${String(type).toUpperCase().slice(0, 3)}/`;
@@ -18,12 +24,12 @@ const bad = (m) => { const e = new Error(m); e.status = 400; return e; };
 const range = (prefix) => [prefix, prefix + '￿']; // every number starting with the prefix, found through the voucher_no index
 
 async function settingFor(type) {
-  const row = await get('SELECT method, prefix, suffix, start_number, padding FROM voucher_numbering WHERE voucher_type = ?', [type]);
-  if (row) return { voucher_type: type, method: row.method, prefix: row.prefix, suffix: row.suffix, start_number: Number(row.start_number), padding: Number(row.padding) };
+  const row = await get('SELECT method, prefix, suffix, start_number, padding, reuse FROM voucher_numbering WHERE voucher_type = ?', [type]);
+  if (row) return { voucher_type: type, method: row.method, prefix: row.prefix, suffix: row.suffix, start_number: Number(row.start_number), padding: Number(row.padding), reuse: REUSE.includes(row.reuse) ? row.reuse : 'last' };
   const old = legacyPrefix(type);
   const used = await get('SELECT 1 AS x FROM vouchers WHERE voucher_no >= ? AND voucher_no < ? LIMIT 1', range(old));
   const own = DEFAULT_PREFIX[type] || `${String(type).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3)}-`;
-  return { voucher_type: type, method: 'auto', prefix: used ? old : own, suffix: '', start_number: 1, padding: used ? 5 : 4 };
+  return { voucher_type: type, method: 'auto', prefix: used ? old : own, suffix: '', start_number: 1, padding: used ? 5 : 4, reuse: 'last' };
 }
 
 /** "26-27" for a date inside the financial year that starts on the company's financial-year month and day. */
@@ -55,13 +61,25 @@ async function nextFor(series) {
     ? await all('SELECT voucher_no FROM vouchers WHERE voucher_no >= ? AND voucher_no < ?', range(series.prefix))
     : await all('SELECT voucher_no FROM vouchers WHERE voucher_type = ?', [series.voucher_type]);
   const kept = await get('SELECT last_number FROM voucher_number_counters WHERE series = ?', [series.key]);
-  let max = Math.max(series.start_number - 1, kept ? Number(kept.last_number) : 0);
-  for (const r of rows) { const n = sequenceOf(series, r.voucher_no); if (n !== null && n > max) max = n; }
-  let n = max + 1;
+  const issued = kept ? Number(kept.last_number) : 0;
+  const inBooks = new Set();
+  let max = series.start_number - 1;
+  for (const r of rows) { const n = sequenceOf(series, r.voucher_no); if (n !== null) { inBooks.add(n); if (n > max) max = n; } }
+  let n = series.reuse === 'fill' ? series.start_number : series.reuse === 'never' ? Math.max(max, issued) + 1 : max + 1;
   const format = (x) => series.prefix + String(x).padStart(series.padding, '0') + series.suffix;
-  // another voucher type may be using the same text (two series given the same prefix): step past it
-  while (await get('SELECT 1 AS x FROM vouchers WHERE voucher_no = ?', [format(n)])) n++;
+  // taken: in this series, or used as text by another voucher type (two series given the same prefix), or a freed number still named elsewhere
+  while (inBooks.has(n)
+    || await get('SELECT 1 AS x FROM vouchers WHERE voucher_no = ?', [format(n)])
+    || (n <= issued && await stillNamed(format(n)))) n++;
   return format(n);
+}
+
+/** Does a record left in the books still speak of this number? Giving it to a new voucher would attach that record to the wrong one. */
+async function stillNamed(voucherNo) {
+  if (await get('SELECT 1 AS x FROM vouchers WHERE reference_no = ? OR reference_no = ? LIMIT 1', [voucherNo, `Reversal of ${voucherNo}`])) return true;
+  // a settlement of a bill by this name whose bill is gone
+  return !!await get(`SELECT 1 AS x FROM bill_allocations a WHERE a.bill_ref = ? AND a.bill_type = 'Agst Ref'
+    AND NOT EXISTS (SELECT 1 FROM bill_allocations b WHERE b.ledger_id = a.ledger_id AND b.bill_ref = a.bill_ref AND b.bill_type <> 'Agst Ref') LIMIT 1`, [voucherNo]);
 }
 
 /** The number the next voucher of this type would get (a preview: the number is only taken when the voucher is posted). */
@@ -99,7 +117,8 @@ function clean(row) {
   const start = Number(row.start_number), padding = Number(row.padding);
   if (!Number.isInteger(start) || start < 1 || start > 999999999) throw bad(`${type}: the starting number must be a whole number from 1.`);
   if (!Number.isInteger(padding) || padding < 1 || padding > 10) throw bad(`${type}: the number of digits must be from 1 to 10.`);
-  return [type, method, text(row.prefix, 'prefix'), text(row.suffix, 'suffix'), start, padding];
+  if (row.reuse !== undefined && !REUSE.includes(row.reuse)) throw bad(`${type}: choose what happens to deleted numbers.`);
+  return [type, method, text(row.prefix, 'prefix'), text(row.suffix, 'suffix'), start, padding, row.reuse];
 }
 
 /** Saves the settings of the given voucher types, all or nothing. Vouchers already posted keep their numbers. */
@@ -108,8 +127,9 @@ async function save(rows) {
   const values = rows.map(clean);
   await require('./tx').withTransaction(async () => {
     for (const v of values) {
+      if (v[6] === undefined) v[6] = (await settingFor(v[0])).reuse; // not sent: keep the current choice
       await run('DELETE FROM voucher_numbering WHERE voucher_type = ?', [v[0]]);
-      await run('INSERT INTO voucher_numbering (voucher_type, method, prefix, suffix, start_number, padding) VALUES (?, ?, ?, ?, ?, ?)', v);
+      await run('INSERT INTO voucher_numbering (voucher_type, method, prefix, suffix, start_number, padding, reuse) VALUES (?, ?, ?, ?, ?, ?, ?)', v);
     }
   });
 }

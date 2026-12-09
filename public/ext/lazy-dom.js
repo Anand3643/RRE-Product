@@ -24,9 +24,11 @@
     t.replaceWith(frag);
     try { if (window.lucide && top) window.lucide.createIcons({ root: top.parentElement || document }); } catch (e) { /* icons are decoration */ }
     for (const [k, v] of map) if (v === t) map.delete(k);
+    seen--; // one template fewer: a count that differs later means the page has more templates than the index knows
   }
   function wake(id) {
-    if (!map || (!map.has(id) && document.readyState === 'loading' && document.querySelectorAll('template[data-lazy]').length !== seen)) index(); // more of the page has been read since
+    // more of the page has been read since the index was made (also after loading ends: a panel read after the last lookup would otherwise never open)
+    if (!map || (!map.has(id) && document.querySelectorAll('template[data-lazy]').length !== seen)) index();
     const t = map.get(id); if (!t) return false;
     build(t); return true;
   }

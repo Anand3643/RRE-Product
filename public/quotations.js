@@ -193,31 +193,70 @@ function handleQuoteDateChange() {
   document.getElementById('qe-followup').value = qAddDays(d, 3);
 }
 
+const QUOTE_GST_RATES = [0, 0.25, 3, 5, 12, 18, 28];
+function quoteStockOptions(selected) {
+  return (appState.stockItems || []).filter((s) => s.is_active !== 0 || s.id === selected).map((s) =>
+    `<option value="${s.id}" ${selected === s.id ? 'selected' : ''}>${qEsc(s.name)}</option>`).join('');
+}
+
 function addQuoteItemRow(item = {}) {
   const tbody = document.getElementById('qe-items');
   const tr = document.createElement('tr');
-  const opts = (appState.stockItems || []).map((s) =>
-    `<option value="${s.id}" ${item.stock_item_id === s.id ? 'selected' : ''}>${qEsc(s.name)}</option>`).join('');
+  const rate = Number(item.gst_rate ?? 18);
+  const gstRates = QUOTE_GST_RATES.includes(rate) ? QUOTE_GST_RATES : [...QUOTE_GST_RATES, rate].sort((x, y) => x - y); // an item's own rate (e.g. 40%) is kept, never turned into 0%
   tr.innerHTML = `
     <td class="p-1.5">
       <select class="qi-stock w-full border border-slate-300 rounded p-1 bg-white mb-1" onchange="handleQuoteItemSelect(this)">
-        <option value="">— Free text / service —</option>${opts}
+        <option value="">— Free text / service —</option>${quoteStockOptions(item.stock_item_id)}
       </select>
       <input class="qi-name w-full border border-slate-300 rounded p-1 font-semibold" placeholder="Item name" value="${qEsc(item.item_name || '')}">
       <input class="qi-desc w-full border border-slate-200 rounded p-1 mt-1 text-slate-600" placeholder="Description (optional)" value="${qEsc(item.description || '')}">
-      <input type="hidden" class="qi-uom" value="${qEsc(item.uom || '')}">
+      <div class="flex gap-1 mt-1">
+        <input class="qi-code flex-1 min-w-0 border border-slate-200 rounded p-1 font-mono" placeholder="Item code / part no." maxlength="40" value="${qEsc(item.item_code || '')}">
+        <input class="qi-uom w-20 border border-slate-200 rounded p-1" placeholder="Unit" maxlength="20" value="${qEsc(item.uom || '')}">
+      </div>
     </td>
     <td class="p-1.5 align-top"><input class="qi-hsn w-full border border-slate-300 rounded p-1 font-mono" value="${qEsc(item.hsn_code || '')}"></td>
-    <td class="p-1.5 align-top"><input type="number" step="0.01" min="0" class="qi-qty w-full border border-slate-300 rounded p-1 text-right font-mono" value="${item.quantity ?? 1}" oninput="recalcQuoteTotals()"></td>
+    <td class="p-1.5 align-top"><input type="number" step="0.01" min="0.01" class="qi-qty w-full border border-slate-300 rounded p-1 text-right font-mono" value="${item.quantity ?? 1}" oninput="recalcQuoteTotals()"></td>
     <td class="p-1.5 align-top"><input type="number" step="0.01" min="0" class="qi-rate w-full border border-slate-300 rounded p-1 text-right font-mono" value="${item.rate ?? 0}" oninput="recalcQuoteTotals()"></td>
     <td class="p-1.5 align-top"><input type="number" step="0.01" min="0" max="100" class="qi-disc w-full border border-slate-300 rounded p-1 text-right font-mono" value="${item.discount_pct ?? 0}" oninput="recalcQuoteTotals()"></td>
     <td class="p-1.5 align-top"><select class="qi-gst w-full border border-slate-300 rounded p-1 text-right font-mono bg-white" onchange="recalcQuoteTotals()">
-      ${[0, 0.25, 3, 5, 12, 18, 28].map((r) => `<option value="${r}" ${Number(item.gst_rate ?? 18) === r ? 'selected' : ''}>${r}%</option>`).join('')}
+      ${gstRates.map((r) => `<option value="${r}" ${rate === r ? 'selected' : ''}>${r}%</option>`).join('')}
     </select></td>
-    <td class="p-1.5 align-top text-right font-mono font-bold qi-amount pt-2.5">₹0.00</td>
-    <td class="p-1.5 align-top text-center"><button type="button" onclick="this.closest('tr').remove(); recalcQuoteTotals();" class="text-rose-500 hover:text-rose-700 font-bold pt-1">✕</button></td>`;
+    <td class="p-1.5 align-top text-right font-mono pt-2.5"><div class="font-bold qi-amount">₹0.00</div><div class="text-[10px] text-slate-500 qi-tax"></div><div class="text-[10px] text-slate-700 font-bold qi-total"></div></td>
+    <td class="p-1.5 align-top text-center whitespace-nowrap">
+      <button type="button" class="qi-up text-slate-500 hover:text-slate-900 font-bold" title="Move up" aria-label="Move line up" onclick="moveQuoteItemRow(this, -1)">▲</button>
+      <button type="button" class="qi-down text-slate-500 hover:text-slate-900 font-bold" title="Move down" aria-label="Move line down" onclick="moveQuoteItemRow(this, 1)">▼</button>
+      <button type="button" class="qi-del text-rose-500 hover:text-rose-700 font-bold" title="Remove this line" aria-label="Remove line" onclick="this.closest('tr').remove(); recalcQuoteTotals();">✕</button></td>`;
   tbody.appendChild(tr);
   recalcQuoteTotals();
+  return tr;
+}
+
+function moveQuoteItemRow(btn, dir) {
+  const tr = btn.closest('tr');
+  const other = dir < 0 ? tr.previousElementSibling : tr.nextElementSibling;
+  if (!other) return;
+  if (dir < 0) other.before(tr); else other.after(tr);
+  btn.focus();
+  recalcQuoteTotals();
+}
+
+/** A stock item picked in "+ Add Item": fills the first untouched blank line, otherwise adds a line. */
+function addQuoteStockItem(s) {
+  const blank = [...document.querySelectorAll('#qe-items tr')].find((tr) => !tr.querySelector('.qi-name').value.trim() && !tr.querySelector('.qi-stock').value && !(parseFloat(tr.querySelector('.qi-rate').value) > 0));
+  if (blank) blank.remove();
+  const tr = addQuoteItemRow({ stock_item_id: s.id, item_name: s.name, item_code: s.sku || '', description: s.description || '', hsn_code: s.hsn_code || '', uom: s.uom_symbol || '',
+    quantity: 1, rate: s.standard_price || s.opening_rate || 0, discount_pct: 0, gst_rate: s.gst_rate ?? 18 });
+  return tr;
+}
+
+/** The item lists of the lines on screen follow the item master (an item was just created). */
+function refreshQuoteItemOptions() {
+  document.querySelectorAll('#qe-items .qi-stock').forEach((sel) => {
+    const keep = parseInt(sel.value, 10) || null;
+    sel.innerHTML = `<option value="">— Free text / service —</option>${quoteStockOptions(keep)}`;
+  });
 }
 
 function handleQuoteItemSelect(sel) {
@@ -225,6 +264,8 @@ function handleQuoteItemSelect(sel) {
   const s = (appState.stockItems || []).find((x) => x.id === parseInt(sel.value, 10));
   if (!s) return;
   tr.querySelector('.qi-name').value = s.name;
+  tr.querySelector('.qi-code').value = s.sku || '';
+  if (!tr.querySelector('.qi-desc').value.trim()) tr.querySelector('.qi-desc').value = s.description || '';
   tr.querySelector('.qi-hsn').value = s.hsn_code || '';
   tr.querySelector('.qi-uom').value = s.uom_symbol || '';
   tr.querySelector('.qi-rate').value = s.standard_price || s.opening_rate || 0;
@@ -240,11 +281,12 @@ function collectQuoteItems() {
   return [...document.querySelectorAll('#qe-items tr')].map((tr, idx) => ({
     stock_item_id: parseInt(tr.querySelector('.qi-stock').value, 10) || null,
     item_name: tr.querySelector('.qi-name').value.trim(),
+    item_code: tr.querySelector('.qi-code').value.trim(),
     description: tr.querySelector('.qi-desc').value.trim(),
     hsn_code: tr.querySelector('.qi-hsn').value.trim(),
-    uom: tr.querySelector('.qi-uom').value,
-    quantity: parseFloat(tr.querySelector('.qi-qty').value) || 0,
-    rate: parseFloat(tr.querySelector('.qi-rate').value) || 0,
+    uom: tr.querySelector('.qi-uom').value.trim(),
+    quantity: parseFloat(tr.querySelector('.qi-qty').value),
+    rate: parseFloat(tr.querySelector('.qi-rate').value),
     discount_pct: parseFloat(tr.querySelector('.qi-disc').value) || 0,
     gst_rate: parseFloat(tr.querySelector('.qi-gst').value) || 0,
     sort_order: idx
@@ -264,8 +306,11 @@ function recalcQuoteTotals() {
     const disc = Math.min(100, Math.max(0, parseFloat(tr.querySelector('.qi-disc').value) || 0));
     const gst = parseFloat(tr.querySelector('.qi-gst').value) || 0;
     const amt = qRound2(qty * rate * (1 - disc / 100));
-    tr.querySelector('.qi-amount').textContent = formatCurrency(amt);
     const lt = amt * (1 - overall / 100);
+    const lineTax = qRound2(lt * gst / 100);
+    tr.querySelector('.qi-amount').textContent = formatCurrency(amt);
+    tr.querySelector('.qi-tax').textContent = `GST ${formatCurrency(lineTax)}`;
+    tr.querySelector('.qi-total').textContent = `Total ${formatCurrency(qRound2(lt + lineTax))}`;
     subtotal += amt; taxable += lt; tax += lt * gst / 100;
   });
   subtotal = qRound2(subtotal); taxable = qRound2(taxable);
@@ -339,7 +384,21 @@ async function handleSaveQuotation(e, forcedStatus) {
   e.preventDefault();
   const status = forcedStatus || (e.submitter && e.submitter.dataset.status) || 'Draft';
   const id = document.getElementById('qe-id').value;
-  const items = collectQuoteItems().filter((i) => i.item_name || i.stock_item_id);
+  const rows = [...document.querySelectorAll('#qe-items tr')];
+  const all = collectQuoteItems();
+  const items = [];
+  for (let k = 0; k < all.length; k++) {
+    const it = all[k];
+    if (!it.item_name && !it.stock_item_id) {
+      if (it.rate > 0) { alert(`Line ${k + 1} has a rate but no item name.`); rows[k].querySelector('.qi-name').focus(); return; }
+      continue; // an untouched blank line
+    }
+    const bad = !(it.quantity > 0) ? ['qi-qty', 'the quantity must be more than zero']
+      : !(it.rate >= 0) ? ['qi-rate', 'the rate must be zero or more']
+      : !(it.discount_pct >= 0 && it.discount_pct <= 100) ? ['qi-disc', 'the discount must be from 0 to 100%'] : null;
+    if (bad) { alert(`Line ${k + 1} (${it.item_name}): ${bad[1]}.`); rows[k].querySelector('.' + bad[0]).focus(); return; }
+    items.push(it);
+  }
   if (!items.length) { alert('Add at least one line item.'); return; }
   const posSel = document.getElementById('qe-pos');
   const payload = {
@@ -438,7 +497,7 @@ function renderQuoteDetail(q) {
     </div>`).join('') : '<div class="text-slate-400">No follow-ups yet. Log the first call or email on the left.</div>';
 
   document.getElementById('qd-items').innerHTML = q.items.map((i) => `
-    <tr><td class="p-2"><div class="font-semibold">${qEsc(i.item_name)}</div>${i.description ? `<div class="text-[10px] text-slate-500">${qEsc(i.description)}</div>` : ''}</td>
+    <tr><td class="p-2"><div class="font-semibold">${qEsc(i.item_name)}</div>${i.item_code ? `<div class="text-[10px] text-slate-500 font-mono">Code: ${qEsc(i.item_code)}</div>` : ''}${i.description ? `<div class="text-[10px] text-slate-500">${qEsc(i.description)}</div>` : ''}</td>
     <td class="p-2 text-right font-mono">${i.quantity} ${qEsc(i.uom || '')}</td><td class="p-2 text-right font-mono">${formatCurrency(i.rate)}</td>
     <td class="p-2 text-right font-mono">${i.gst_rate}%</td><td class="p-2 text-right font-mono font-bold">${formatCurrency(i.amount)}</td></tr>`).join('');
 
@@ -701,7 +760,7 @@ function exportReport(format) {
 
 Object.assign(window, {
   openQuotations, loadQuotations, debouncedLoadQuotations, setQuoteFollowupFilter, openQuotationEditor,
-  handleQuotePartyChange, handleQuoteDateChange, addQuoteItemRow, handleQuoteItemSelect, recalcQuoteTotals,
+  handleQuotePartyChange, handleQuoteDateChange, addQuoteItemRow, moveQuoteItemRow, addQuoteStockItem, refreshQuoteItemOptions, handleQuoteItemSelect, recalcQuoteTotals,
   handleSaveQuotation, openQuoteDetail, quoteAction, handleAddFollowup, setNextFollowupIn, handleFollowupOutcomeChange,
   deleteFollowup, downloadQuotePdf, viewQuoteDocument, viewInvoiceDocument, downloadInvoicePdf, viewVoucherDetail,
   openReportCenter, selectReport, setReportPeriod, runReport, exportReport

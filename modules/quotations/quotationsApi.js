@@ -55,6 +55,7 @@ function computeTotals(items, { discount_pct = 0, shipping_charges = 0, interSta
     return {
       stock_item_id: it.stock_item_id ? parseInt(it.stock_item_id, 10) : null,
       item_name: (it.item_name || '').trim(),
+      item_code: String(it.item_code || '').trim().slice(0, 40),
       description: it.description || '',
       hsn_code: it.hsn_code || '',
       uom: it.uom || '',
@@ -120,6 +121,21 @@ async function loadQuotation(id) {
   return q;
 }
 
+/** A line typed on the quotation screen must be complete: a bad quantity, rate or discount is refused, never silently dropped or changed. */
+function checkLines(items) {
+  if (!Array.isArray(items)) return;
+  items.forEach((it, i) => {
+    const named = String(it.item_name || '').trim() || it.stock_item_id;
+    const n = `Line ${i + 1}${it.item_name ? ` (${String(it.item_name).trim()})` : ''}`;
+    const num = (v) => (v === undefined || v === null || v === '' ? NaN : Number(v));
+    if (!named) { if (Number(it.rate) > 0 || Number(it.quantity) > 1) throw new HttpError(400, `${n} has no item name.`); return; } // an untouched blank line is ignored
+    if (!(num(it.quantity) > 0) || num(it.quantity) > 1e9) throw new HttpError(400, `${n}: the quantity must be more than zero.`);
+    if (!(num(it.rate) >= 0) || num(it.rate) > 1e10) throw new HttpError(400, `${n}: the rate must be zero or more.`);
+    if (it.discount_pct !== undefined && it.discount_pct !== '' && !(num(it.discount_pct) >= 0 && num(it.discount_pct) <= 100)) throw new HttpError(400, `${n}: the discount must be from 0 to 100%.`);
+    if (it.gst_rate !== undefined && it.gst_rate !== '' && it.gst_rate !== null && !(num(it.gst_rate) >= 0 && num(it.gst_rate) <= 100)) throw new HttpError(400, `${n}: the GST rate must be from 0 to 100%.`);
+  });
+}
+
 /** Normalises request body into a row + computed totals. */
 async function buildQuotePayload(body) {
   const company = await getCompany();
@@ -130,11 +146,12 @@ async function buildQuotePayload(body) {
   for (const it of items) {
     if (it.stock_item_id && (!it.item_name || !it.hsn_code || !it.uom)) {
       const s = await get(
-        'SELECT s.name, s.hsn_code, s.gst_rate, u.symbol FROM stock_items s LEFT JOIN units_of_measure u ON s.uom_id = u.id WHERE s.id = ?',
+        'SELECT s.name, s.sku, s.hsn_code, s.gst_rate, u.symbol FROM stock_items s LEFT JOIN units_of_measure u ON s.uom_id = u.id WHERE s.id = ?',
         [it.stock_item_id]
       );
       if (s) {
         it.item_name = it.item_name || s.name;
+        if (it.item_code === undefined) it.item_code = s.sku;
         it.hsn_code = it.hsn_code || s.hsn_code;
         it.uom = it.uom || s.symbol;
         if (it.gst_rate === undefined || it.gst_rate === '') it.gst_rate = s.gst_rate;
@@ -195,9 +212,9 @@ async function buildQuotePayload(body) {
 async function insertLines(quotationId, lines) {
   for (const l of lines) {
     await run(
-      `INSERT INTO quotation_items (quotation_id, stock_item_id, item_name, description, hsn_code, uom, quantity, rate, discount_pct, gst_rate, amount, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [quotationId, l.stock_item_id, l.item_name, l.description, l.hsn_code, l.uom, l.quantity, l.rate, l.discount_pct, l.gst_rate, l.amount, l.sort_order]
+      `INSERT INTO quotation_items (quotation_id, stock_item_id, item_name, item_code, description, hsn_code, uom, quantity, rate, discount_pct, gst_rate, amount, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [quotationId, l.stock_item_id, l.item_name, l.item_code || '', l.description, l.hsn_code, l.uom, l.quantity, l.rate, l.discount_pct, l.gst_rate, l.amount, l.sort_order]
     );
   }
 }
@@ -320,6 +337,7 @@ router.get('/:id', async (req, res) => {
 // --------------------------------------------------------
 router.post('/', async (req, res) => {
   try {
+    checkLines((req.body || {}).items);
     const { row, lines } = await buildQuotePayload(req.body || {});
     let quoteNo = (req.body.quote_no || '').trim() || (await nextQuoteNo());
     if (await get('SELECT id FROM quotations WHERE quote_no = ?', [quoteNo])) quoteNo = await nextQuoteNo();
@@ -337,6 +355,7 @@ router.put('/:id', async (req, res) => {
     if (!existing) throw new HttpError(404, 'Quotation not found');
     if (existing.status === 'Invoiced') throw new HttpError(409, 'This quotation is already invoiced and cannot be edited. Duplicate it instead.');
 
+    checkLines((req.body || {}).items);
     const { row, lines } = await buildQuotePayload(req.body || {});
     if (STATUSES.includes(req.body.status) && req.body.status !== 'Invoiced') row.status = req.body.status;
     // Re-opening an expired quote by moving the expiry date forward
