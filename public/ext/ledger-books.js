@@ -60,6 +60,11 @@
   }
   const ledgersUnder = (gid) => { const ids = descendants(gid); return ledgers().filter((l) => ids.has(l.group_id)); };
 
+  // which groups are unfolded in the group view is remembered
+  const FOLD_KEY = 'rre_books_open';
+  const foldSet = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch (e) { return new Set(); } };
+  const foldSave = (set) => { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...set])); } catch (e) { /* storage unavailable */ } };
+
   // ---------- the browser view ----------
   const TITLES = { ledger: 'Ledgers', summary: 'Group Summary', vouchers: 'Group Vouchers', outstanding: 'Group Outstanding' };
   let st = { mode: 'summary', gid: null, tab: 'summary', from: null, to: null, last: null };
@@ -88,6 +93,7 @@
     sec.addEventListener('input', (e) => { if (e.target.id === 'lb-search') filterRows(e.target.value); });
   }
   function onClick(e) {
+    const fo = e.target.closest('[data-fold]'); if (fo) { e.stopPropagation(); const id = parseInt(fo.dataset.fold, 10), set = foldSet(); if (set.has(id)) set.delete(id); else set.add(id); foldSave(set); return render(); }
     const vg = e.target.closest('[data-vgid]'); if (vg) { e.stopPropagation(); return openGroup(parseInt(vg.dataset.vgid, 10), 'vouchers', true); }
     const g = e.target.closest('[data-gid]'); if (g) { const mode = TITLES[st.mode] ? st.mode : 'summary'; st.tab = mode === 'vouchers' ? 'vouchers' : 'summary'; return openGroup(g.dataset.gid === 'root' ? null : parseInt(g.dataset.gid, 10), mode, true); }
     const l = e.target.closest('[data-lid]');
@@ -145,19 +151,27 @@
     const rows = [['Name', 'Debit', 'Credit']];
     let tr = '', tDr = 0, tCr = 0;
     const cells = (net) => `<td class="p-2 text-right font-mono">${net > 0.004 ? money(net) : ''}</td><td class="p-2 text-right font-mono">${net < -0.004 ? money(-net) : ''}</td>`;
-    kids.forEach((g) => {
-      const net = sumOf(g.id); if (onlyOpen && Math.abs(net) < 0.005) return;
-      const n = ledgersUnder(g.id).length;
-      tr += `<tr data-name="${esc(g.name.toLowerCase())}" data-gid="${g.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer font-semibold"><td class="p-2">▸ ${esc(g.name)} <span class="text-[10px] font-normal text-slate-500">(${n} ledger${n === 1 ? '' : 's'})</span> <button type="button" data-vgid="${g.id}" class="ml-2 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold text-slate-600 hover:bg-slate-100" title="See every voucher entry under this group">Entries</button></td>${cells(net)}</tr>`;
-      rows.push([g.name, net > 0 ? net.toFixed(2) : '', net < 0 ? (-net).toFixed(2) : '']);
-      if (!grp) { if (net > 0) tDr += net; else tCr -= net; }
-    });
-    own.forEach((l) => {
+    const openSet = foldSet();
+    const pad = (d) => `style="padding-left:${8 + d * 20}px"`;
+    const emitLedger = (l, d) => {
       const net = balMap.get(l.id) || 0; if (onlyOpen && Math.abs(net) < 0.005) return;
-      tr += `<tr data-name="${esc(l.name.toLowerCase())}" data-lid="${l.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer"><td class="p-2 pl-6 text-indigo-800">${esc(l.name)}</td>${cells(net)}</tr>`;
-      rows.push([l.name, net > 0 ? net.toFixed(2) : '', net < 0 ? (-net).toFixed(2) : '']);
-      if (net > 0) tDr += net; else tCr -= net;
+      tr += `<tr data-name="${esc(l.name.toLowerCase())}" data-lid="${l.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer"><td class="p-2 text-indigo-800" ${pad(d + 1)}>${esc(l.name)}</td>${cells(net)}</tr>`;
+      rows.push([' '.repeat(Math.max(0, d) * 2) + l.name, net > 0 ? net.toFixed(2) : '', net < 0 ? (-net).toFixed(2) : '']);
+    };
+    const emitGroup = (g, d) => {
+      const net = sumOf(g.id); if (onlyOpen && Math.abs(net) < 0.005) return;
+      const n = ledgersUnder(g.id).length, open = openSet.has(g.id);
+      const subs = groups().filter((x) => x.parent_id === g.id);
+      tr += `<tr data-name="${esc(g.name.toLowerCase())}" data-gid="${g.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer font-semibold"><td class="p-2" ${pad(d)}><button type="button" data-fold="${g.id}" aria-expanded="${open}" class="w-5 text-slate-500 hover:text-slate-900" title="Fold / unfold">${open ? '▾' : '▸'}</button>${esc(g.name)} <span class="text-[10px] font-normal text-slate-500">(${n} ledger${n === 1 ? '' : 's'})</span> <button type="button" data-vgid="${g.id}" class="ml-2 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold text-slate-600 hover:bg-slate-100" title="See every voucher entry under this group">Entries</button></td>${cells(net)}</tr>`;
+      rows.push([' '.repeat(d * 2) + g.name, net > 0 ? net.toFixed(2) : '', net < 0 ? (-net).toFixed(2) : '']);
+      if (open) { subs.forEach((c) => emitGroup(c, d + 1)); ledgers().filter((l) => l.group_id === g.id).forEach((l) => emitLedger(l, d)); }
+    };
+    kids.forEach((g) => {
+      const net = sumOf(g.id);
+      emitGroup(g, 0);
+      if (!grp && !(onlyOpen && Math.abs(net) < 0.005)) { if (net > 0) tDr += net; else tCr -= net; }
     });
+    own.forEach((l) => { const net = balMap.get(l.id) || 0; emitLedger(l, -1); if (!(onlyOpen && Math.abs(net) < 0.005)) { if (net > 0) tDr += net; else tCr -= net; } });
     if (grp) { // the totals of this group (its ledgers and sub-groups together)
       const net = sumOf(grp.id); tDr = net > 0 ? net : 0; tCr = net < 0 ? -net : 0;
     }
