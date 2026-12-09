@@ -100,11 +100,11 @@ async function main() {
     document.getElementById('v-ref').value = 'CHQ-000123'; document.getElementById('v-narration').value = 'paid by cheque';
   })()`, 400);
   await ev("document.getElementById('form-voucher').requestSubmit(), true");
-  await until("appState.currentView === 'view-gateway'", 8000);
+  await until("document.getElementById('v-ref').value === '' && appState.currentView === 'view-voucher'", 8000);
   const list = await ev("fetch(API_BASE + '/reports/daybook?limit=5').then((r) => r.json()).then((j) => JSON.stringify((j.data || []).map((v) => ({ id: v.id, t: v.voucher_type, m: v.payment_mode, r: v.reference_no }))))");
   const first = JSON.parse(list || '[]').find((v) => v.t === 'Payment');
   assert(first && first.m === 'Cheque' && first.r === 'CHQ-000123', 'The saved Payment carries mode Cheque and its cheque number', list);
-  assert((await ev('appState.currentView')) === 'view-gateway', 'The screen returned to the Gateway after saving');
+  assert((await ev('appState.currentView')) === 'view-voucher' && !(await ev('appState.editingVoucher')), 'The screen stays on a clean new voucher after saving');
 
   console.log('\n--- The voucher and altering it ---');
   await run("openReport('daybook')", 1800);
