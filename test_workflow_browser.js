@@ -230,6 +230,22 @@ async function main() {
   assert(await until("/Monthly Summary/.test(document.getElementById('lb-title').textContent) && document.querySelectorAll('#lb-body tr[data-month]').length === 12"), 'Ledger Monthly Summary shows the twelve months');
   await ev("openReport('chart-accounts')"); await until("document.querySelector('#coa-tree-container [onclick*=RREBooks]')");
   assert(await ev("!!document.querySelector('#coa-tree-container [onclick*=\"RREBooks.openLedger\"]')"), 'the Chart of Accounts ledgers open month by month too');
+  console.log('\n--- 6. Every group is clickable ---');
+  await ev("openReport('trial-balance')"); await wait(1500); await ev("rreDrill('group:Bank Accounts')");
+  assert(await until("!!document.querySelector('#ddModal button[onclick*=\"openGroup\"]') && !document.getElementById('ddModal').classList.contains('hidden')"), 'a group opened from a report offers "Open full group view"');
+  await ev("document.querySelector('#ddModal button[onclick*=\"openGroup\"]').click()");
+  assert(await until("appState.currentView === 'view-ledger-books' && /Bank Accounts/.test(document.getElementById('lb-sub').textContent) && document.querySelector('#lb-body tr[data-lid]')"), 'it opens the group with its ledgers');
+  const gi = await ev("document.getElementById('lb-help').innerText"); assert(/Group info:[\s\S]*Bank Accounts[\s\S]*under[\s\S]*\d+ ledgers?/i.test(gi), 'the group shows its info (nature, parent, ledger count)', gi);
+  await ev("RREBooks.openGroup(" + chain[0] + ", 'summary')"); await until("document.querySelector('#lb-body tr[data-gid] [data-vgid]')");
+  assert(await ev("document.querySelectorAll('#lb-body tr[data-gid] [data-vgid]').length") > 0, 'every sub-group row has an "Entries" button');
+  await ev("document.querySelector('#lb-body tr[data-gid] [data-vgid]').click()");
+  assert(await until("document.querySelector('#lb-body tr[data-vid]') && document.querySelector('#lb-bar [data-tab=vouchers]')"), 'it lists that group\'s voucher entries (click one to open the voucher)');
+  await ev("RREBooks.openPicker('vouchers')"); await until("document.querySelector('#lb-body tr[data-lid] [data-gid]')");
+  await ev("[...document.querySelectorAll('#lb-body tr[data-lid] [data-gid]')].find((x) => x.textContent === 'Bank Accounts').click()");
+  assert(await until("appState.currentView === 'view-ledger-books' && /Bank Accounts/.test(document.getElementById('lb-sub').textContent) && document.querySelector('#lb-body tr[data-lid]')"), 'the group name in the ledger list opens that group');
+  await ev("openLedgerStatement(" + axisId + ")"); await until("appState.currentView === 'view-ledger-vouchers' && !/Loading/.test(document.getElementById('lv-body').innerText)");
+  await ev("document.querySelector('#lv-sub button').click()");
+  assert(await until("appState.currentView === 'view-ledger-books' && /Bank Accounts/.test(document.getElementById('lb-sub').textContent)"), 'the group name on a ledger opens the group');
   assert(!errors.length, 'no script errors', errors.join(' | '));
 
   console.log(`\n${passed} passed, ${failed} failed`);
