@@ -67,7 +67,7 @@
       if (!res.ok || !j.success) throw new Error(j.error || `Could not load the ledger (${res.status})`);
       const d = j.data, L = d.ledger; state.data = d;
       $('#lv-title').textContent = `Ledger Vouchers — ${L.name}`; state.name = L.name;
-      $('#lv-sub').textContent = `${L.group_name}${state.from || state.to ? ` · ${state.from ? day(state.from) : 'beginning'} to ${state.to ? day(state.to) : 'today'}` : ' · all dates'}`;
+      $('#lv-sub').innerHTML = `<button type="button" class="underline hover:text-white" title="Open this group" onclick="RREBooks.openGroupByName(this.textContent)">${esc(L.group_name)}</button>${esc(state.from || state.to ? ` · ${state.from ? day(state.from) : 'beginning'} to ${state.to ? day(state.to) : 'today'}` : ' · all dates')}`;
       const sign = (amt, type) => `${money(amt)} ${type}`;
       const rows = d.statement.map((s) => `<tr data-vid="${s.voucher_id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer" title="Open ${esc(s.voucher_type)} ${esc(s.voucher_no)}">
         <td class="p-2 whitespace-nowrap font-mono">${esc(day(s.date))}</td>

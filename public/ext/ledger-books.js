@@ -88,7 +88,8 @@
     sec.addEventListener('input', (e) => { if (e.target.id === 'lb-search') filterRows(e.target.value); });
   }
   function onClick(e) {
-    const g = e.target.closest('[data-gid]'); if (g) { st.tab = st.mode === 'vouchers' ? 'vouchers' : 'summary'; return openGroup(g.dataset.gid === 'root' ? null : parseInt(g.dataset.gid, 10), st.mode, false); }
+    const vg = e.target.closest('[data-vgid]'); if (vg) { e.stopPropagation(); return openGroup(parseInt(vg.dataset.vgid, 10), 'vouchers', true); }
+    const g = e.target.closest('[data-gid]'); if (g) { const mode = TITLES[st.mode] ? st.mode : 'summary'; st.tab = mode === 'vouchers' ? 'vouchers' : 'summary'; return openGroup(g.dataset.gid === 'root' ? null : parseInt(g.dataset.gid, 10), mode, true); }
     const l = e.target.closest('[data-lid]');
     if (l) return st.mode === 'picker' ? pickLedger(parseInt(l.dataset.lid, 10)) : openLedger(parseInt(l.dataset.lid, 10));
     const v = e.target.closest('tr[data-vid]'); const open = window.viewVoucherInApp || window.viewVoucherDetail;
@@ -147,7 +148,7 @@
     kids.forEach((g) => {
       const net = sumOf(g.id); if (onlyOpen && Math.abs(net) < 0.005) return;
       const n = ledgersUnder(g.id).length;
-      tr += `<tr data-name="${esc(g.name.toLowerCase())}" data-gid="${g.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer font-semibold"><td class="p-2">▸ ${esc(g.name)} <span class="text-[10px] font-normal text-slate-500">(${n} ledger${n === 1 ? '' : 's'})</span></td>${cells(net)}</tr>`;
+      tr += `<tr data-name="${esc(g.name.toLowerCase())}" data-gid="${g.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer font-semibold"><td class="p-2">▸ ${esc(g.name)} <span class="text-[10px] font-normal text-slate-500">(${n} ledger${n === 1 ? '' : 's'})</span> <button type="button" data-vgid="${g.id}" class="ml-2 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold text-slate-600 hover:bg-slate-100" title="See every voucher entry under this group">Entries</button></td>${cells(net)}</tr>`;
       rows.push([g.name, net > 0 ? net.toFixed(2) : '', net < 0 ? (-net).toFixed(2) : '']);
       if (!grp) { if (net > 0) tDr += net; else tCr -= net; }
     });
@@ -165,7 +166,9 @@
     $('#lb-body').innerHTML = `<table class="w-full min-w-[520px]">${thead([['Name'], ['Debit', 1, 'w-36'], ['Credit', 1, 'w-36']])}<tbody>${tr || '<tr><td colspan="3" class="p-4 text-center text-slate-500">Nothing here.</td></tr>'}${total}</tbody></table>`;
     const title = `${TITLES[st.mode]}${grp ? ' - ' + grp.name : ''}`;
     st.last = { name: title, title, sub: `Closing balances as on ${period().to ? day(period().to) : 'today'}`, rows };
-    $('#lb-help').textContent = 'Click a group to see what is under it; click a ledger to open its vouchers. Balances are the Trial Balance figures up to the end of the period.';
+    const up = grp && grp.parent_id ? groups().find((x) => x.id === grp.parent_id) : null;
+    const nLed = grp ? ledgersUnder(grp.id).length : ledgers().length;
+    $('#lb-help').innerHTML = (grp ? `<b>Group info:</b> ${esc(grp.name)} · ${esc(grp.nature || '')} · under ${up ? `<button type="button" data-gid="${up.id}" class="text-indigo-700 hover:underline">${esc(up.name)}</button>` : 'Primary'} · ${nLed} ledger${nLed === 1 ? '' : 's'}${grp.is_primary === 1 || !grp.parent_id ? ' · primary group' : ''}<br>` : '') + 'Click a group to see what is under it; click a ledger to see it month by month. Balances are the Trial Balance figures up to the end of the period.';
   }
   async function renderVouchers(grp) {
     bar(true);
@@ -208,7 +211,7 @@
       let list = ledgers();
       if (kind === 'outstanding') list = list.filter((l) => /^(Sundry Debtors|Sundry Creditors)$/i.test(l.group_name || '') && Math.abs(balMap.get(l.id) || 0) > 0.004);
       list.sort((a, b) => String(a.group_name).localeCompare(String(b.group_name)) || String(a.name).localeCompare(String(b.name)));
-      $('#lb-body').innerHTML = `<table class="w-full min-w-[520px]">${thead([['Ledger'], ['Group', 0, 'w-56'], ['Closing balance', 1, 'w-44']])}<tbody>${list.map((l) => `<tr data-name="${esc((l.name + ' ' + (l.group_name || '')).toLowerCase())}" data-lid="${l.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer"><td class="p-2 text-indigo-800 font-semibold">${esc(l.name)}</td><td class="p-2 text-slate-600">${esc(l.group_name || '')}</td><td class="p-2 text-right font-mono">${esc(side(balMap.get(l.id) || 0))}</td></tr>`).join('') || '<tr><td colspan="3" class="p-4 text-center text-slate-500">No ledgers.</td></tr>'}</tbody></table>`;
+      $('#lb-body').innerHTML = `<table class="w-full min-w-[520px]">${thead([['Ledger'], ['Group', 0, 'w-56'], ['Closing balance', 1, 'w-44']])}<tbody>${list.map((l) => `<tr data-name="${esc((l.name + ' ' + (l.group_name || '')).toLowerCase())}" data-lid="${l.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer"><td class="p-2 text-indigo-800 font-semibold">${esc(l.name)}</td><td class="p-2"><span data-gid="${l.group_id}" class="text-indigo-700 hover:underline" title="Open this group">${esc(l.group_name || '')}</span></td><td class="p-2 text-right font-mono">${esc(side(balMap.get(l.id) || 0))}</td></tr>`).join('') || '<tr><td colspan="3" class="p-4 text-center text-slate-500">No ledgers.</td></tr>'}</tbody></table>`;
       $('#lb-help').textContent = kind === 'monthly' ? 'Click a ledger to see it month by month.' : 'Click a ledger to open its vouchers.';
     } catch (e) { $('#lb-body').innerHTML = `<div class="p-4 text-center text-red-700">${esc(e.message)}</div>`; }
   }
@@ -358,5 +361,5 @@
     window.showView.__books = true;
   };
   wrap();
-  window.RREBooks = { openLedger: (id, back) => openMonthly(id, back || { label: 'Chart of Accounts', fn: () => openReport('chart-accounts') }), openGroup: (gid, mode) => openGroup(gid || null, mode || 'summary', true), openPicker, openMonthly, voucherSummary, dayBookFor, buildMenu, CATS };
+  window.RREBooks = { openGroupByName: (name, mode) => { const g = groups().find((x) => String(x.name).toLowerCase() === String(name).toLowerCase()); if (g) openGroup(g.id, mode || 'summary', true); }, openLedger: (id, back) => openMonthly(id, back || { label: 'Chart of Accounts', fn: () => openReport('chart-accounts') }), openGroup: (gid, mode) => openGroup(gid || null, mode || 'summary', true), openPicker, openMonthly, voucherSummary, dayBookFor, buildMenu, CATS };
 })();

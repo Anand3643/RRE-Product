@@ -165,7 +165,7 @@
         <tbody>${subs.map((s) => row(`group:${esc(s.name)}`, `▸ ${esc(s.name)}`, s.signed, true)).join('')}${ledgers.map((l) => row(`ledger:${l.id}`, esc(l.name), l.signed, false)).join('')}
         ${!subs.length && !ledgers.length ? '<tr><td colspan="3" class="p-4 text-center text-slate-500">Nothing in this group for the period.</td></tr>' : ''}</tbody>
         <tfoot><tr class="bg-slate-100 font-bold border-t-2 border-slate-300"><td class="p-2">Total</td><td class="p-2 text-right font-mono">${total > 0 ? money(total) : ''}</td><td class="p-2 text-right font-mono">${total < 0 ? money(-total) : ''}</td></tr></tfoot></table>
-        <div class="mt-2 text-[10px] text-slate-500">Click a sub-group to open it, or a ledger to see its vouchers.</div>`;
+        <div class="mt-2 flex items-center justify-between gap-2"><span class="text-[10px] text-slate-500">Click a sub-group to open it, or a ledger to see its vouchers.</span><button type="button" onclick="document.getElementById('ddModal').classList.add('hidden'); RREBooks.openGroup(${g.id}, 'summary')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs whitespace-nowrap">Open full group view →</button></div>`;
       showModal(`Group: ${esc(g.name)}`, incomeExpense ? `For ${esc(day(from) || 'the year')} to ${esc(day(to) || 'today')}` : `Balances as on ${esc(day(to) || 'today')}`, body);
       modalCtx = { back, from, to };
     } catch (e) {
