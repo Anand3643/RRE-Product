@@ -26,6 +26,8 @@ DELETING A VOUCHER
   "Delete voucher" or Alt+Delete deletes the open voucher, or lets you choose one from a list. A confirmation is shown first and a copy is kept in the audit log.
   A voucher that other records depend on (a settled bill, an order, a locked period) is not
   deleted; the message says what to undo first.
+  Voucher numbers: saved vouchers are never renumbered. Deleting the latest voucher frees its number for the next one;
+  a gap further back stays. To fill gaps, or never reuse a number: voucher screen > Numbering > Deleted numbers.
 
 EVERYDAY USE
   Standard account groups and basic ledgers are already there. Add ledgers with Alt+C (customers under Sundry Debtors,

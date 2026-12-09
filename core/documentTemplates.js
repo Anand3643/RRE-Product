@@ -164,15 +164,21 @@ function orgBlock(company) {
   return `<div><div class="org-name">${esc(company.formal_name || company.name || 'Company')}</div><div class="org-meta">${esc(lines)}</div></div>`;
 }
 
+/** The GST of one quotation line: its amount after the quotation-level discount, times its rate (2 decimals). */
+function lineTax(it, discountPct) {
+  const taxable = (parseFloat(it.amount) || 0) * (1 - (parseFloat(discountPct) || 0) / 100);
+  return Math.round(taxable * (parseFloat(it.gst_rate) || 0)) / 100;
+}
+
 function itemsTable(items, { showDisc }) {
   const rows = items.map((it, i) => `
     <tr>
       <td class="c">${i + 1}</td>
-      <td><div>${esc(it.item_name)}</div>${it.description ? `<div class="desc">${esc(it.description)}</div>` : ''}${it.hsn_code ? `<div class="hsn">HSN/SAC: ${esc(it.hsn_code)}</div>` : ''}</td>
+      <td><div>${esc(it.item_name)}</div>${it.description ? `<div class="desc">${esc(it.description)}</div>` : ''}${it.item_code ? `<div class="hsn">Code: ${esc(it.item_code)}</div>` : ''}${it.hsn_code ? `<div class="hsn">HSN/SAC: ${esc(it.hsn_code)}</div>` : ''}</td>
       <td class="r">${num(it.quantity, Number.isInteger(+it.quantity) ? 0 : 2)}${it.uom ? `<div class="hsn">${esc(it.uom)}</div>` : ''}</td>
       <td class="r">${num(it.rate)}</td>
       ${showDisc ? `<td class="r">${it.discount_pct ? num(it.discount_pct, 1) + '%' : '-'}</td>` : ''}
-      <td class="r">${it.gst_rate !== undefined && it.gst_rate !== null ? num(it.gst_rate, 0) + '%' : '-'}</td>
+      <td class="r">${it.gst_rate !== undefined && it.gst_rate !== null ? num(it.gst_rate, 0) + '%' : '-'}${it.tax_amount !== undefined ? `<div class="hsn">${num(it.tax_amount)}</div>` : ''}</td>
       <td class="r">${num(it.amount)}</td>
     </tr>`).join('');
   return `<table class="items"><thead><tr>
@@ -244,7 +250,7 @@ function renderQuotation(q, company, { withToolbar = false, pdfHref = '' } = {})
       </table>
     </div>
     ${q.subject ? `<div class="subject"><div class="lbl">Subject :</div><div>${esc(q.subject)}</div></div>` : ''}
-    ${itemsTable(q.items, { showDisc })}
+    ${itemsTable(q.items.map((i) => ({ ...i, tax_amount: lineTax(i, q.discount_pct) })), { showDisc })}
     <div class="totals-wrap">
       <div class="words"><div class="lbl">Total In Words</div><div class="val">${esc(amountInWords(q.total))}</div></div>
       ${totalsTable(q, { balanceLabel: 'Total' })}

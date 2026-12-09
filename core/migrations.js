@@ -754,6 +754,18 @@ const MIGRATIONS = [
       "CREATE TABLE IF NOT EXISTS voucher_numbering (voucher_type TEXT PRIMARY KEY, method TEXT NOT NULL DEFAULT 'auto', prefix TEXT NOT NULL DEFAULT '', suffix TEXT NOT NULL DEFAULT '', start_number INTEGER NOT NULL DEFAULT 1, padding INTEGER NOT NULL DEFAULT 4)",
       'CREATE TABLE IF NOT EXISTS voucher_number_counters (series TEXT PRIMARY KEY, last_number INTEGER NOT NULL)'
     ]
+  },
+  {
+    id: '033_voucher_number_reuse',
+    description: 'What happens to the number of a deleted voucher, per voucher type: reuse the last number (default), fill gaps, or never reuse. Additive only. PostgreSQL: 017_voucher_number_reuse.sql',
+    sqliteOnly: true,
+    statements: ["ALTER TABLE voucher_numbering ADD COLUMN reuse TEXT NOT NULL DEFAULT 'last'"]
+  },
+  {
+    id: '034_quotation_item_code',
+    description: 'Quotation lines keep the item code / part number shown on the quotation. Additive only. PostgreSQL: 018_quotation_item_code.sql',
+    sqliteOnly: true,
+    statements: ['ALTER TABLE quotation_items ADD COLUMN item_code TEXT']
   }
 ];
 
