@@ -87,8 +87,9 @@ async function main() {
   const visibleText = await ev("(() => { const v = document.getElementById('view-voucher'); const w = document.createTreeWalker(v, NodeFilter.SHOW_TEXT); let out = ''; let n; while ((n = w.nextNode())) { const p = n.parentElement; if (p && !p.closest('.hidden') && getComputedStyle(p).display !== 'none' && !/^(OPTION|SCRIPT|STYLE)$/.test(p.tagName)) out += ' ' + n.textContent; } return out; })()");
   assert(!/Customer|Supplier|Debtor|Creditor|GSTIN|Outstanding|Invoice|Party A\/c/i.test(visibleText), 'No customer / supplier / GSTIN / outstanding / invoice wording is visible on the screen', visibleText.match(/.{0,30}(Customer|Supplier|Debtor|Creditor|GSTIN|Outstanding|Invoice|Party A\/c).{0,30}/i));
   for (const f of ['Voucher No', 'Voucher Date', 'Transfer From Account', 'Transfer To Account', 'Amount', 'Transaction Type', 'Reference Number', 'Narration']) assert(new RegExp(f, 'i').test(visibleText), `The field "${f}" is shown`);
-  const opts = await ev("[...document.querySelectorAll('#c-from option, #c-to option')].map((o) => o.textContent)");
-  assert(opts.length > 0 && opts.every((o) => /\((Cash-in-hand|Bank Accounts|Bank OD A\/c)\)$/.test(o)), 'Both account lists hold only Cash-in-hand and Bank ledgers', JSON.stringify(opts.filter((o) => !/\((Cash-in-hand|Bank Accounts|Bank OD A\/c)\)$/.test(o))));
+  const bad = await ev("[...document.querySelectorAll('#c-from option, #c-to option')].filter((o) => !['Cash-in-hand', 'Bank Accounts', 'Bank OD A/c'].includes((appState.ledgers.find((l) => String(l.id) === o.value) || {}).group_name)).map((o) => o.textContent)");
+  assert(await ev("document.querySelectorAll('#c-from option').length") > 0 && bad.length === 0 && !(await ev("[...document.querySelectorAll('#c-from option')].some((o) => /\((Cash-in-hand|Bank Accounts|Bank OD A\/c)\)$/.test(o.textContent))")), 'Both account lists hold only Cash-in-hand and Bank ledgers (by name)', JSON.stringify(bad));
+  const opts = await ev("[...document.querySelectorAll('#c-from option, #c-to option')].map((o) => (appState.ledgers.find((l) => String(l.id) === o.value) || {}).group_name + ' ' + o.textContent)");
   assert(!opts.some((o) => /Sundry|Sales|Purchase|Expense|Income|Duties/.test(o)), 'No debtor, creditor, sales, purchase, income, expense or tax ledger can be chosen');
 
   console.log('\n--- Each transaction type asks for what it needs ---');
@@ -159,7 +160,7 @@ async function main() {
   await run("INSERT INTO ledger_entries (voucher_id, ledger_id, entry_type, debit_amount, credit_amount, particulars) VALUES (?, ?, 'Cr', 0, 900, 'x')", [old.lastID, cust.id]);
   await run(`openVoucherForAlter(${old.lastID})`.length ? 'SELECT 1' : 'SELECT 1');
   await run2(`openVoucherForAlter(${old.lastID})`, 1800);
-  assert((await vis('#section-contra')) && (await ev("[...document.querySelectorAll('#c-from option')].some((o) => /Sundry Debtors/.test(o.textContent))")), 'An older contra with a customer account still opens (its account is shown)');
+  assert((await vis('#section-contra')) && (await ev("['c-from', 'c-to'].some((id) => { const e = document.getElementById(id); const l = appState.ledgers.find((x) => String(x.id) === e.value); return !!l && l.group_name === 'Sundry Debtors'; })")), 'An older contra with a customer account still opens (its account is shown)');
   dialogs.length = 0; await altS(1500);
   assert(/Not allowed.*Sundry Debtors/s.test(dialogs.join(' ')) && (await get("SELECT total_amount FROM vouchers WHERE id = ?", [old.lastID])).total_amount === 900, 'Saving it again is refused until the customer account is replaced (nothing changes)', dialogs.join('|'));
   await home();

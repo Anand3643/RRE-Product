@@ -1228,6 +1228,13 @@ function openVoucherScreen(type = 'Sales') {
   syncContraUI(type);
 }
 
+// "New Voucher": a clean form of the type on screen (asks first when something typed would be lost)
+function newVoucherNow() {
+  const nav = window.RREVoucherNav;
+  if (nav && nav.dirty() && !confirm('Discard what is typed and start a new voucher?')) return;
+  openVoucherScreen(appState.editingVoucher ? appState.editingVoucher.voucher_type : appState.currentVoucherType);
+}
+window.newVoucherNow = newVoucherNow;
 function switchVoucherType(type) {
   openVoucherScreen(type);
 }
@@ -1397,10 +1404,45 @@ function partyLedgers(type) {
   }
   return all;
 }
+// a real ledger is an account you can post to; a placeholder that only repeats a group's name ("Sundry Debtors", "Bank Accounts") is not
+function isRealLedger(l) {
+  const n = String((l && l.name) || '').trim().toLowerCase();
+  if (!n) return false;
+  return !(appState.groups || []).some((g) => String(g.name || '').trim().toLowerCase() === n);
+}
 function ledgerOptionList(list, selectedId) {
-  return list.map((l) => `<option value="${l.id}" ${String(l.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.group_name || '')})</option>`).join('');
+  return list.filter((l) => isRealLedger(l) || String(l.id) === String(selectedId)).map((l) => `<option value="${l.id}" ${String(l.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml(l.name)}</option>`).join('');
 }
 
+// the item list of a Sales / Purchase line: every stock item, then the way to create a new one without leaving the voucher
+const NEW_ITEM_VALUE = '__new__';
+function itemSelectOptions() {
+  return appState.stockItems.map((i) => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('') + `<option value="${NEW_ITEM_VALUE}">+ Create New Stock Item</option>`;
+}
+// opens the stock item window over the voucher; when it is saved the new item is put on that line (or on a new line)
+function createStockItemForVoucher(selectEl) {
+  openModal('createStockModal');
+  appState.stockTarget = selectEl ? { rowId: selectEl.closest('tr').id } : { rowId: null }; // after openModal, which clears it for every other way of opening the window
+  setTimeout(() => { const n = document.getElementById('m-item-name'); if (n) n.focus(); }, 50);
+}
+window.createStockItemForVoucher = createStockItemForVoucher;
+// puts a just-created stock item on the voucher: the chosen line, else the empty last line, else a new line; its sales rate (Sales) or purchase rate (Purchase) fills the rate
+function placeNewStockItem(item, target) {
+  if (!item || !document.getElementById('invoice-items-tbody')) return;
+  let tr = target && target.rowId ? document.getElementById(target.rowId) : null;
+  if (!tr) {
+    addInvoiceItemRow(); const all = document.querySelectorAll('#invoice-items-tbody tr'); tr = all[all.length - 1];
+  }
+  const sel = tr.querySelector('.item-select');
+  sel.innerHTML = itemSelectOptions();
+  sel.value = String(item.id);
+  updateRowItemRate(sel);
+  const buying = appState.currentVoucherType === 'Purchase';
+  const rate = buying ? (item.standard_cost || item.standard_price || 0) : (item.standard_price || item.standard_cost || 0);
+  tr.querySelector('.item-rate').value = rate;
+  recalculateInvoiceTaxes();
+  const q = tr.querySelector('.item-qty'); if (q) { q.focus(); q.select(); }
+}
 function populatePartyDropdown() {
   const partySelect = document.getElementById('v-party-ledger');
   partySelect.innerHTML = ledgerOptionList(partyLedgers(appState.currentVoucherType));
@@ -1420,9 +1462,9 @@ function refreshVoucherSelects() {
   };
   const party = document.getElementById('v-party-ledger');
   if (party) { const had = party.value; refill(party, ledgerOptionList(partyLedgers(appState.currentVoucherType))); if (!had) handlePartyChange(); }
-  document.querySelectorAll('#voucher-entries-tbody .entry-ledger').forEach((s) => refill(s, ledgerOptionList(appState.ledgers)));
+  document.querySelectorAll('#voucher-entries-tbody .entry-ledger').forEach((s) => refill(s, ledgerOptionList(appState.ledgers, s.value)));
   ['c-from', 'c-to'].forEach((id) => { const s = document.getElementById(id); if (s && contraPanelActive()) refill(s, contraOptions(s.value)); });
-  document.querySelectorAll('#invoice-items-tbody .item-select').forEach((s) => { const empty = !s.value; refill(s, appState.stockItems.map((i) => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('')); if (empty && s.value) updateRowItemRate(s); });
+  document.querySelectorAll('#invoice-items-tbody .item-select').forEach((s) => { const empty = !s.value || s.value === NEW_ITEM_VALUE; refill(s, itemSelectOptions()); if (empty && s.value) updateRowItemRate(s); });
 }
 
 // a ledger created from the voucher screen goes straight into the list the person was on
@@ -1467,7 +1509,7 @@ function addInvoiceItemRow() {
   const tbody = document.getElementById('invoice-items-tbody');
   const rowId = `item-row-${Date.now()}-${Math.floor(Math.random()*1000)}`;
 
-  const itemOptions = appState.stockItems.map(i => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('');
+  const itemOptions = itemSelectOptions();
   const godownOptions = appState.godowns.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
 
   const firstItem = appState.stockItems[0];
@@ -1508,6 +1550,8 @@ function addInvoiceItemRow() {
 }
 
 function updateRowItemRate(selectEl) {
+  if (selectEl.value === NEW_ITEM_VALUE) { selectEl.value = selectEl.dataset.prev || (appState.stockItems[0] ? String(appState.stockItems[0].id) : ''); createStockItemForVoucher(selectEl); return; }
+  selectEl.dataset.prev = selectEl.value;
   const tr = selectEl.closest('tr');
   const selectedOption = selectEl.options[selectEl.selectedIndex];
   const rateInput = tr.querySelector('.item-rate');
@@ -1611,7 +1655,7 @@ function isCashBankLedger(l) {
 function contraOptions(selectedId, extraId) {
   const list = (appState.ledgers || []).filter((l) => isCashBankLedger(l) || (extraId && l.id === extraId)); // extraId: a saved voucher's own account, so it can be shown (and refused if it was never allowed)
   list.sort((a, b) => (a.group_name === 'Cash-in-hand' ? 0 : 1) - (b.group_name === 'Cash-in-hand' ? 0 : 1) || String(a.name).localeCompare(String(b.name)));
-  return list.map((l) => `<option value="${l.id}" ${String(l.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.group_name || '')})</option>`).join('');
+  return ledgerOptionList(list, selectedId);
 }
 function resetContraForm() {
   const cash = (appState.ledgers || []).find((l) => l.name === 'Cash' && isCashBankLedger(l)) || (appState.ledgers || []).find((l) => l.group_name === 'Cash-in-hand');
@@ -1748,7 +1792,7 @@ function addDoubleEntryRow(defaultType = 'Dr', defaultLedger = '', defaultAmt = 
   const tbody = document.getElementById('voucher-entries-tbody');
   const rowId = `entry-row-${Date.now()}-${Math.floor(Math.random()*1000)}`;
 
-  const ledgerOptions = appState.ledgers.map(l => `<option value="${l.id}" ${l.name === defaultLedger || String(l.id) === String(defaultLedger) ? 'selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.group_name)})</option>`).join('');
+  const ledgerOptions = appState.ledgers.filter(l => isRealLedger(l) || l.name === defaultLedger || String(l.id) === String(defaultLedger)).map(l => `<option value="${l.id}" ${l.name === defaultLedger || String(l.id) === String(defaultLedger) ? 'selected' : ''}>${escapeHtml(l.name)}</option>`).join('');
   const costCentreOptions = `<option value="">None</option>` + (appState.costCentres || []).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
   const tr = document.createElement('tr');
@@ -2192,7 +2236,7 @@ async function saveVoucherNow(e) {
       window.__rreSavedId = json.id;
     } else if (json.success) {
       alert(`✨ ${voucherType} Voucher ${json.voucher_no} ACCEPTED & POSTED!\nTotal Amount: ${formatCurrency(json.total_amount)}`);
-      showGateway();
+      openVoucherScreen(voucherType); // stay on the voucher screen: a clean form with the next number, ready for the next voucher (Exit / Esc goes back to the Gateway)
       window.dispatchEvent(new CustomEvent('rre:voucher-saved', { detail: { id: json.id, voucher_no: json.voucher_no, voucher_type: voucherType } })); // offers Print
     } else {
       alert(`Error: ${json.error}`);
@@ -3199,7 +3243,7 @@ async function loadChartOfAccountsTree() {
           <div class="font-bold text-slate-900 text-sm flex items-center justify-between">
             <div class="flex items-center space-x-2">
               <span class="w-2.5 h-2.5 rounded-full ${pg.nature === 'Assets' ? 'bg-blue-500' : pg.nature === 'Liabilities' ? 'bg-purple-500' : pg.nature === 'Income' ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
-              <span>${escapeHtml(pg.name)}</span>
+              <span class="cursor-pointer hover:underline" title="Open the ledgers under this group" onclick="RREBooks.openGroup(${pg.id},'summary')">${escapeHtml(pg.name)}</span>
               <span class="text-[10px] text-slate-400">(${pg.nature})</span>
             </div>
             <button type="button" onclick="openCreateLedgerForGroup(${pg.id})" class="text-[11px] text-blue-600 hover:text-blue-800 font-normal hover:underline">+ Add Ledger</button>
@@ -3207,7 +3251,7 @@ async function loadChartOfAccountsTree() {
 
           <!-- Ledgers in Primary Group -->
           <div class="ml-5 mt-1 space-y-0.5">
-            ${pgLedgers.map(l => `<div class="text-slate-700 text-xs flex justify-between py-0.5 border-b border-slate-100"><span>• ${escapeHtml(l.name)}</span><span class="font-mono text-slate-500">${formatCurrency(l.opening_balance)} ${l.opening_balance_type}<button type="button" onclick="openLedgerForAlter(${l.id})" class="ml-2 text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-sans">Alter</button></span></div>`).join('')}
+            ${pgLedgers.map(l => `<div class="text-slate-700 text-xs flex justify-between py-0.5 border-b border-slate-100"><span onclick="RREBooks.openLedger(${l.id})" class="cursor-pointer hover:underline" title="Open this ledger month by month">• ${escapeHtml(l.name)}</span><span class="font-mono text-slate-500">${formatCurrency(l.opening_balance)} ${l.opening_balance_type}<button type="button" onclick="openLedgerForAlter(${l.id})" class="ml-2 text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-sans">Alter</button></span></div>`).join('')}
           </div>
 
           <!-- Sub Groups -->
@@ -3217,11 +3261,11 @@ async function loadChartOfAccountsTree() {
               return `
                 <div class="bg-slate-50 p-2 rounded border border-slate-200">
                   <div class="font-bold text-xs text-slate-800 flex justify-between items-center">
-                    <span>↳ ${escapeHtml(sg.name)}</span>
+                    <span class="cursor-pointer hover:underline" title="Open the ledgers under this group" onclick="RREBooks.openGroup(${sg.id},'summary')">↳ ${escapeHtml(sg.name)}</span>
                     <button type="button" onclick="openCreateLedgerForGroup(${sg.id})" class="text-[10px] text-blue-600 hover:text-blue-800 font-normal hover:underline">+ Add Ledger</button>
                   </div>
                   <div class="ml-4 mt-1 space-y-0.5">
-                    ${sgLedgers.map(l => `<div class="text-slate-600 text-[11px] flex justify-between py-0.5"><span>- ${escapeHtml(l.name)}</span><span class="font-mono">${formatCurrency(l.opening_balance)} ${l.opening_balance_type}<button type="button" onclick="openLedgerForAlter(${l.id})" class="ml-2 text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-sans">Alter</button></span></div>`).join('')}
+                    ${sgLedgers.map(l => `<div class="text-slate-600 text-[11px] flex justify-between py-0.5"><span onclick="RREBooks.openLedger(${l.id})" class="cursor-pointer hover:underline" title="Open this ledger month by month">- ${escapeHtml(l.name)}</span><span class="font-mono">${formatCurrency(l.opening_balance)} ${l.opening_balance_type}<button type="button" onclick="openLedgerForAlter(${l.id})" class="ml-2 text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-sans">Alter</button></span></div>`).join('')}
                   </div>
                 </div>
               `;
@@ -3334,6 +3378,7 @@ function openModal(id) {
     }
   } else if (id === 'createStockModal') {
     const sel = document.getElementById('m-item-uom');
+    appState.stockTarget = null;
     if (!appState.uoms || !appState.uoms.length) {
       loadMasters();
     } else if (sel && sel.options.length === 0) {
@@ -3345,6 +3390,7 @@ function openModal(id) {
 function closeModal(id) {
   const m = document.getElementById(id);
   if (m) m.classList.add('hidden');
+  if (id === 'createStockModal') appState.stockTarget = null; // cancelled: nothing to put on a voucher
   if (id === 'createLedgerModal' && appState.editingLedger) setLedgerFormMode(null); // back to "create" for the next time
 }
 
@@ -3455,13 +3501,14 @@ let savingStockItem = false;
 async function handleSaveStockItem(e) {
   e.preventDefault();
   if (savingStockItem) return; // a double click saves one item
+  const target = appState.stockTarget; appState.stockTarget = null; // set only when the window was opened from a voucher line
   const v = (id) => (document.getElementById(id) || {}).value;
   const gst = parseFloat(v('m-item-gst'));
   const body = {
     name: String(v('m-item-name') || '').trim(), sku: String(v('m-item-code') || '').trim(),
     category_id: parseInt(v('m-item-group'), 10), uom_id: parseInt(v('m-item-uom'), 10), hsn_code: String(v('m-item-hsn') || '').trim(),
     gst_rate: Number.isFinite(gst) ? gst : 18, // 0% is a real rate
-    standard_price: parseFloat(v('m-item-price')) || 0, opening_qty: parseFloat(v('m-item-opqty')) || 0, opening_rate: parseFloat(v('m-item-oprate')) || 0
+    standard_price: parseFloat(v('m-item-price')) || 0, standard_cost: parseFloat(v('m-item-cost')) || 0, opening_qty: parseFloat(v('m-item-opqty')) || 0, opening_rate: parseFloat(v('m-item-oprate')) || 0
   };
   savingStockItem = true;
   try {
@@ -3474,6 +3521,7 @@ async function handleSaveStockItem(e) {
       const form = document.querySelector('#createStockModal form'); if (form) form.reset();
       await loadMasters();
       if (appState.currentView === 'view-stock-summary') loadStockSummary(); // the new item is in the list now
+      if (target && appState.currentView === 'view-voucher') placeNewStockItem((appState.stockItems || []).find((i) => json.data && i.id === json.data.id) || (json.data && { ...json.data, standard_price: body.standard_price, standard_cost: body.standard_cost }), target);
     } else {
       alert(`Error: ${json.error}`);
     }

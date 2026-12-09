@@ -36,16 +36,22 @@
           <label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">From</span><input type="date" id="lv-from" class="border border-slate-300 rounded p-1.5 bg-white"></label>
           <label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">To</span><input type="date" id="lv-to" class="border border-slate-300 rounded p-1.5 bg-white"></label>
           <button type="button" id="lv-apply" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Show</button>
+          <button type="button" id="lv-months" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Month-wise</button>
+          <button type="button" id="lv-csv" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Export CSV</button>
+          <button type="button" id="lv-print" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Print</button>
           <span id="lv-facts" class="ml-auto text-slate-600"></span>
         </div>
         <div class="border border-slate-300 rounded-lg overflow-x-auto"><table class="w-full min-w-[760px]">
-          <thead class="bg-slate-800 text-white"><tr><th class="p-2 text-left w-24">Date</th><th class="p-2 text-left">Particulars</th><th class="p-2 text-left w-28">Voucher</th><th class="p-2 text-left">Narration</th><th class="p-2 text-right w-28">Debit</th><th class="p-2 text-right w-28">Credit</th><th class="p-2 text-right w-32">Balance</th></tr></thead>
+          <thead class="bg-slate-800 text-white"><tr><th class="p-2 text-left w-24">Date</th><th class="p-2 text-left w-28">Voucher No</th><th class="p-2 text-left">Particulars</th><th class="p-2 text-left">Narration</th><th class="p-2 text-right w-28">Debit</th><th class="p-2 text-right w-28">Credit</th><th class="p-2 text-right w-32">Balance</th></tr></thead>
           <tbody id="lv-body"></tbody></table></div>
         <div class="text-[10px] text-slate-500">Click a line to open its voucher. Amounts come from the posted vouchers; the opening balance is the ledger's opening balance plus everything before the period.</div>
       </div>`;
     anchor.parentElement.insertBefore(sec, anchor.nextSibling);
     try { if (typeof VIEWS !== 'undefined' && !VIEWS.includes('view-ledger-vouchers')) VIEWS.push('view-ledger-vouchers'); if (typeof VIEW_BREADCRUMBS !== 'undefined') VIEW_BREADCRUMBS['view-ledger-vouchers'] = 'Gateway of RRE Entries > Ledger Vouchers'; } catch (e) { /* ignore */ }
     $('#lv-apply').addEventListener('click', () => { state.from = $('#lv-from').value || null; state.to = $('#lv-to').value || null; load(); });
+    $('#lv-months').addEventListener('click', () => { const s = state; if (window.RREBooks) window.RREBooks.openLedger(s.id, { label: 'all transactions', fn: () => window.openLedgerStatement(s.id, { from: s.from, to: s.to, backFn: s.backFn, backLabel: s.backLabel, back: s.back }) }); });
+    $('#lv-csv').addEventListener('click', () => exportCsv());
+    $('#lv-print').addEventListener('click', () => printIt());
     $('#lv-back').addEventListener('click', () => { if (state.backFn) { state.backFn(); return; } const b = BACK[state.back]; if (b) b[1](); else showGateway(); });
     $('#lv-body').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-vid]'); const open = window.viewVoucherInApp || window.viewVoucherDetail; if (tr && typeof open === 'function') open(parseInt(tr.dataset.vid, 10)); });
   }
@@ -59,14 +65,14 @@
       const res = await fetch(`${base}/reports/ledger-statement/${state.id}?${qs}`);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.success) throw new Error(j.error || `Could not load the ledger (${res.status})`);
-      const d = j.data, L = d.ledger;
+      const d = j.data, L = d.ledger; state.data = d;
       $('#lv-title').textContent = `Ledger Vouchers — ${L.name}`; state.name = L.name;
       $('#lv-sub').textContent = `${L.group_name}${state.from || state.to ? ` · ${state.from ? day(state.from) : 'beginning'} to ${state.to ? day(state.to) : 'today'}` : ' · all dates'}`;
       const sign = (amt, type) => `${money(amt)} ${type}`;
       const rows = d.statement.map((s) => `<tr data-vid="${s.voucher_id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer" title="Open ${esc(s.voucher_type)} ${esc(s.voucher_no)}">
         <td class="p-2 whitespace-nowrap font-mono">${esc(day(s.date))}</td>
-        <td class="p-2"><div class="font-semibold text-slate-800">${esc(s.against || s.particulars || '')}</div>${s.party && !String(s.against || '').includes(s.party) ? `<div class="text-[10px] text-slate-500">Party: ${esc(s.party)}</div>` : ''}</td>
         <td class="p-2 whitespace-nowrap"><div class="font-mono text-indigo-700">${esc(s.voucher_no)}</div><div class="text-[10px] text-slate-500">${esc(s.voucher_type)}${s.reference_no ? ' · ' + esc(s.reference_no) : ''}</div></td>
+        <td class="p-2"><div class="font-semibold text-slate-800">${esc(s.against || s.particulars || '')}</div>${s.party && !String(s.against || '').includes(s.party) ? `<div class="text-[10px] text-slate-500">Party: ${esc(s.party)}</div>` : ''}</td>
         <td class="p-2 text-slate-600 max-w-[18rem]">${esc(s.narration || '')}</td>
         <td class="p-2 text-right font-mono">${s.debit_amount ? money(s.debit_amount) : ''}</td>
         <td class="p-2 text-right font-mono">${s.credit_amount ? money(s.credit_amount) : ''}</td>
@@ -82,6 +88,20 @@
       body.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-700">${esc(e.message)}</td></tr>`;
     }
   }
+
+  // the rows on screen as a file / on paper: Date, Voucher No, Particulars, Debit, Credit, Balance (the same figures as the screen)
+  function tableRows() {
+    const d = state.data; if (!d) return null;
+    const bal = (n, t) => `${Number(n || 0).toFixed(2)} ${t}`;
+    const rows = [['Date', 'Voucher No', 'Voucher Type', 'Particulars', 'Narration', 'Debit', 'Credit', 'Balance']];
+    rows.push([state.from || '', '', '', 'Opening balance', '', '', '', bal(d.opening_balance, d.opening_type)]);
+    d.statement.forEach((s) => rows.push([s.date, s.voucher_no, s.voucher_type, s.against || s.particulars || '', s.narration || '', s.debit_amount ? Number(s.debit_amount).toFixed(2) : '', s.credit_amount ? Number(s.credit_amount).toFixed(2) : '', bal(s.balance, s.balance_type)]));
+    rows.push(['', '', '', 'Total for the period', '', Number(d.total_debit || 0).toFixed(2), Number(d.total_credit || 0).toFixed(2), '']);
+    rows.push(['', '', '', 'Closing balance', '', '', '', bal(d.closing_balance, d.closing_type)]);
+    return rows;
+  }
+  function exportCsv() { const r = tableRows(); if (r && window.RREBooksUtil) window.RREBooksUtil.csv(`Ledger - ${state.name || 'ledger'}.csv`, r); }
+  function printIt() { const r = tableRows(); if (r && window.RREBooksUtil) window.RREBooksUtil.print(`Ledger Vouchers - ${state.name || ''}`, `${$('#lv-sub').textContent}`, r); }
 
   /** open a ledger's vouchers: ledgerId (a real ledger id), { from, to } (the period of the report it was opened from), back ('profit-loss' ...) */
   async function openLedgerStatement(ledgerId, opts = {}) {
