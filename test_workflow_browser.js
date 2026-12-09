@@ -246,6 +246,25 @@ async function main() {
   await ev("openLedgerStatement(" + axisId + ")"); await until("appState.currentView === 'view-ledger-vouchers' && !/Loading/.test(document.getElementById('lv-body').innerText)");
   await ev("document.querySelector('#lv-sub button').click()");
   assert(await until("appState.currentView === 'view-ledger-books' && /Bank Accounts/.test(document.getElementById('lb-sub').textContent)"), 'the group name on a ledger opens the group');
+  console.log('\n--- 7. Foldable groups ---');
+  await ev("localStorage.removeItem('rre_coa_open'); localStorage.removeItem('rre_books_open'); openReport('chart-accounts')"); await until("document.querySelector('[data-coa-toggle]')"); await wait(400);
+  assert(await ev("[...document.querySelectorAll('[data-coa-body]')].every((b) => b.classList.contains('hidden'))"), 'the Chart of Accounts starts folded: group names only');
+  const cur = await group('Current Assets');
+  await ev("document.querySelector('[data-coa-toggle=\"" + cur.id + "\"]').click()");
+  assert(await ev("(() => { const b = document.querySelector('[data-coa-body=\"" + cur.id + "\"]'); return !b.classList.contains('hidden') && b.getClientRects().length > 0; })()"), 'clicking ▸ unfolds the group');
+  assert(await ev("(() => { const b = document.querySelector('[data-coa-body=\"" + bankG.id + "\"]'); return !!b && b.classList.contains('hidden'); })()"), 'its sub-groups are still folded');
+  await ev("document.querySelector('[data-coa-toggle=\"" + bankG.id + "\"]').click()");
+  assert(await ev("document.querySelector('[data-coa-body=\"" + bankG.id + "\"]').innerText.includes('Axis Bank Test A/c')"), 'unfolding a sub-group shows its ledgers');
+  await ev("openReport('trial-balance')"); await wait(600); await ev("openReport('chart-accounts')"); await until("document.querySelector('[data-coa-toggle]')"); await wait(400);
+  assert(await ev("!document.querySelector('[data-coa-body=\"" + cur.id + "\"]').classList.contains('hidden') && !document.querySelector('[data-coa-body=\"" + bankG.id + "\"]').classList.contains('hidden')"), 'what was unfolded stays unfolded when you come back');
+  await ev("coaAll(false)");
+  assert(await ev("[...document.querySelectorAll('[data-coa-body]')].every((b) => b.classList.contains('hidden'))"), '"Collapse all" folds everything');
+  await ev("RREBooks.openGroup(" + chain[0] + ", 'summary')"); await until("document.querySelector('#lb-body [data-fold]')");
+  const rows0 = await ev("document.querySelectorAll('#lb-body tbody tr').length");
+  await ev("document.querySelector('#lb-body [data-fold]').click()"); await wait(1200);
+  assert(await ev("document.querySelectorAll('#lb-body tbody tr').length") > rows0 && /▾/.test(await ev("document.querySelector('#lb-body [data-fold]').textContent")), 'in the group view, ▸ unfolds a sub-group in place (rows appear under it)');
+  await ev("document.querySelector('#lb-body [data-fold]').click()"); await wait(1200);
+  assert(await ev("document.querySelectorAll('#lb-body tbody tr').length") === rows0, 'and ▾ folds it again');
   assert(!errors.length, 'no script errors', errors.join(' | '));
 
   console.log(`\n${passed} passed, ${failed} failed`);

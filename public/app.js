@@ -3229,51 +3229,59 @@ async function clearBankEntry(entryId) {
 }
 
 // 4J. CHART OF ACCOUNTS (TREE VIEW)
+// Chart of Accounts: groups fold and unfold (sub-groups at any depth); what is open is remembered
+const COA_OPEN_KEY = 'rre_coa_open';
+function coaOpenSet() { try { return new Set(JSON.parse(localStorage.getItem(COA_OPEN_KEY) || '[]')); } catch (e) { return new Set(); } }
+function coaSaveOpen(set) { try { localStorage.setItem(COA_OPEN_KEY, JSON.stringify([...set])); } catch (e) { /* storage unavailable */ } }
+function coaToggle(id, force) {
+  const body = document.querySelector('[data-coa-body="' + id + '"]'), btn = document.querySelector('[data-coa-toggle="' + id + '"]');
+  if (!body) return;
+  const open = force === undefined ? body.classList.contains('hidden') : force;
+  body.classList.toggle('hidden', !open);
+  if (btn) { btn.textContent = open ? '▾' : '▸'; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  const set = coaOpenSet(); if (open) set.add(id); else set.delete(id); coaSaveOpen(set);
+}
+function coaAll(open) {
+  const set = new Set();
+  document.querySelectorAll('[data-coa-body]').forEach((b) => { const id = parseInt(b.getAttribute('data-coa-body'), 10); b.classList.toggle('hidden', !open); if (open) set.add(id); });
+  document.querySelectorAll('[data-coa-toggle]').forEach((t) => { t.textContent = open ? '▾' : '▸'; t.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  coaSaveOpen(set);
+}
 async function loadChartOfAccountsTree() {
   try {
     const container = document.getElementById('coa-tree-container');
-    const primaryGroups = (appState.groups || []).filter(g => g.is_primary === 1 || !g.parent_id);
-
-    container.innerHTML = primaryGroups.map(pg => {
-      const subGroups = (appState.groups || []).filter(sg => sg.parent_id === pg.id);
-      const pgLedgers = (appState.ledgers || []).filter(l => l.group_id === pg.id);
-
+    const allGroups = appState.groups || [];
+    const primaryGroups = allGroups.filter(g => g.is_primary === 1 || !g.parent_id);
+    const openSet = coaOpenSet();
+    const dot = (nature) => nature === 'Assets' ? 'bg-blue-500' : nature === 'Liabilities' ? 'bg-purple-500' : nature === 'Income' ? 'bg-emerald-500' : 'bg-amber-500';
+    const node = (g, depth, seen) => {
+      if (seen.has(g.id)) return '';
+      seen = new Set(seen).add(g.id);
+      const subs = allGroups.filter(sg => sg.parent_id === g.id && sg.id !== g.id);
+      const ledgersHere = (appState.ledgers || []).filter(l => l.group_id === g.id);
+      const open = openSet.has(g.id);
+      const count = subs.length + ledgersHere.length;
+      const ledgerRows = ledgersHere.map(l => depth === 0 ? `<div class="text-slate-700 text-xs flex justify-between py-0.5 border-b border-slate-100"><span onclick="RREBooks.openLedger(${l.id})" class="cursor-pointer hover:underline" title="Open this ledger month by month">• ${escapeHtml(l.name)}</span><span class="font-mono text-slate-500">${formatCurrency(l.opening_balance)} ${l.opening_balance_type}<button type="button" onclick="openLedgerForAlter(${l.id})" class="ml-2 text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-sans">Alter</button></span></div>` : `<div class="text-slate-600 text-[11px] flex justify-between py-0.5"><span onclick="RREBooks.openLedger(${l.id})" class="cursor-pointer hover:underline" title="Open this ledger month by month">- ${escapeHtml(l.name)}</span><span class="font-mono">${formatCurrency(l.opening_balance)} ${l.opening_balance_type}<button type="button" onclick="openLedgerForAlter(${l.id})" class="ml-2 text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-sans">Alter</button></span></div>`).join('');
+      const head = depth === 0 ? 'font-bold text-slate-900 text-sm' : 'font-bold text-xs text-slate-800';
       return `
-        <div class="border border-slate-200 rounded-lg p-3 bg-white shadow-sm">
-          <div class="font-bold text-slate-900 text-sm flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span class="w-2.5 h-2.5 rounded-full ${pg.nature === 'Assets' ? 'bg-blue-500' : pg.nature === 'Liabilities' ? 'bg-purple-500' : pg.nature === 'Income' ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
-              <span class="cursor-pointer hover:underline" title="Open the ledgers under this group" onclick="RREBooks.openGroup(${pg.id},'summary')">${escapeHtml(pg.name)}</span>
-              <span class="text-[10px] text-slate-400">(${pg.nature})</span>
+        <div class="${depth === 0 ? 'border border-slate-200 rounded-lg p-3 bg-white shadow-sm' : 'bg-slate-50 p-2 rounded border border-slate-200'}">
+          <div class="${head} flex items-center justify-between">
+            <div class="flex items-center space-x-2 min-w-0">
+              <button type="button" data-coa-toggle="${g.id}" aria-expanded="${open}" onclick="coaToggle(${g.id})" class="w-5 shrink-0 text-slate-500 hover:text-slate-900" title="Fold / unfold this group">${open ? '▾' : '▸'}</button>
+              ${depth === 0 ? `<span class="w-2.5 h-2.5 rounded-full ${dot(g.nature)}"></span>` : ''}
+              <span class="cursor-pointer hover:underline truncate" title="Open the ledgers under this group" onclick="RREBooks.openGroup(${g.id},'summary')">${escapeHtml(g.name)}</span>
+              ${depth === 0 ? `<span class="text-[10px] text-slate-400">(${g.nature})</span>` : ''}
+              <span class="text-[10px] font-normal text-slate-400">${subs.length ? subs.length + ' sub-group' + (subs.length === 1 ? '' : 's') + ', ' : ''}${ledgersHere.length} ledger${ledgersHere.length === 1 ? '' : 's'}</span>
             </div>
-            <button type="button" onclick="openCreateLedgerForGroup(${pg.id})" class="text-[11px] text-blue-600 hover:text-blue-800 font-normal hover:underline">+ Add Ledger</button>
+            <button type="button" onclick="openCreateLedgerForGroup(${g.id})" class="text-[11px] text-blue-600 hover:text-blue-800 font-normal hover:underline shrink-0">+ Add Ledger</button>
           </div>
-
-          <!-- Ledgers in Primary Group -->
-          <div class="ml-5 mt-1 space-y-0.5">
-            ${pgLedgers.map(l => `<div class="text-slate-700 text-xs flex justify-between py-0.5 border-b border-slate-100"><span onclick="RREBooks.openLedger(${l.id})" class="cursor-pointer hover:underline" title="Open this ledger month by month">• ${escapeHtml(l.name)}</span><span class="font-mono text-slate-500">${formatCurrency(l.opening_balance)} ${l.opening_balance_type}<button type="button" onclick="openLedgerForAlter(${l.id})" class="ml-2 text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-sans">Alter</button></span></div>`).join('')}
+          <div data-coa-body="${g.id}" class="${open ? '' : 'hidden'}">
+            <div class="ml-5 mt-1 space-y-0.5">${ledgerRows}${count ? '' : '<div class="text-[11px] text-slate-400">Empty group</div>'}</div>
+            <div class="ml-5 mt-2 space-y-2">${subs.map(sg => node(sg, depth + 1, seen)).join('')}</div>
           </div>
-
-          <!-- Sub Groups -->
-          <div class="ml-5 mt-2 space-y-2">
-            ${subGroups.map(sg => {
-              const sgLedgers = (appState.ledgers || []).filter(l => l.group_id === sg.id);
-              return `
-                <div class="bg-slate-50 p-2 rounded border border-slate-200">
-                  <div class="font-bold text-xs text-slate-800 flex justify-between items-center">
-                    <span class="cursor-pointer hover:underline" title="Open the ledgers under this group" onclick="RREBooks.openGroup(${sg.id},'summary')">↳ ${escapeHtml(sg.name)}</span>
-                    <button type="button" onclick="openCreateLedgerForGroup(${sg.id})" class="text-[10px] text-blue-600 hover:text-blue-800 font-normal hover:underline">+ Add Ledger</button>
-                  </div>
-                  <div class="ml-4 mt-1 space-y-0.5">
-                    ${sgLedgers.map(l => `<div class="text-slate-600 text-[11px] flex justify-between py-0.5"><span onclick="RREBooks.openLedger(${l.id})" class="cursor-pointer hover:underline" title="Open this ledger month by month">- ${escapeHtml(l.name)}</span><span class="font-mono">${formatCurrency(l.opening_balance)} ${l.opening_balance_type}<button type="button" onclick="openLedgerForAlter(${l.id})" class="ml-2 text-[10px] text-blue-600 hover:text-blue-800 hover:underline font-sans">Alter</button></span></div>`).join('')}
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
-    }).join('');
+        </div>`;
+    };
+    container.innerHTML = `<div class="flex gap-2 mb-1"><button type="button" onclick="coaAll(true)" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100">Expand all</button><button type="button" onclick="coaAll(false)" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100">Collapse all</button><span class="text-[11px] text-slate-500 self-center">Click ▸ to see the sub-groups and ledgers of a group; it stays open until you fold it.</span></div>` + primaryGroups.map(pg => node(pg, 0, new Set())).join('');
   } catch (err) {
     console.error('Failed to load Chart of Accounts:', err);
   }
