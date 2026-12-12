@@ -2217,7 +2217,7 @@
         <span class="flex items-center gap-3"><button type="button" id="btn-import-ledgers" onclick="openLedgerImport()" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold" title="Create many ledgers at once from an Excel or CSV file">⬆ Import Ledgers from Excel</button>
         <button onclick="closeModal('createLedgerModal')" class="text-slate-300 hover:text-white">✕</button></span>
       </div>
-      <form onsubmit="handleSaveLedger(event)" class="p-5 space-y-3">
+      <form onsubmit="handleSaveLedger(event)" class="p-5 space-y-3 overflow-y-auto" style="max-height:80vh">
         <div>
           <label class="block font-bold text-slate-700 mb-0.5">Ledger Name *</label>
           <input type="text" id="m-ledger-name" required placeholder="e.g. Cummins India Diesel Vendor"
@@ -2267,6 +2267,46 @@
               <option value="Kerala|32">Kerala (32)</option>
               <option value="Delhi|07">Delhi (07)</option>
             </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">PAN</label>
+            <input type="text" id="m-ledger-pan" placeholder="ABCDE1234F" maxlength="10" class="w-full border border-slate-300 rounded p-1.5 font-medium">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Credit Period (days)</label>
+            <input type="text" id="m-ledger-creditperiod" placeholder="30" inputmode="numeric" class="w-full border border-slate-300 rounded p-1.5 font-medium">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Phone</label>
+            <input type="text" id="m-ledger-phone" placeholder="e.g. 9876543210"  class="w-full border border-slate-300 rounded p-1.5 font-medium">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">E-mail</label>
+            <input type="text" id="m-ledger-email" placeholder="name@example.com"  class="w-full border border-slate-300 rounded p-1.5 font-medium">
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-0.5">Address</label>
+          <textarea id="m-ledger-address" rows="2" placeholder="Street, city, PIN" class="w-full border border-slate-300 rounded p-1.5 font-medium"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Country</label>
+            <input type="text" id="m-ledger-country" placeholder="India"  class="w-full border border-slate-300 rounded p-1.5 font-medium">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Bank Name</label>
+            <input type="text" id="m-ledger-bankname" placeholder="e.g. State Bank of India"  class="w-full border border-slate-300 rounded p-1.5 font-medium">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Bank Account No.</label>
+            <input type="text" id="m-ledger-bankacc" placeholder=""  class="w-full border border-slate-300 rounded p-1.5 font-medium">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">IFSC Code</label>
+            <input type="text" id="m-ledger-ifsc" placeholder="SBIN0001234" maxlength="11" class="w-full border border-slate-300 rounded p-1.5 font-medium">
           </div>
         </div>
         <div class="pt-3 border-t border-slate-200 flex justify-end space-x-2">
@@ -2922,6 +2962,24 @@
   <!-- ============================================== -->
   <!-- MODAL: MASTER ALTERATION (A)                   -->
   <!-- ============================================== -->
+  <div id="alterLedgersModal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full border border-slate-300 overflow-hidden text-xs">
+      <div class="bg-[#1f3a52] text-white px-5 py-3 font-bold flex justify-between items-center">
+        <span>Gateway of RRE Entries &gt; Alter &gt; Ledgers</span>
+        <button type="button" onclick="closeModal('alterLedgersModal')" class="text-slate-300 hover:text-white">✕</button>
+      </div>
+      <div class="p-4 space-y-2">
+        <input type="search" id="alter-ledgers-search" autocomplete="off" placeholder="Search ledger or group… (↑ ↓ to move, Enter to alter)"
+          class="w-full border border-slate-300 rounded p-2 font-semibold" data-rre-nosave>
+        <div id="alter-ledgers-list" class="border border-slate-200 rounded overflow-y-auto" style="max-height:55vh"></div>
+        <div id="alter-ledgers-count" class="text-[11px] text-slate-500"></div>
+      </div>
+      <div class="bg-slate-50 px-5 py-2.5 border-t border-slate-200 flex justify-end">
+        <button type="button" onclick="closeModal('alterLedgersModal')" class="px-4 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded font-bold">Back (Esc)</button>
+      </div>
+    </div>
+  </div>
+
   <div id="masterAlterModal" class="modal-backdrop hidden">
     <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full border border-slate-300 overflow-hidden text-xs">
       <div class="bg-[#1f3a52] text-white px-5 py-3 font-bold flex justify-between items-center">
@@ -2935,6 +2993,11 @@
       <div class="p-5 space-y-3">
         <p class="text-slate-600 text-xs">Select the master category you want to alter or review:</p>
         <div class="space-y-1.5">
+          <button id="alter-ledgers-btn" onclick="closeModal('masterAlterModal'); openAlterLedgers();"
+            class="w-full p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center justify-between">
+            <span class="font-bold text-slate-800">Ledgers</span>
+            <span class="text-[11px] text-blue-600 font-bold">Select &amp; Edit a Ledger &gt;</span>
+          </button>
           <button onclick="closeModal('masterAlterModal'); openReport('chart-accounts');"
             class="w-full p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center justify-between">
             <span class="font-bold text-slate-800">Ledger Accounts &amp; Groups</span>

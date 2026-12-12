@@ -3400,7 +3400,51 @@ function closeModal(id) {
   if (m) m.classList.add('hidden');
   if (id === 'createStockModal') appState.stockTarget = null; // cancelled: nothing to put on a voucher
   if (id === 'createLedgerModal' && appState.editingLedger) setLedgerFormMode(null); // back to "create" for the next time
+  if (id === 'createLedgerModal' && appState.alterFromList) { appState.alterFromList = false; openAlterLedgers(); } // Esc / Cancel / Save: one screen back, to the (refreshed) Alter > Ledgers list
 }
+
+// The extra ledger-form fields: [element id, ledger column]
+const LEDGER_EXTRA_FIELDS = [['m-ledger-pan', 'pan'], ['m-ledger-creditperiod', 'credit_period'], ['m-ledger-phone', 'phone'], ['m-ledger-email', 'email'], ['m-ledger-address', 'address'],
+  ['m-ledger-country', 'country'], ['m-ledger-bankname', 'bank_name'], ['m-ledger-bankacc', 'bank_account_no'], ['m-ledger-ifsc', 'bank_ifsc']];
+const ledgerExtraValues = () => Object.fromEntries(LEDGER_EXTRA_FIELDS.map(([i, k]) => [k, (document.getElementById(i) || {}).value || '']));
+
+// ---- Gateway > Alter > Ledgers: every ledger of the company, searchable; picking one opens it for ALTERATION (the editable form, saved with PUT)
+let alterLedgersSel = 0;
+async function openAlterLedgers() {
+  openModal('alterLedgersModal');
+  const q = document.getElementById('alter-ledgers-search');
+  if (q) { q.value = ''; q.oninput = () => { alterLedgersSel = 0; renderAlterLedgers(); }; q.onkeydown = alterLedgersKey; }
+  await loadMasters();
+  renderAlterLedgers();
+  if (q) q.focus();
+}
+function alterLedgerRows() {
+  const q = ((document.getElementById('alter-ledgers-search') || {}).value || '').trim().toLowerCase();
+  return (appState.ledgers || []).filter((l) => !q || String(l.name).toLowerCase().includes(q) || String(l.group_name || '').toLowerCase().includes(q));
+}
+function renderAlterLedgers() {
+  const box = document.getElementById('alter-ledgers-list'); if (!box) return;
+  const rows = alterLedgerRows();
+  alterLedgersSel = Math.min(alterLedgersSel, Math.max(0, rows.length - 1));
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  box.innerHTML = rows.length ? rows.map((l, i) => `<div class="alter-ledger-row flex justify-between items-center px-3 py-1.5 border-b border-slate-100 cursor-pointer ${i === alterLedgersSel ? 'bg-blue-100' : 'hover:bg-blue-50'}" data-id="${l.id}" data-i="${i}" onclick="openLedgerForAlterFromList(${l.id})"><span class="font-semibold text-slate-800">${esc(l.name)}</span><span class="text-[11px] text-slate-500">${esc(l.group_name)}</span></div>`).join('')
+    : '<div class="p-4 text-center text-slate-400">No ledger matches your search.</div>';
+  const c = document.getElementById('alter-ledgers-count'); if (c) c.textContent = `${rows.length} of ${(appState.ledgers || []).length} ledgers`;
+  const cur = box.querySelector('.bg-blue-100'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+}
+function alterLedgersKey(e) {
+  const rows = alterLedgerRows();
+  if (e.key === 'ArrowDown') { e.preventDefault(); alterLedgersSel = Math.min(rows.length - 1, alterLedgersSel + 1); renderAlterLedgers(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); alterLedgersSel = Math.max(0, alterLedgersSel - 1); renderAlterLedgers(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (rows[alterLedgersSel]) openLedgerForAlterFromList(rows[alterLedgersSel].id); }
+}
+async function openLedgerForAlterFromList(id) {
+  closeModal('alterLedgersModal');
+  await openLedgerForAlter(id);
+  appState.alterFromList = !!appState.editingLedger; // only when the form really opened
+  if (!appState.editingLedger) openAlterLedgers();
+}
+window.openAlterLedgers = openAlterLedgers; window.openLedgerForAlterFromList = openLedgerForAlterFromList;
 
 // ---- Ledger Alteration (Chart of Accounts "Alter", Day Book opening-balance entries): the ledger form, filled in, saved with PUT
 function setLedgerFormMode(ledger) {
@@ -3410,7 +3454,7 @@ function setLedgerFormMode(ledger) {
   if (b) b.textContent = ledger ? 'Save Changes' : 'Save Ledger';
   const del = document.getElementById('m-ledger-delete'); if (del) del.classList.toggle('hidden', !ledger);
   const imp = document.getElementById('btn-import-ledgers'); if (imp) imp.classList.toggle('hidden', !!ledger); // importing is for creating ledgers, not altering one
-  if (!ledger) ['m-ledger-name', 'm-ledger-opbal', 'm-ledger-gstin', 'm-ledger-desc'].forEach((i) => { const el = document.getElementById(i); if (el) el.value = i === 'm-ledger-opbal' ? 0 : ''; });
+  if (!ledger) LEDGER_EXTRA_FIELDS.concat([['m-ledger-name'], ['m-ledger-opbal'], ['m-ledger-gstin'], ['m-ledger-desc']]).forEach(([i]) => { const el = document.getElementById(i); if (el) el.value = i === 'm-ledger-opbal' ? 0 : i === 'm-ledger-creditperiod' ? 30 : i === 'm-ledger-country' ? 'India' : ''; });
 }
 /** Delete the ledger being altered: the server allows it only for an unused ledger (no transactions, bills, opening balance ...) */
 async function deleteEditingLedger() {
@@ -3443,6 +3487,7 @@ async function openLedgerForAlter(id) {
     const set = (i, v) => { const el = document.getElementById(i); if (el) el.value = v == null ? '' : v; };
     set('m-ledger-name', l.name); set('m-ledger-group', String(l.group_id)); set('m-ledger-desc', l.description || '');
     set('m-ledger-opbal', Number(l.opening_balance) || 0); set('m-ledger-optype', l.opening_balance_type || 'Dr'); set('m-ledger-gstin', l.gstin || '');
+    LEDGER_EXTRA_FIELDS.forEach(([i, k]) => set(i, k === 'credit_period' ? (l[k] == null ? 30 : l[k]) : k === 'country' ? (l[k] || 'India') : l[k]));
     const st = document.getElementById('m-ledger-state');
     if (st && l.state_code) { const o = [...st.options].find((x) => x.value.split('|')[1] === String(l.state_code)); if (o) st.value = o.value; }
     setLedgerFormMode(l);
@@ -3467,7 +3512,7 @@ async function handleSaveLedger(e) {
     try {
       const res = await fetch(`${API_BASE}/masters/ledgers/${editing.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, group_id: groupId, description: desc, opening_balance: opBal, opening_balance_type: opType, gstin, state, state_code: stateCode })
+        body: JSON.stringify({ name, group_id: groupId, description: desc, opening_balance: opBal, opening_balance_type: opType, gstin, state, state_code: stateCode, ...ledgerExtraValues() })
       });
       const json = await res.json();
       if (!json.success) { alert(`Not saved: ${json.error}`); return; }
@@ -3484,7 +3529,7 @@ async function handleSaveLedger(e) {
     const res = await fetch(`${API_BASE}/masters/ledgers`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, group_id: groupId, description: desc, opening_balance: opBal, opening_balance_type: opType, gstin, state, state_code: stateCode })
+      body: JSON.stringify({ name, group_id: groupId, description: desc, opening_balance: opBal, opening_balance_type: opType, gstin, state, state_code: stateCode, ...ledgerExtraValues() })
     });
     const json = await res.json();
     if (json.success) {
