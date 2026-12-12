@@ -619,6 +619,7 @@ app.use('/api/insights', insightsRouter); // new: assistant, forecasts, trends, 
 app.use('/api/tracking', trackingRouter); // new: batch / expiry / serial tracking, barcode lookup
 app.use('/api/attachments', attachmentsRouter); // new: documents attached to vouchers (stored in the company DB)
 app.use('/api/recurring', recurringRouter); // new: recurring voucher drafts (human-confirmed)
+app.use('/api/ledger-import', require('./modules/ledgerimport/ledgerImportApi')); // new: Excel / CSV ledger import, previewed, one transaction
 app.use('/api/import', importRouter); // new: previewed, all-or-nothing CSV voucher import
 app.use('/api/doc-import', require('./modules/docimport/docImportApi')); // PDF / Excel / CSV / scans -> classified, previewed, imported through the normal engines
 // pdf.js for the browser (draws the pages of a SCANNED PDF so the offline OCR can read them): exactly the two files, from the installed package
