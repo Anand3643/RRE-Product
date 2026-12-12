@@ -2214,7 +2214,8 @@
     <div class="bg-white rounded-lg shadow-2xl max-w-lg w-full border border-slate-300 overflow-hidden text-xs">
       <div class="bg-[#1f3a52] text-white px-4 py-2.5 font-bold flex justify-between items-center">
         <span id="m-ledger-title">Ledger Creation Master (Alt+C)</span>
-        <button onclick="closeModal('createLedgerModal')" class="text-slate-300 hover:text-white">✕</button>
+        <span class="flex items-center gap-3"><button type="button" id="btn-import-ledgers" onclick="openLedgerImport()" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold" title="Create many ledgers at once from an Excel or CSV file">⬆ Import Ledgers from Excel</button>
+        <button onclick="closeModal('createLedgerModal')" class="text-slate-300 hover:text-white">✕</button></span>
       </div>
       <form onsubmit="handleSaveLedger(event)" class="p-5 space-y-3">
         <div>
@@ -4076,6 +4077,8 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/docimport.js"></script>
   <script src="ext/ledgervouchers.js"></script>
   <script src="ext/ledger-books.js"></script>
+  <script src="ext/ledger-import.js"></script>
+  <script src="ext/account-books.js"></script>
   <script src="ext/drilldown.js"></script>
 </body>
 

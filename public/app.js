@@ -3281,7 +3281,7 @@ async function loadChartOfAccountsTree() {
           </div>
         </div>`;
     };
-    container.innerHTML = `<div class="flex gap-2 mb-1"><button type="button" onclick="coaAll(true)" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100">Expand all</button><button type="button" onclick="coaAll(false)" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100">Collapse all</button><span class="text-[11px] text-slate-500 self-center">Click ▸ to see the sub-groups and ledgers of a group; it stays open until you fold it.</span></div>` + primaryGroups.map(pg => node(pg, 0, new Set())).join('');
+    container.innerHTML = `<div class="flex gap-2 mb-1"><button type="button" onclick="coaAll(true)" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100">Expand all</button><button type="button" onclick="coaAll(false)" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100">Collapse all</button><button type="button" id="coa-import-ledgers" onclick="openLedgerImport()" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">⬆ Import Ledgers from Excel</button><span class="text-[11px] text-slate-500 self-center">Click ▸ to see the sub-groups and ledgers of a group; it stays open until you fold it.</span></div>` + primaryGroups.map(pg => node(pg, 0, new Set())).join('');
   } catch (err) {
     console.error('Failed to load Chart of Accounts:', err);
   }
@@ -3409,6 +3409,7 @@ function setLedgerFormMode(ledger) {
   if (t) t.textContent = ledger ? `Ledger Alteration — ${ledger.name}` : 'Ledger Creation Master (Alt+C)';
   if (b) b.textContent = ledger ? 'Save Changes' : 'Save Ledger';
   const del = document.getElementById('m-ledger-delete'); if (del) del.classList.toggle('hidden', !ledger);
+  const imp = document.getElementById('btn-import-ledgers'); if (imp) imp.classList.toggle('hidden', !!ledger); // importing is for creating ledgers, not altering one
   if (!ledger) ['m-ledger-name', 'm-ledger-opbal', 'm-ledger-gstin', 'm-ledger-desc'].forEach((i) => { const el = document.getElementById(i); if (el) el.value = i === 'm-ledger-opbal' ? 0 : ''; });
 }
 /** Delete the ledger being altered: the server allows it only for an unused ledger (no transactions, bills, opening balance ...) */
@@ -4862,7 +4863,7 @@ function setupKeyboardShortcuts() {
       if (k === 'T') { e.preventDefault(); openReport('trial-balance'); return; }
       if (k === 'D') { e.preventDefault(); openReport('daybook'); return; }
       if (k === 'C') { e.preventDefault(); openReport('bank-recon'); return; }
-      if (k === 'A') { e.preventDefault(); openReport('chart-accounts'); return; }
+      if (k === 'A') { e.preventDefault(); openAccountBooks(); return; }
       if (k === 'S') { e.preventDefault(); openReport('outstandings'); return; }
       if (k === 'I') { e.preventDefault(); openReport('stock-summary'); return; }
       if (k === 'O') { e.preventDefault(); openReport('gst'); return; }

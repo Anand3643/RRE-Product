@@ -322,11 +322,11 @@
       ['Payment Register', () => dayBookFor('Payment')], ['Receipt Register', () => dayBookFor('Receipt')], ['Contra Register', () => openReportCenter('contra-register')],
       ['Journal Register', () => dayBookFor('Journal')], ['Debit Note Register', () => dayBookFor('Debit Note')], ['Credit Note Register', () => dayBookFor('Credit Note')]]],
     ['G', 'Other Reports', [
-      ['Day Book', () => openReport('daybook')], ['Cash / Bank Book', () => openReport('bank-recon')], ['Account Books (Chart of Accounts)', () => openReport('chart-accounts')],
+      ['Day Book', () => openReport('daybook')], ['Cash / Bank Book', () => openReport('bank-recon')], ['Chart of Accounts (maintain ledgers)', () => openReport('chart-accounts')],
       ['Outstandings (Ageing)', () => openReport('outstandings')], ['Inventory Books (Stock Summary)', () => openReport('stock-summary')],
       ['GST Reports', () => openReport('gst')], ['Ratio Analysis', () => openReport('ratio-analysis')], ['Bank Reconciliation (BRS)', () => openReport('bank-recon')]]]
   ];
-  let fromMenu = false;
+  let backTo = null; // where the "← …" button takes you from a report opened out of a menu: { label, fn, view }
 
   function menuHtml() {
     return CATS.map(([k, name, items]) => `
@@ -340,7 +340,7 @@
     const view = document.getElementById('view-display-more'); if (!view) return;
     const right = view.querySelector('.grid > div:last-child'); if (!right || right.dataset.cats) return;
     right.dataset.cats = '1';
-    right.innerHTML = `<div id="dm-cats" class="space-y-1.5"><div class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1 mb-1">Reports</div>${menuHtml()}
+    right.innerHTML = `<div id="dm-cats" class="space-y-1.5"><div class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1 mb-1">Reports</div><div id="dm-account-books" class="gateway-item border border-indigo-200 bg-indigo-50" onclick="openAccountBooks()"><span class="font-bold">📚 Account Books</span><span class="text-[10px] text-slate-500">Groups &amp; ledgers · all reports</span></div>${menuHtml()}
       <div class="pt-1 border-t border-slate-200"><div onclick="showGateway()" class="gateway-item text-slate-700"><span><span class="hotkey">Q</span>uit (Back to Gateway)</span><span class="text-[10px] text-slate-400 font-mono">Esc</span></div></div></div>`;
     right.addEventListener('click', (e) => {
       const head = e.target.closest('.dm-cat-head');
@@ -352,28 +352,31 @@
       }
       const it = e.target.closest('.dm-item'); if (!it) return;
       const entry = CATS.find((c) => c[0] === it.dataset.cat)[2][parseInt(it.dataset.i, 10)];
-      fromMenu = true; Promise.resolve(entry[1]()).finally(() => { setTimeout(syncBack, 50); });
+      setBack({ label: 'Display More', fn: () => showDisplayMoreMenu(), view: 'view-display-more' }); Promise.resolve(entry[1]()).finally(() => { setTimeout(syncBack, 50); });
     });
   }
-  // "← Display More": from a report opened out of the menu, back to the category list
+  // "← Display More" / "← Account Books": from a report opened out of a menu, back to where you came from
+  function setBack(b) { backTo = b; setTimeout(syncBack, 50); }
   function syncBack() {
     let b = document.getElementById('dm-back');
     const v = typeof appState !== 'undefined' ? appState.currentView : '';
-    const show = fromMenu && v && v !== 'view-display-more' && v !== 'view-gateway';
-    if (!show) { if (b) b.remove(); if (v === 'view-gateway' || v === 'view-display-more') fromMenu = false; return; }
+    if (backTo && (v === 'view-gateway' || v === backTo.view)) backTo = null; // you are back (or went home): the button is done
+    const show = !!backTo && !!v;
+    if (!show) { if (b) b.remove(); return; }
     if (!b) {
       b = document.createElement('button'); b.type = 'button'; b.id = 'dm-back';
       b.className = 'fixed bottom-4 left-4 z-40 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded shadow-lg text-xs font-bold';
-      b.textContent = '← Display More'; b.onclick = () => { fromMenu = false; b.remove(); showDisplayMoreMenu(); };
+      b.onclick = () => { const t = backTo; backTo = null; b.remove(); if (t) t.fn(); };
       document.body.appendChild(b);
     }
+    b.textContent = '← ' + backTo.label;
   }
   const wrap = () => {
     if (typeof window.showView !== 'function' || window.showView.__books) return;
     const orig = window.showView;
-    window.showView = function (id) { const r = orig.apply(this, arguments); if (id === 'view-display-more') { fromMenu = false; setTimeout(buildMenu, 0); } setTimeout(syncBack, 0); return r; };
+    window.showView = function (id) { const r = orig.apply(this, arguments); if (id === 'view-display-more') setTimeout(buildMenu, 0); setTimeout(syncBack, 0); return r; };
     window.showView.__books = true;
   };
   wrap();
-  window.RREBooks = { openGroupByName: (name, mode) => { const g = groups().find((x) => String(x.name).toLowerCase() === String(name).toLowerCase()); if (g) openGroup(g.id, mode || 'summary', true); }, openLedger: (id, back) => openMonthly(id, back || { label: 'Chart of Accounts', fn: () => openReport('chart-accounts') }), openGroup: (gid, mode) => openGroup(gid || null, mode || 'summary', true), openPicker, openMonthly, voucherSummary, dayBookFor, buildMenu, CATS };
+  window.RREBooks = { setBack, syncBack, openGroupByName: (name, mode) => { const g = groups().find((x) => String(x.name).toLowerCase() === String(name).toLowerCase()); if (g) openGroup(g.id, mode || 'summary', true); }, openLedger: (id, back) => openMonthly(id, back || { label: 'Chart of Accounts', fn: () => openReport('chart-accounts') }), openGroup: (gid, mode) => openGroup(gid || null, mode || 'summary', true), openPicker, openMonthly, voucherSummary, dayBookFor, buildMenu, CATS };
 })();

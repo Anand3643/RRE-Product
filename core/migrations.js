@@ -766,6 +766,12 @@ const MIGRATIONS = [
     description: 'Quotation lines keep the item code / part number shown on the quotation. Additive only. PostgreSQL: 018_quotation_item_code.sql',
     sqliteOnly: true,
     statements: ['ALTER TABLE quotation_items ADD COLUMN item_code TEXT']
+  },
+  {
+    id: '035_ledger_contact_fields',
+    description: 'Ledger masters keep phone, email, country, bank name and how they were created (source: import). Additive only. PostgreSQL: 019_ledger_contact_fields.sql',
+    sqliteOnly: true,
+    statements: ['ALTER TABLE ledgers ADD COLUMN phone TEXT', 'ALTER TABLE ledgers ADD COLUMN email TEXT', 'ALTER TABLE ledgers ADD COLUMN country TEXT', 'ALTER TABLE ledgers ADD COLUMN bank_name TEXT', 'ALTER TABLE ledgers ADD COLUMN source TEXT']
   }
 ];
 
