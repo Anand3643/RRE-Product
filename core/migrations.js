@@ -772,6 +772,12 @@ const MIGRATIONS = [
     description: 'Ledger masters keep phone, email, country, bank name and how they were created (source: import). Additive only. PostgreSQL: 019_ledger_contact_fields.sql',
     sqliteOnly: true,
     statements: ['ALTER TABLE ledgers ADD COLUMN phone TEXT', 'ALTER TABLE ledgers ADD COLUMN email TEXT', 'ALTER TABLE ledgers ADD COLUMN country TEXT', 'ALTER TABLE ledgers ADD COLUMN bank_name TEXT', 'ALTER TABLE ledgers ADD COLUMN source TEXT']
+  },
+  {
+    id: '036_search_indexes',
+    description: 'Indexes for the universal search and the screens it opens (ledger group, voucher party and reference, stock group, group parent, quotation party). Additive only. PostgreSQL: 020_search_indexes.sql.',
+    sqliteOnly: true,
+    statements: ['CREATE INDEX IF NOT EXISTS idx_ledgers_group ON ledgers(group_id)', 'CREATE INDEX IF NOT EXISTS idx_vouchers_party ON vouchers(party_ledger_id)', 'CREATE INDEX IF NOT EXISTS idx_vouchers_ref ON vouchers(reference_no)', 'CREATE INDEX IF NOT EXISTS idx_stock_items_group ON stock_items(stock_group_id)', 'CREATE INDEX IF NOT EXISTS idx_account_groups_parent ON account_groups(parent_id)', 'CREATE INDEX IF NOT EXISTS idx_quotations_party ON quotations(party_ledger_id)', 'CREATE INDEX IF NOT EXISTS idx_quotations_customer ON quotations(customer_name)', 'CREATE INDEX IF NOT EXISTS idx_ledgers_gstin ON ledgers(gstin)']
   }
 ];
 

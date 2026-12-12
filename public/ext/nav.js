@@ -25,9 +25,9 @@
   // screens that are forms: what is typed there counts as unsaved (a report's filters do not)
   const FORM_VIEWS = new Set(['view-voucher', 'view-quotation-editor', 'view-doc-import']);
   // never "unsaved": search boxes, chat / assistant boxes
-  const NODIRTY = '#ai-copilot-drawer, #sp-panel, #vx-panel, #ql-overlay, #goToModal, #omniSearchModal, #form-ai-workspace-prompt, [data-rre-nodirty]';
+  const NODIRTY = '#ai-copilot-drawer, #sp-panel, #vx-panel, #ql-overlay, #goToModal, #omniSearchModal, #rreUsModal, #rre-gs-drop, #form-ai-workspace-prompt, [data-rre-nodirty]';
   // windows that are searches, not menus: never brought back by Esc
-  const NOREOPEN = '#goToModal, #omniSearchModal';
+  const NOREOPEN = '#goToModal, #omniSearchModal, #rreUsModal';
 
   const appView = () => { try { return (typeof appState !== 'undefined' && appState && appState.currentView) || null; } catch (e) { return null; } }; // eslint-disable-line no-undef
   const call = (name, ...a) => { const f = window[name]; if (typeof f === 'function') { try { return f(...a); } catch (e) { /* a screen that cannot load keeps what it shows */ } } return undefined; };
@@ -67,6 +67,7 @@
     ['#sp-panel', (el) => (window.RRESupport ? window.RRESupport.close() : (el.hidden = true))],
     ['#vx-panel', () => window.RREVoice && window.RREVoice.escape(), 'own'],
     ['#ai-copilot-drawer', (el) => (typeof window.toggleAiCopilot === 'function' ? window.toggleAiCopilot(false) : el.classList.add('hidden'))],
+    ['#rre-gs-drop', () => window.RRESearch && window.RRESearch.closeDrop()], // the results under the search bar: Esc closes them, the page stays
     ['.modal-backdrop', closeBackdrop]
   ];
   const LAYER_SEL = LAYERS.map((l) => l[0]).join(', ');
@@ -249,7 +250,7 @@
   // ------------------------------------------------------------------------------------------------ Alt+S: save everywhere
   const NOSAVE_SEL = '#form-ai-workspace-prompt, #ins-form, #sp-form, [role="search"], [data-rre-nosave]';
   const SAVE_LABEL_RE = /^(save|accept|create|update|confirm|send|apply|post|import|submit)\b/i;
-  const SKIP_MODAL_SAVE = new Set(['goToModal', 'omniSearchModal', 'ddModal', 'voucherDetailModal', 'masterCreateModal', 'masterAlterModal', 'accessDeniedModal']);
+  const SKIP_MODAL_SAVE = new Set(['goToModal', 'omniSearchModal', 'rreUsModal', 'ddModal', 'voucherDetailModal', 'masterCreateModal', 'masterAlterModal', 'accessDeniedModal']);
 
   function isVisible(el) {
     if (!el || !el.isConnected || el.hidden) return false;

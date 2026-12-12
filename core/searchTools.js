@@ -19,16 +19,16 @@ const words = (s) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** Edit distance, stopping early once it exceeds `max`. */
 function within(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return false;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  let prev2 = null, prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i]; let rowMin = i;
     for (let j = 1; j <= b.length; j++) {
       cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], prev[j - 2] + 1); // swapped letters
+      if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], prev2[j - 2] + 1); // two neighbouring letters swapped (the row before the last one)
       rowMin = Math.min(rowMin, cur[j]);
     }
-    if (rowMin > max) return false;
-    prev = cur;
+    if (rowMin > max && !(i < a.length && max >= 1 && rowMin === max + 1)) return false; // a swap can still bring it back down one row later
+    prev2 = prev; prev = cur;
   }
   return prev[b.length] <= max;
 }

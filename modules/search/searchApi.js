@@ -14,6 +14,8 @@ const handle = (fn) => async (req, res) => {
 };
 const pid = (req) => { const n = parseInt(req.params.id, 10); if (!Number.isInteger(n) || n < 1) { const e = new Error('Invalid id.'); e.status = 400; throw e; } return n; };
 
+const u = require('../../core/universalSearch');
+router.get('/universal', any, handle((req) => u.universal(req.query, req.user)));
 router.get('/', any, handle((req) => s.search(req.query.q, req.user)));
 router.get('/voucher/:id', any, handle((req) => s.voucherLook(pid(req))));
 router.get('/ledger/:id', any, handle((req) => s.ledgerLook(pid(req), req.user)));
