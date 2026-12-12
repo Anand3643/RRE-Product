@@ -102,13 +102,26 @@ router.put('/ledgers/:id', async (req, res) => {
     if (!Number.isFinite(ob) || ob < 0) return bad(400, 'Opening balance must be zero or more (choose Dr or Cr for its side).');
     const obType = b.opening_balance_type ? String(b.opening_balance_type) : cur.opening_balance_type || 'Dr';
     if (!['Dr', 'Cr'].includes(obType)) return bad(400, 'Opening balance side must be Dr or Cr.');
-    const pick = (k) => (b[k] !== undefined ? (b[k] === '' ? null : String(b[k]).trim()) : cur[k]);
+    const pick = (k) => (b[k] !== undefined ? (b[k] === '' || b[k] === null ? null : String(b[k]).trim()) : cur[k]);
+    const email = pick('email');
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return bad(400, 'Enter a valid e-mail address.');
+    const phone = pick('phone');
+    if (phone && !/^[0-9+()\-\s]{6,20}$/.test(phone)) return bad(400, 'Enter a valid phone number.');
+    const pan = pick('pan');
+    if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(pan)) return bad(400, 'PAN must look like ABCDE1234F.');
+    const ifsc = pick('bank_ifsc');
+    if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(ifsc)) return bad(400, 'IFSC must look like SBIN0001234.');
+    let cp = cur.credit_period;
+    if (b.credit_period !== undefined && b.credit_period !== null && b.credit_period !== '') {
+      cp = parseInt(b.credit_period, 10);
+      if (!Number.isFinite(cp) || cp < 0 || cp > 3650) return bad(400, 'Credit period must be a number of days (0 to 3650).');
+    }
     await require('../../core/tx').withTransaction(async () => {
-      await run(`UPDATE ledgers SET name = ?, group_id = ?, opening_balance = ?, opening_balance_type = ?, gstin = ?, pan = ?, state = ?, state_code = ?, address = ?, description = ? WHERE id = ?`,
-        [name, groupId, Math.round(ob * 100) / 100, obType, pick('gstin'), pick('pan'), pick('state'), pick('state_code'), pick('address'), pick('description'), id]);
+      await run(`UPDATE ledgers SET name = ?, group_id = ?, opening_balance = ?, opening_balance_type = ?, gstin = ?, pan = ?, state = ?, state_code = ?, address = ?, description = ?, phone = ?, email = ?, country = ?, bank_name = ?, bank_account_no = ?, bank_ifsc = ?, credit_period = ? WHERE id = ?`,
+        [name, groupId, Math.round(ob * 100) / 100, obType, pick('gstin'), pan ? pan.toUpperCase() : pan, pick('state'), pick('state_code'), pick('address'), pick('description'), phone, email, pick('country'), pick('bank_name'), pick('bank_account_no'), ifsc ? ifsc.toUpperCase() : ifsc, cp, id]);
       const after = await get(ledgerSelect, [id]);
       const u = req.user || {};
-      const keys = ['name', 'group_name', 'opening_balance', 'opening_balance_type', 'gstin', 'pan', 'state', 'state_code', 'address', 'description'];
+      const keys = ['name', 'group_name', 'opening_balance', 'opening_balance_type', 'gstin', 'pan', 'state', 'state_code', 'address', 'description', 'phone', 'email', 'country', 'bank_name', 'bank_account_no', 'bank_ifsc', 'credit_period'];
       const changed = keys.filter((k) => String(cur[k] == null ? '' : cur[k]) !== String(after[k] == null ? '' : after[k]));
       await run('INSERT INTO activity_log (user_id, username, role, action, entity, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [u.userId || null, u.username || 'system', u.role || null, 'LEDGER_ALTER', 'ledger', String(id),
@@ -153,7 +166,7 @@ router.delete('/ledgers/:id', async (req, res) => {
 
 router.post('/ledgers', async (req, res) => {
   try {
-    const { name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description } = req.body;
+    const { name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description, phone, email, country, bank_name, credit_period } = req.body;
     if (!name || !String(name).trim() || !group_id) {
       return res.status(400).json({ success: false, error: 'Ledger name and group are required' });
     }
@@ -164,8 +177,8 @@ router.post('/ledgers', async (req, res) => {
     if (opening_balance_type && !['Dr', 'Cr'].includes(opening_balance_type)) return res.status(400).json({ success: false, error: 'Opening balance side must be Dr or Cr.' });
 
     const result = await run(
-      `INSERT INTO ledgers (name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO ledgers (name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description, phone, email, country, bank_name, credit_period)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name.trim(), group_id,
         parseFloat(opening_balance) || 0,
@@ -175,7 +188,9 @@ router.post('/ledgers', async (req, res) => {
         address || '',
         bank_account_no || null,
         bank_ifsc || null,
-        description ? description.trim() : null
+        description ? description.trim() : null,
+        phone || null, email || null, country || null, bank_name || null,
+        Number.isFinite(parseInt(credit_period, 10)) ? parseInt(credit_period, 10) : 30
       ]
     );
 
