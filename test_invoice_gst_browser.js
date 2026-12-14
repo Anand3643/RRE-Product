@@ -117,7 +117,7 @@ async function main() {
     await set(tr + ' .item-select', String(itemId)); await wait(150);
     await set(tr + ' .item-qty', String(qty)); await set(tr + ' .item-rate', String(rate)); await wait(100);
   };
-  const totals = () => ev("(() => { const t = (i) => Number(document.getElementById(i).textContent.replace(/[^\\d.-]/g, '')) || 0; const h = (i) => document.getElementById(i).classList.contains('hidden'); return { sub: t('inv-subtotal'), cgst: h('inv-cgst-row') ? 0 : t('inv-cgst-val'), sgst: h('inv-sgst-row') ? 0 : t('inv-sgst-val'), igst: h('inv-igst-row') ? 0 : t('inv-igst-val'), cess: h('inv-cess-row') ? 0 : t('inv-cess-val'), total: t('inv-grand-total') }; })()");
+  const totals = () => ev("(() => { const t = (i) => Number(String(document.getElementById(i).value ?? document.getElementById(i).textContent).replace(/[^\\d.-]/g, '')) || 0; const h = (i) => document.getElementById(i).classList.contains('hidden'); return { sub: t('inv-subtotal'), cgst: h('inv-cgst-row') ? 0 : t('inv-cgst-val'), sgst: h('inv-sgst-row') ? 0 : t('inv-sgst-val'), igst: h('inv-igst-row') ? 0 : t('inv-igst-val'), cess: h('inv-cess-row') ? 0 : t('inv-cess-val'), total: t('inv-grand-total') }; })()");
   const is = (t, o) => Object.entries(o).every(([k, v]) => Math.abs(t[k] - v) < 0.005);
   const vouchers = () => api('GET', '/api/vouchers', admin).then((r) => r.data);
   const save = async () => {
@@ -203,7 +203,7 @@ async function main() {
   assert(is(await totals(), { igst: 180, cgst: 0, total: 1180 }), 'interstate customer: IGST', JSON.stringify(await totals()));
   await set('#invoice-items-tbody .item-cess', '12'); await wait(100);
   assert(is(await totals(), { igst: 180, cess: 120, total: 1300 }), 'cess is added', JSON.stringify(await totals()));
-  await set('#invoice-items-tbody .item-taxable', '900'); await wait(100);
+  await typeIn('#invoice-items-tbody .item-taxable', '900'); await wait(100);
   assert(is(await totals(), { sub: 900, igst: 162, cess: 108, total: 1170 }), 'an edited taxable value recalculates', JSON.stringify(await totals()));
   await set('#invoice-items-tbody .item-gst', '28'); await wait(100);
   assert(is(await totals(), { igst: 252 }), 'an edited rate recalculates');
@@ -218,18 +218,27 @@ async function main() {
 
   // ---------------------------------------------------------------- typed tax amounts
   await open('Sales'); await party(alpha); await line(1, i18, 1, 1000);
-  await click('#ig-manual'); await wait(100);
-  await set('#ig-cgst', '91.50'); await set('#ig-sgst', '91.50'); await wait(100);
+  await typeIn('#inv-cgst-val', '91.50'); await typeIn('#inv-sgst-val', '91.50');
   assert(is(await totals(), { cgst: 91.5, sgst: 91.5, total: 1183 }), 'tax amounts can be typed', JSON.stringify(await totals()));
   const typed = await save();
   assert(!!typed && post(typed, 'Output CGST 9%') === 91.5 && typed.gst.manual_tax, 'typed amounts are posted');
+
+  await open('Sales'); await party(alpha); await line(1, i18, 1, 1000);
+  await typeIn('#inv-cgst-val', '95');
+  assert(is(await totals(), { cgst: 95, sgst: 90, total: 1185 }), 'typing one tax amount keeps the others', JSON.stringify(await totals()));
+  await set('#invoice-items-tbody .item-qty', '2'); await wait(150);
+  assert(is(await totals(), { cgst: 180, sgst: 180, total: 2360 }) && !(await shown('#ig-manual')), 'changing the quantity calculates again', JSON.stringify(await totals()));
+  await typeIn('#invoice-items-tbody .item-taxable', '1500');
+  assert(is(await totals(), { sub: 1500, cgst: 135, total: 1770 }), 'the Amount column can be typed', JSON.stringify(await totals()));
+  await set('#invoice-items-tbody .item-rate', '1000'); await wait(150);
+  assert(is(await totals(), { sub: 2000 }) && (await val('#invoice-items-tbody .item-taxable')) === '2000.00', 'changing the rate recalculates the amount');
 
   // ---------------------------------------------------------------- altering keeps what was saved
   const alter = async (id) => { await ev(`openVoucherForAlter(${id}); true`); await until("(document.getElementById('v-title') || {}).textContent.startsWith('Alter')"); await wait(1200); };
   await alter(first.id);
   assert((await val('#ig-billing')) === '12 Changed Street' && is(await totals(), { cgst: 115, sgst: 115, total: 2230 }), 'altering shows the saved details and tax', JSON.stringify(await totals()));
   await alter(typed.id);
-  assert(await ev("document.getElementById('ig-manual').checked") && is(await totals(), { cgst: 91.5, total: 1183 }), 'altering keeps typed tax amounts', JSON.stringify(await totals()));
+  assert(await shown('#ig-manual') && is(await totals(), { cgst: 91.5, total: 1183 }), 'altering keeps typed tax amounts', JSON.stringify(await totals()));
   await alter(first.id);
   await set('#ig-gstin', gstin('29', 2)); await wait(200);
   await ev("window.__alerts = []; document.querySelector('#form-voucher').requestSubmit(); true"); await wait(2500);

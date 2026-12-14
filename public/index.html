@@ -1021,15 +1021,15 @@
               </div>
               <div id="inv-cgst-row" class="flex justify-between text-slate-600">
                 <span id="inv-cgst-label">Output CGST (9%):</span>
-                <span id="inv-cgst-val" class="font-bold text-slate-800">₹0.00</span>
+                <span class="flex items-center gap-1">₹<input type="number" min="0" step="0.01" id="inv-cgst-val" data-tax="cgst" value="0.00" aria-label="CGST amount" title="Type to set this amount yourself" class="border border-slate-300 rounded px-1 py-0.5 text-right font-bold text-slate-800 bg-white" style="width:7.5rem"></span>
               </div>
               <div id="inv-sgst-row" class="flex justify-between text-slate-600">
                 <span id="inv-sgst-label">Output SGST (9%):</span>
-                <span id="inv-sgst-val" class="font-bold text-slate-800">₹0.00</span>
+                <span class="flex items-center gap-1">₹<input type="number" min="0" step="0.01" id="inv-sgst-val" data-tax="sgst" value="0.00" aria-label="SGST amount" title="Type to set this amount yourself" class="border border-slate-300 rounded px-1 py-0.5 text-right font-bold text-slate-800 bg-white" style="width:7.5rem"></span>
               </div>
               <div id="inv-igst-row" class="flex justify-between text-slate-600 hidden">
                 <span id="inv-igst-label">Output IGST (18%):</span>
-                <span id="inv-igst-val" class="font-bold text-slate-800">₹0.00</span>
+                <span class="flex items-center gap-1">₹<input type="number" min="0" step="0.01" id="inv-igst-val" data-tax="igst" value="0.00" aria-label="IGST amount" title="Type to set this amount yourself" class="border border-slate-300 rounded px-1 py-0.5 text-right font-bold text-slate-800 bg-white" style="width:7.5rem"></span>
               </div>
               <div class="flex justify-between text-slate-600">
                 <span>Round Off:</span>

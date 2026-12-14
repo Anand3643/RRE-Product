@@ -196,6 +196,8 @@
   // ------------------------------------------------------------------ stock lines
   const rateOptions = (selected) => [...new Set([...RATES, Number(selected) || 0])].sort((a, b) => a - b).map((x) => `<option value="${x}"${x === Number(selected) ? ' selected' : ''}>${x}%</option>`).join('');
   const itemOf = (tr) => ((typeof appState !== 'undefined' && appState.stockItems) || []).find((i) => String(i.id) === (tr.querySelector('.item-select') || {}).value);
+  // entering a filled amount box selects it, so that typing replaces the figure instead of adding to it
+  function selectAll() { this.select(); setTimeout(() => { if (document.activeElement === this) this.select(); }, 0); } // again after the click places the caret
   /** (Re)builds the GST / cess / taxable boxes of a line for the item on it. */
   function lineInit(tr, keep) {
     const cell = tr.querySelector('.item-select') && tr.querySelector('.item-select').parentElement;
@@ -204,35 +206,50 @@
     if (!box) {
       box = document.createElement('div'); box.className = 'item-tax flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-slate-500';
       box.innerHTML = `<label>GST <select class="item-gst border border-slate-200 rounded bg-white font-semibold text-slate-700"></select></label>
-        <label>Cess % <input type="number" min="0" max="400" step="any" class="item-cess border border-slate-200 rounded px-1 text-right" style="width:3.5rem"></label>
-        <label>Taxable <input type="number" min="0" step="0.01" class="item-taxable border border-slate-200 rounded px-1 text-right" style="width:6rem" placeholder="auto" title="Leave empty: quantity × rate less discount"></label>`;
+        <label>Cess % <input type="number" min="0" max="400" step="any" class="item-cess border border-slate-200 rounded px-1 text-right" style="width:3.5rem"></label>`;
       cell.appendChild(box);
       box.addEventListener('input', recalc); box.addEventListener('change', recalc);
+      const amount = tr.querySelector('.item-taxable');
+      // a typed amount stays until quantity, rate, discount or unit is changed
+      const auto = (e) => { if (e.target.matches('.item-qty, .item-rate, .item-disc, .item-uom')) delete amount.dataset.manual; };
+      tr.addEventListener('input', auto, true); tr.addEventListener('change', auto, true);
+      amount.addEventListener('input', () => { if (amount.value.trim() === '') delete amount.dataset.manual; else amount.dataset.manual = '1'; recalc(); });
+      amount.addEventListener('blur', recalc);
+      amount.addEventListener('focus', selectAll);
     }
     const item = itemOf(tr);
     const rate = keep && keep.rate != null ? keep.rate : item && item.gst_rate != null ? Number(item.gst_rate) : 18;
     box.querySelector('.item-gst').innerHTML = rateOptions(rate);
     box.querySelector('.item-cess').value = keep && keep.cess ? keep.cess : '';
-    box.querySelector('.item-taxable').value = keep && keep.taxable != null ? keep.taxable : '';
+    const amount = tr.querySelector('.item-taxable');
+    if (keep && keep.taxable != null) { amount.value = Number(keep.taxable).toFixed(2); amount.dataset.manual = '1'; } else delete amount.dataset.manual;
     box.querySelector('.item-gst').disabled = box.querySelector('.item-cess').disabled = !mayOverride();
   }
   function lineAmount(tr, computed) {
     const t = tr.querySelector('.item-taxable');
-    return t && t.value.trim() !== '' && Number(t.value) >= 0 ? Number(t.value) : computed;
+    if (!t) return computed;
+    if (t.dataset.manual && t.value.trim() !== '' && Number(t.value) >= 0) return Number(t.value);
+    if (!(document.activeElement === t && t.value.trim() === '')) t.value = computed.toFixed(2); // not while it is being emptied
+    return computed;
   }
   const lineTax = (tr) => ({ rate: Number((tr.querySelector('.item-gst') || {}).value ?? 18), cess: Number((tr.querySelector('.item-cess') || {}).value) || 0 });
 
   // ------------------------------------------------------------------ totals
+  let manualTax = false, manualFor = null; // typed tax amounts, and the lines they were typed for
   function amountsBox() {
-    if ($('ig-manual')) return;
+    if ($('inv-cess-row')) return;
     const igstRow = $('inv-igst-row'); if (!igstRow) return;
-    igstRow.insertAdjacentHTML('afterend', `<div id="inv-cess-row" class="flex justify-between text-slate-600 hidden"><span>Cess:</span><span id="inv-cess-val" class="font-bold text-slate-800"></span></div>
-      <label class="flex items-center gap-1.5 text-[11px] text-blue-700 cursor-pointer"><input type="checkbox" id="ig-manual"> Type the tax amounts myself</label>
-      <div id="ig-manual-box" class="hidden grid grid-cols-2 gap-1.5">${['cgst', 'sgst', 'igst', 'cess'].map((k) => `<label class="flex items-center gap-1">${k.toUpperCase()} <input type="number" min="0" step="0.01" id="ig-${k}" class="w-full border border-slate-300 rounded px-1 text-right"></label>`).join('')}</div>`);
-    $('ig-manual').addEventListener('change', () => { $('ig-manual-box').classList.toggle('hidden', !$('ig-manual').checked); recalc(); });
-    $('ig-manual-box').addEventListener('input', recalc);
-    $('ig-manual').disabled = !mayOverride();
+    const boxAttrs = $('inv-igst-val').outerHTML.replace(/inv-igst-val/g, 'inv-cess-val').replace(/data-tax="igst"/, 'data-tax="cess"').replace('IGST amount', 'CESS amount');
+    igstRow.insertAdjacentHTML('afterend', `<div id="inv-cess-row" class="flex justify-between text-slate-600"><span>Cess:</span><span class="flex items-center gap-1">₹${boxAttrs}</span></div>
+      <div id="ig-manual" class="hidden text-[11px] text-amber-700">Tax typed by hand. <button type="button" id="ig-auto" class="text-blue-700 font-semibold underline">Calculate automatically</button></div>`);
+    const card = igstRow.parentElement;
+    card.addEventListener('input', (e) => { if (!e.target.dataset.tax) return; manualTax = true; manualFor = null; recalc(); });
+    card.addEventListener('focusin', (e) => { if (e.target.dataset.tax) selectAll.call(e.target); });
+    card.addEventListener('focusout', (e) => { if (e.target.dataset.tax) recalc(); });
+    $('ig-auto').addEventListener('click', () => { manualTax = false; recalc(); });
   }
+  const box = (k) => $(`inv-${k}-val`);
+  const putTax = (k, v) => { const el = box(k); if (el && !(manualTax && document.activeElement === el)) el.value = r2(v).toFixed(2); };
 
   /** Rate-wise tax of the lines on the screen (or the typed amounts). `rows` are the invoice rows, `amounts` their taxable values. */
   function compute(rows, amounts) {
@@ -249,28 +266,33 @@
     const sum = (h) => r2(parts.filter((p) => p.head === h).reduce((s, p) => s + p.amount, 0));
     let cgst = sum('CGST'), sgst = sum('SGST'), igst = sum('IGST');
     const rates = [...byRate.keys()].filter(Boolean);
-    const manual = !!($('ig-manual') && $('ig-manual').checked);
+    if (manualTax) { // typed amounts belong to these lines: a changed quantity, rate or treatment brings the calculation back
+      const now = JSON.stringify([t.kind, rows.map((tr, i) => [amounts[i], lineTax(tr)])]);
+      if (manualFor === null) manualFor = now; else if (manualFor !== now) manualTax = false;
+    }
+    const manual = manualTax;
     if (manual) {
       const main = [...byRate].sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] ?? 18;
-      const typed = (k) => r2($(`ig-${k}`).value);
+      const typed = (k) => r2(box(k).value);
       cgst = typed('cgst'); sgst = typed('sgst'); igst = typed('igst'); cess = typed('cess');
       parts = [['CGST', cgst, main / 2], ['SGST', sgst, main / 2], ['IGST', igst, main]].filter((x) => x[1] > 0).map(([head, amount, rate]) => ({ head, rate, amount }));
-    } else if ($('ig-manual')) for (const [k, v] of [['cgst', cgst], ['sgst', sgst], ['igst', igst], ['cess', cess]]) $(`ig-${k}`).value = v;
+    }
     if (cess > 0) parts.push({ head: 'Cess', rate: null, amount: cess });
     parts = parts.filter((p) => p.amount > 0);
     return { kind: t.kind, why: t.why, isInterState: t.kind === 'inter', parts, cgst, sgst, igst, cess, manual, rate: rates.length === 1 ? rates[0] : null };
   }
 
   /** Updates the summary card. */
-  function show(tax, format) {
+  function show(tax) {
     const prefix = salesSide() ? 'Output' : 'Input';
     const label = (head, share) => `${prefix} ${head}${tax.rate != null && !tax.manual ? ` (${tax.rate / share}%)` : ''}:`;
     $('inv-cgst-label').textContent = label('CGST', 2); $('inv-sgst-label').textContent = label('SGST', 2); $('inv-igst-label').textContent = label('IGST', 1);
     const inter = tax.kind === 'inter' || (tax.manual && tax.igst > 0 && !tax.cgst);
     for (const id of ['inv-cgst-row', 'inv-sgst-row']) $(id).classList.toggle('hidden', tax.kind === 'none' || inter);
     $('inv-igst-row').classList.toggle('hidden', tax.kind === 'none' || !inter);
-    $('inv-cgst-val').textContent = format(tax.cgst); $('inv-sgst-val').textContent = format(tax.sgst); $('inv-igst-val').textContent = format(tax.igst);
-    if ($('inv-cess-row')) { $('inv-cess-row').classList.toggle('hidden', !tax.cess); $('inv-cess-val').textContent = format(tax.cess); }
+    for (const k of ['cgst', 'sgst', 'igst', 'cess']) { putTax(k, tax[k]); if (box(k)) box(k).readOnly = !mayOverride(); }
+    if ($('inv-cess-row')) $('inv-cess-row').classList.toggle('hidden', tax.kind === 'none' && !tax.cess);
+    if ($('ig-manual')) $('ig-manual').classList.toggle('hidden', !tax.manual);
     const why = $('ig-why'); if (why) why.textContent = tax.why;
     const type_ = $('v-party-gst-type');
     if (type_) { type_.textContent = tax.kind === 'none' ? 'No GST' : tax.kind === 'inter' ? 'Inter-State (IGST)' : 'Intra-State (CGST + SGST)'; type_.className = tax.kind === 'intra' ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'; }
@@ -312,7 +334,7 @@
   // ------------------------------------------------------------------ altering a saved voucher: exactly as it was
   function reset() {
     touched = {}; shownParty = undefined; closeDrop();
-    if ($('ig-manual')) { $('ig-manual').checked = false; $('ig-manual-box').classList.add('hidden'); }
+    manualTax = false; manualFor = null;
   }
   function load(v) {
     if (!panel()) return;
@@ -340,8 +362,8 @@
     if (was && treatment().kind !== was) $('ig-treatment').value = was;
     const manual = g ? !!g.manual_tax : uniform === undefined && !inv.some((i) => i.line_gst_rate != null);
     if (manual) {
-      amountsBox(); $('ig-manual').checked = true; $('ig-manual-box').classList.remove('hidden');
-      $('ig-cgst').value = r2(posted.CGST); $('ig-sgst').value = r2(posted.SGST); $('ig-igst').value = r2(posted.IGST); $('ig-cess').value = r2(posted.CESS);
+      amountsBox(); manualTax = true; manualFor = null;
+      putTax('cgst', posted.CGST); putTax('sgst', posted.SGST); putTax('igst', posted.IGST); putTax('cess', posted.CESS);
     }
     recalc();
   }

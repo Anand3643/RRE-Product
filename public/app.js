@@ -1529,8 +1529,8 @@ function addInvoiceItemRow() {
     <td class="p-2">
       <input type="number" step="0.1" value="0" min="0" max="100" oninput="recalculateInvoiceTaxes()" class="w-full border border-slate-300 rounded p-1 text-center font-mono item-disc">
     </td>
-    <td class="p-2 text-right font-mono font-bold text-slate-800 item-amount">
-      ${formatCurrency(initialRate)}
+    <td class="p-2 item-amount">
+      <input type="number" min="0" step="0.01" aria-label="Amount (taxable value)" title="Quantity × rate less discount. Type to set it yourself." class="w-full border border-slate-300 rounded p-1 text-right font-mono font-bold text-slate-800 item-taxable" style="min-width:6.5rem">
     </td>
     <td class="p-2 text-center">
       <button type="button" onclick="removeInvoiceRow('${rowId}')" class="text-red-500 hover:text-red-700 font-bold">✕</button>
@@ -1583,8 +1583,7 @@ function invoiceTotals(rows) {
 function recalculateInvoiceTaxes() {
   const rows = [...document.querySelectorAll('#invoice-items-tbody tr')];
   const { amounts, subtotal, tax, grandTotal, roundOff } = invoiceTotals(rows);
-  rows.forEach((r, i) => { r.querySelector('.item-amount').textContent = formatCurrency(amounts[i]); });
-  window.RREInvGST.show(tax, formatCurrency);
+  window.RREInvGST.show(tax);
   document.getElementById('inv-subtotal').textContent = formatCurrency(subtotal);
   document.getElementById('inv-roundoff').textContent = (roundOff >= 0 ? `+${formatCurrency(roundOff)}` : formatCurrency(roundOff));
   document.getElementById('inv-grand-total').textContent = formatCurrency(grandTotal);
