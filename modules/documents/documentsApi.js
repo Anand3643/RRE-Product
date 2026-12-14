@@ -92,7 +92,7 @@ async function loadInvoice(voucherId) {
     items = await all('SELECT * FROM quotation_items WHERE quotation_id = ? ORDER BY sort_order, id', [quote.id]);
     discountPct = quote.discount_pct || 0;
   } else if (inv.length) {
-    items = inv.map((i) => ({ item_name: i.item_name, hsn_code: i.hsn_code, uom: i.uom, quantity: i.quantity, rate: i.rate, discount_pct: i.discount_pct, gst_rate: i.gst_rate, amount: i.amount }));
+    items = inv.map((i) => ({ item_name: i.item_name, hsn_code: i.hsn_code, uom: (i.entry_uom || i.uom) === 'N/A' ? '' : (i.entry_uom || i.uom), quantity: i.entry_qty != null ? i.entry_qty : i.quantity, rate: i.entry_rate != null ? i.entry_rate : i.rate, discount_pct: i.discount_pct, gst_rate: i.gst_rate, amount: i.amount }));
   } else {
     // Service / accounting-mode invoice: show income ledgers as lines
     items = entries

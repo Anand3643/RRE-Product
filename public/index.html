@@ -2260,14 +2260,52 @@
           <div>
             <label class="block font-bold text-slate-700 mb-0.5">State</label>
             <select id="m-ledger-state" class="w-full border border-slate-300 rounded p-1.5 font-semibold">
-              <option value="Tamil Nadu|33">Tamil Nadu (33)</option>
-              <option value="Karnataka|29">Karnataka (29)</option>
-              <option value="Maharashtra|27">Maharashtra (27)</option>
-              <option value="Andhra Pradesh|37">Andhra Pradesh (37)</option>
-              <option value="Kerala|32">Kerala (32)</option>
+              <option value="Jammu & Kashmir|01">Jammu & Kashmir (01)</option>
+              <option value="Himachal Pradesh|02">Himachal Pradesh (02)</option>
+              <option value="Punjab|03">Punjab (03)</option>
+              <option value="Chandigarh|04">Chandigarh (04)</option>
+              <option value="Uttarakhand|05">Uttarakhand (05)</option>
+              <option value="Haryana|06">Haryana (06)</option>
               <option value="Delhi|07">Delhi (07)</option>
+              <option value="Rajasthan|08">Rajasthan (08)</option>
+              <option value="Uttar Pradesh|09">Uttar Pradesh (09)</option>
+              <option value="Bihar|10">Bihar (10)</option>
+              <option value="Sikkim|11">Sikkim (11)</option>
+              <option value="Arunachal Pradesh|12">Arunachal Pradesh (12)</option>
+              <option value="Nagaland|13">Nagaland (13)</option>
+              <option value="Manipur|14">Manipur (14)</option>
+              <option value="Mizoram|15">Mizoram (15)</option>
+              <option value="Tripura|16">Tripura (16)</option>
+              <option value="Meghalaya|17">Meghalaya (17)</option>
+              <option value="Assam|18">Assam (18)</option>
+              <option value="West Bengal|19">West Bengal (19)</option>
+              <option value="Jharkhand|20">Jharkhand (20)</option>
+              <option value="Odisha|21">Odisha (21)</option>
+              <option value="Chhattisgarh|22">Chhattisgarh (22)</option>
+              <option value="Madhya Pradesh|23">Madhya Pradesh (23)</option>
+              <option value="Gujarat|24">Gujarat (24)</option>
+              <option value="Dadra &amp; Nagar Haveli and Daman &amp; Diu|26">Dadra &amp; Nagar Haveli and Daman &amp; Diu (26)</option>
+              <option value="Maharashtra|27">Maharashtra (27)</option>
+              <option value="Karnataka|29">Karnataka (29)</option>
+              <option value="Goa|30">Goa (30)</option>
+              <option value="Lakshadweep|31">Lakshadweep (31)</option>
+              <option value="Kerala|32">Kerala (32)</option>
+              <option value="Tamil Nadu|33" selected>Tamil Nadu (33)</option>
+              <option value="Puducherry|34">Puducherry (34)</option>
+              <option value="Andaman &amp; Nicobar Islands|35">Andaman &amp; Nicobar Islands (35)</option>
+              <option value="Telangana|36">Telangana (36)</option>
+              <option value="Andhra Pradesh|37">Andhra Pradesh (37)</option>
+              <option value="Ladakh|38">Ladakh (38)</option>
+              <option value="Other Territory|97">Other Territory (97)</option>
+              <option value="Centre Jurisdiction|99">Centre Jurisdiction (99)</option>
             </select>
           </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-0.5">GST Registration Type</label>
+          <select id="m-ledger-regtype" class="w-full border border-slate-300 rounded p-1.5 font-semibold">
+            <option value="">— not specified —</option><option>Regular</option><option>Composition</option><option>Unregistered</option><option>Consumer</option>
+          </select>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -4126,6 +4164,8 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/support.js"></script>
   <script src="ext/search.js"></script>
   <script src="ext/universal-search.js"></script>
+  <script src="ext/units.js"></script>
+  <script src="ext/gstin.js"></script>
   <script src="ext/accounts.js"></script>
   <link rel="stylesheet" href="inv/inv.css">
   <link rel="stylesheet" href="inv/portal-rre.css">

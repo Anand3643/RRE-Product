@@ -201,6 +201,7 @@ function quoteStockOptions(selected) {
 
 function addQuoteItemRow(item = {}) {
   const tbody = document.getElementById('qe-items');
+  if (window.RREUnits) window.RREUnits.ensureList(); // suggestions for the unit box
   const tr = document.createElement('tr');
   const rate = Number(item.gst_rate ?? 18);
   const gstRates = QUOTE_GST_RATES.includes(rate) ? QUOTE_GST_RATES : [...QUOTE_GST_RATES, rate].sort((x, y) => x - y); // an item's own rate (e.g. 40%) is kept, never turned into 0%
@@ -213,7 +214,7 @@ function addQuoteItemRow(item = {}) {
       <input class="qi-desc w-full border border-slate-200 rounded p-1 mt-1 text-slate-600" placeholder="Description (optional)" value="${qEsc(item.description || '')}">
       <div class="flex gap-1 mt-1">
         <input class="qi-code flex-1 min-w-0 border border-slate-200 rounded p-1 font-mono" placeholder="Item code / part no." maxlength="40" value="${qEsc(item.item_code || '')}">
-        <input class="qi-uom w-20 border border-slate-200 rounded p-1" placeholder="Unit" maxlength="20" value="${qEsc(item.uom || '')}">
+        <input class="qi-uom w-20 border border-slate-200 rounded p-1" placeholder="Unit" list="rre-uom-list" maxlength="20" value="${qEsc(item.uom || '')}">
       </div>
     </td>
     <td class="p-1.5 align-top"><input class="qi-hsn w-full border border-slate-300 rounded p-1 font-mono" value="${qEsc(item.hsn_code || '')}"></td>

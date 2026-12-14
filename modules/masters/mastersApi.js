@@ -69,6 +69,7 @@ router.get('/ledgers', async (req, res) => {
 
 // ---- Ledger Alteration: name, group ("Under"), opening balance, GSTIN, state, description
 // The ledgers the application finds by NAME (invoice tax lines, cash, round off) keep their names; everything else may change.
+const REG_TYPES = ['Regular', 'Composition', 'Unregistered', 'Consumer'];
 const FIXED_NAME = /^(cash|round off a\/c|(input|output) (cgst|sgst|igst)\b.*)$/i;
 const ledgerSelect = `SELECT l.*, g.name AS group_name, g.nature AS group_nature FROM ledgers l JOIN account_groups g ON l.group_id = g.id WHERE l.id = ?`;
 
@@ -111,17 +112,19 @@ router.put('/ledgers/:id', async (req, res) => {
     if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(pan)) return bad(400, 'PAN must look like ABCDE1234F.');
     const ifsc = pick('bank_ifsc');
     if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(ifsc)) return bad(400, 'IFSC must look like SBIN0001234.');
+    const regType = pick('gst_registration_type');
+    if (regType && !REG_TYPES.includes(regType)) return bad(400, 'GST registration type must be Regular, Composition, Unregistered or Consumer.');
     let cp = cur.credit_period;
     if (b.credit_period !== undefined && b.credit_period !== null && b.credit_period !== '') {
       cp = parseInt(b.credit_period, 10);
       if (!Number.isFinite(cp) || cp < 0 || cp > 3650) return bad(400, 'Credit period must be a number of days (0 to 3650).');
     }
     await require('../../core/tx').withTransaction(async () => {
-      await run(`UPDATE ledgers SET name = ?, group_id = ?, opening_balance = ?, opening_balance_type = ?, gstin = ?, pan = ?, state = ?, state_code = ?, address = ?, description = ?, phone = ?, email = ?, country = ?, bank_name = ?, bank_account_no = ?, bank_ifsc = ?, credit_period = ? WHERE id = ?`,
-        [name, groupId, Math.round(ob * 100) / 100, obType, pick('gstin'), pan ? pan.toUpperCase() : pan, pick('state'), pick('state_code'), pick('address'), pick('description'), phone, email, pick('country'), pick('bank_name'), pick('bank_account_no'), ifsc ? ifsc.toUpperCase() : ifsc, cp, id]);
+      await run(`UPDATE ledgers SET name = ?, group_id = ?, opening_balance = ?, opening_balance_type = ?, gstin = ?, pan = ?, state = ?, state_code = ?, address = ?, description = ?, phone = ?, email = ?, country = ?, bank_name = ?, bank_account_no = ?, bank_ifsc = ?, credit_period = ?, gst_registration_type = ? WHERE id = ?`,
+        [name, groupId, Math.round(ob * 100) / 100, obType, pick('gstin'), pan ? pan.toUpperCase() : pan, pick('state'), pick('state_code'), pick('address'), pick('description'), phone, email, pick('country'), pick('bank_name'), pick('bank_account_no'), ifsc ? ifsc.toUpperCase() : ifsc, cp, regType, id]);
       const after = await get(ledgerSelect, [id]);
       const u = req.user || {};
-      const keys = ['name', 'group_name', 'opening_balance', 'opening_balance_type', 'gstin', 'pan', 'state', 'state_code', 'address', 'description', 'phone', 'email', 'country', 'bank_name', 'bank_account_no', 'bank_ifsc', 'credit_period'];
+      const keys = ['name', 'group_name', 'opening_balance', 'opening_balance_type', 'gstin', 'pan', 'state', 'state_code', 'address', 'description', 'phone', 'email', 'country', 'bank_name', 'bank_account_no', 'bank_ifsc', 'credit_period', 'gst_registration_type'];
       const changed = keys.filter((k) => String(cur[k] == null ? '' : cur[k]) !== String(after[k] == null ? '' : after[k]));
       await run('INSERT INTO activity_log (user_id, username, role, action, entity, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [u.userId || null, u.username || 'system', u.role || null, 'LEDGER_ALTER', 'ledger', String(id),
@@ -166,7 +169,8 @@ router.delete('/ledgers/:id', async (req, res) => {
 
 router.post('/ledgers', async (req, res) => {
   try {
-    const { name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description, phone, email, country, bank_name, credit_period } = req.body;
+    const { name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description, phone, email, country, bank_name, credit_period, gst_registration_type } = req.body;
+    if (gst_registration_type && !REG_TYPES.includes(gst_registration_type)) return res.status(400).json({ success: false, error: 'GST registration type must be Regular, Composition, Unregistered or Consumer.' });
     if (!name || !String(name).trim() || !group_id) {
       return res.status(400).json({ success: false, error: 'Ledger name and group are required' });
     }
@@ -177,8 +181,8 @@ router.post('/ledgers', async (req, res) => {
     if (opening_balance_type && !['Dr', 'Cr'].includes(opening_balance_type)) return res.status(400).json({ success: false, error: 'Opening balance side must be Dr or Cr.' });
 
     const result = await run(
-      `INSERT INTO ledgers (name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description, phone, email, country, bank_name, credit_period)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO ledgers (name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description, phone, email, country, bank_name, credit_period, gst_registration_type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name.trim(), group_id,
         parseFloat(opening_balance) || 0,
@@ -190,7 +194,8 @@ router.post('/ledgers', async (req, res) => {
         bank_ifsc || null,
         description ? description.trim() : null,
         phone || null, email || null, country || null, bank_name || null,
-        Number.isFinite(parseInt(credit_period, 10)) ? parseInt(credit_period, 10) : 30
+        Number.isFinite(parseInt(credit_period, 10)) ? parseInt(credit_period, 10) : 30,
+        gst_registration_type || null
       ]
     );
 

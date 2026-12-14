@@ -172,6 +172,7 @@ async function buildPlan(src, orgId) {
 }
 
 async function findUnit(u) {
+  const std = await require('./units').findUnit(u); if (std) return std; // "Ltr", "litres", "KGS" ... the same unit
   const cands = [u, ...(UNIT_ALIASES[String(u).toLowerCase()] || [])];
   for (const c of cands) { const r = await get('SELECT id FROM units_of_measure WHERE symbol = ? COLLATE NOCASE OR formal_name = ? COLLATE NOCASE', [c, c]); if (r) return r.id; }
   return null;

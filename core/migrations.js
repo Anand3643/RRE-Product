@@ -778,6 +778,12 @@ const MIGRATIONS = [
     description: 'Indexes for the universal search and the screens it opens (ledger group, voucher party and reference, stock group, group parent, quotation party). Additive only. PostgreSQL: 020_search_indexes.sql.',
     sqliteOnly: true,
     statements: ['CREATE INDEX IF NOT EXISTS idx_ledgers_group ON ledgers(group_id)', 'CREATE INDEX IF NOT EXISTS idx_vouchers_party ON vouchers(party_ledger_id)', 'CREATE INDEX IF NOT EXISTS idx_vouchers_ref ON vouchers(reference_no)', 'CREATE INDEX IF NOT EXISTS idx_stock_items_group ON stock_items(stock_group_id)', 'CREATE INDEX IF NOT EXISTS idx_account_groups_parent ON account_groups(parent_id)', 'CREATE INDEX IF NOT EXISTS idx_quotations_party ON quotations(party_ledger_id)', 'CREATE INDEX IF NOT EXISTS idx_quotations_customer ON quotations(customer_name)', 'CREATE INDEX IF NOT EXISTS idx_ledgers_gstin ON ledgers(gstin)']
+  },
+  {
+    id: '037_units_and_gst_type',
+    description: 'Unit categories, product-specific unit conversions, the unit a voucher line was typed in, GST registration type of a ledger. Additive only. PostgreSQL: 021_units_and_gst_type.sql.',
+    sqliteOnly: true,
+    statements: ['ALTER TABLE units_of_measure ADD COLUMN category TEXT', 'CREATE TABLE IF NOT EXISTS stock_item_units (id INTEGER PRIMARY KEY AUTOINCREMENT, stock_item_id INTEGER NOT NULL, uom_id INTEGER NOT NULL, factor REAL NOT NULL, UNIQUE (stock_item_id, uom_id))', 'ALTER TABLE inventory_entries ADD COLUMN entry_uom TEXT', 'ALTER TABLE inventory_entries ADD COLUMN entry_qty REAL', 'ALTER TABLE inventory_entries ADD COLUMN entry_rate REAL', 'ALTER TABLE ledgers ADD COLUMN gst_registration_type TEXT']
   }
 ];
 
@@ -838,6 +844,7 @@ async function runMigrations() {
       throw new Error(`Migration ${m.id} failed: ${err.message}`);
     }
   }
+  if (applied.includes('037_units_and_gst_type')) await require('./units').ensureStandardUnits(); // once: the standard units of measure (existing ones are kept)
   try {
     const { seedStandardTallyLedgers } = require('./db');
     if (typeof seedStandardTallyLedgers === 'function') {

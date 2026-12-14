@@ -165,7 +165,7 @@ async function listInvoices(portal, q) {
 async function getInvoice(portal, id) {
   const v = await get(`SELECT v.id, v.voucher_no AS number, v.voucher_type AS type, v.date, v.reference_no AS reference, v.total_amount AS total FROM vouchers v WHERE v.id = ? AND v.party_ledger_id = ? AND v.voucher_type IN ('Sales', 'Credit Note')`, [id, portal.partyId]);
   if (!v) throw bad('Invoice not found.', 404);
-  const items = await all(`SELECT s.name AS item, s.sku, u.symbol AS uom, e.quantity AS qty, e.rate, e.discount_pct, e.amount FROM inventory_entries e JOIN stock_items s ON s.id = e.stock_item_id JOIN units_of_measure u ON u.id = s.uom_id WHERE e.voucher_id = ? ORDER BY e.id`, [v.id]);
+  const items = await all(`SELECT s.name AS item, s.sku, COALESCE(e.entry_uom, u.symbol) AS uom, COALESCE(e.entry_qty, e.quantity) AS qty, COALESCE(e.entry_rate, e.rate) AS rate, e.discount_pct, e.amount FROM inventory_entries e JOIN stock_items s ON s.id = e.stock_item_id JOIN units_of_measure u ON u.id = s.uom_id WHERE e.voucher_id = ? ORDER BY e.id`, [v.id]);
   const taxable = r2(items.reduce((t, x) => t + x.amount, 0));
   const order = await get(`SELECT o.id, o.number FROM inv_order_docs d JOIN inv_orders o ON o.id = d.order_id WHERE d.voucher_id = ? AND o.party_ledger_id = ?`, [v.id, portal.partyId]);
   return { ...v, items, taxable, tax_and_rounding: r2(v.total - taxable), order: order || null };
