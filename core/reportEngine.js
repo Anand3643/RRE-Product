@@ -4,6 +4,7 @@
 // so it can be shown on screen, exported to CSV, or printed to PDF.
 // ========================================================
 const { all, get } = require('./db');
+const { col: own, JOIN } = require('./voucherGst');
 
 const round2 = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
 const today = () => new Date().toISOString().split('T')[0];
@@ -128,8 +129,8 @@ const REPORTS = {
     async build(f) {
       const params = [];
       const vs = await all(
-        `SELECT v.id, v.date, v.voucher_no, v.reference_no, v.total_amount, v.party_ledger_id, p.name AS party, p.gstin
-         FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id
+        `SELECT v.id, v.date, v.voucher_no, v.reference_no, v.total_amount, v.party_ledger_id, ${own('party_name', 'p.name')} AS party, ${own('gstin', 'p.gstin')} AS gstin
+         FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id ${JOIN}
          WHERE v.voucher_type = 'Purchase'` + dateClause('v', f, params) + ' ORDER BY v.date ASC, v.id ASC',
         params
       );
@@ -331,8 +332,8 @@ const REPORTS = {
     async build(f) {
       const params = [];
       const vs = await all(
-        `SELECT v.id, v.date, v.voucher_no, v.reference_no, v.total_amount, v.party_ledger_id, p.name AS party, p.gstin
-         FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id
+        `SELECT v.id, v.date, v.voucher_no, v.reference_no, v.total_amount, v.party_ledger_id, ${own('party_name', 'p.name')} AS party, ${own('gstin', 'p.gstin')} AS gstin
+         FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id ${JOIN}
          WHERE v.voucher_type = 'Sales'` + dateClause('v', f, params) + ' ORDER BY v.date ASC, v.id ASC',
         params
       );

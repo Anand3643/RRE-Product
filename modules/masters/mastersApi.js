@@ -297,7 +297,7 @@ router.post('/stock-items', async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name, stock_group_id || 1, uom_id || 1, hsn_code || '84148011',
-        parseFloat(gst_rate) || 18,
+        Number.isFinite(parseFloat(gst_rate)) && parseFloat(gst_rate) >= 0 ? parseFloat(gst_rate) : 18, // 0% (exempt) is a real rate
         parseFloat(standard_cost) || 0,
         parseFloat(standard_price) || 0,
         oQty, oRate, oVal

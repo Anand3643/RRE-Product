@@ -1182,6 +1182,7 @@ function openReport(reportType) {
 // ========================================================
 function openVoucherScreen(type = 'Sales') {
   appState.currentVoucherType = type;
+  if (window.RREInvGST) window.RREInvGST.reset(); // GST details of the last invoice are not carried over
   appState.contraGrid = false;
   if (appState.editingVoucher) { // leaving an altered voucher: its narration and reference must not stay in the next, new voucher
     for (const id of ['v-narration', 'v-ref']) { const el = document.getElementById(id); if (el) el.value = ''; }
@@ -1272,7 +1273,7 @@ async function openVoucherForAlter(id) {
         tr.querySelector('.item-qty').value = it.entry_qty != null ? it.entry_qty : it.quantity; tr.querySelector('.item-rate').value = it.entry_rate != null ? it.entry_rate : it.rate; tr.querySelector('.item-disc').value = it.discount_pct || 0;
         if (window.RREUnits) await window.RREUnits.lineUnits(tr, it.entry_uom);
       }
-      recalculateInvoiceTaxes();
+      window.RREInvGST.load(v); // this invoice's own GST details, rates and tax amounts
       const bill = (v.bill_allocations || [])[0];
       if (bill) { set('bill-ref-type', bill.bill_type); set('bill-ref-name', bill.bill_ref); if (bill.due_date) set('bill-due-date', bill.due_date); }
     } else {
@@ -1486,19 +1487,8 @@ function handlePartyChange() {
   const gstinEl = document.getElementById('v-party-gstin');
   const typeEl = document.getElementById('v-party-gst-type');
 
-  if (party) {
-    stateEl.textContent = `${party.state || 'Tamil Nadu'} (${party.state_code || '33'})`;
-    gstinEl.textContent = party.gstin || 'Unregistered / Consumer';
-
-    const isInterState = (party.state_code && party.state_code !== companyStateCode());
-    if (isInterState) {
-      typeEl.textContent = 'Inter-State (IGST 18%)';
-      typeEl.className = 'text-amber-700 font-bold';
-    } else {
-      typeEl.textContent = 'Intra-State (CGST 9% + SGST 9%)';
-      typeEl.className = 'text-emerald-700 font-bold';
-    }
-  }
+  if (!party) { stateEl.textContent = '-'; gstinEl.textContent = '-'; typeEl.textContent = '-'; }
+  if (window.RREInvGST) window.RREInvGST.partyChanged(party); // fills the GST details of the invoice from the ledger
 
   recalculateInvoiceTaxes();
 }
@@ -1530,7 +1520,7 @@ function addInvoiceItemRow() {
       </select>
     </td>
     <td class="p-2">
-      <div class="flex gap-1"><input type="number" step="any" value="1" min="0" oninput="recalculateInvoiceTaxes()" class="w-full min-w-0 border border-slate-300 rounded p-1 text-center font-mono item-qty">
+      <div class="flex gap-1"><input type="number" step="any" value="1" min="0" oninput="recalculateInvoiceTaxes()" style="min-width:4.5rem" class="w-full border border-slate-300 rounded p-1 text-center font-mono item-qty">
         <select onchange="RREUnits.lineUnitChanged(this)" class="border border-slate-300 rounded p-1 bg-white font-semibold item-uom" aria-label="Unit"></select></div>
     </td>
     <td class="p-2">
@@ -1548,6 +1538,7 @@ function addInvoiceItemRow() {
   `;
 
   tbody.appendChild(tr);
+  if (window.RREInvGST) window.RREInvGST.lineInit(tr);
   if (window.RREUnits) window.RREUnits.lineUnits(tr);
   recalculateInvoiceTaxes();
 }
@@ -1560,6 +1551,7 @@ function updateRowItemRate(selectEl) {
   const rateInput = tr.querySelector('.item-rate');
   const rate = parseFloat(selectedOption.getAttribute('data-rate')) || 0;
   rateInput.value = rate;
+  if (window.RREInvGST) window.RREInvGST.lineInit(tr); // the new item's GST rate
   if (window.RREUnits) window.RREUnits.lineUnits(tr); // the item's own unit again: the rate above is per that unit
   recalculateInvoiceTaxes();
 }
@@ -1570,64 +1562,32 @@ function removeInvoiceRow(rowId) {
   recalculateInvoiceTaxes();
 }
 
-// Automatic GST & Total Calculation
+// Automatic GST & Total Calculation (rates per line and treatment: ext/invoice-gst.js)
+const money2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+function invoiceLineAmount(r) {
+  const qty = parseFloat(r.querySelector('.item-qty').value) || 0;
+  const rate = parseFloat(r.querySelector('.item-rate').value) || 0;
+  const disc = parseFloat(r.querySelector('.item-disc').value) || 0;
+  const computed = money2(qty * rate * (disc > 0 ? 1 - disc / 100 : 1));
+  return money2(window.RREInvGST.lineAmount(r, computed)); // a typed taxable value wins
+}
+function invoiceTotals(rows) {
+  const amounts = rows.map(invoiceLineAmount);
+  const subtotal = money2(amounts.reduce((s, a) => s + a, 0));
+  const tax = window.RREInvGST.compute(rows, amounts);
+  const raw = money2(subtotal + tax.parts.reduce((s, p) => s + p.amount, 0));
+  const grandTotal = Math.round(raw);
+  return { amounts, subtotal, tax, grandTotal, roundOff: money2(grandTotal - raw) };
+}
+
 function recalculateInvoiceTaxes() {
-  const tbody = document.getElementById('invoice-items-tbody');
-  const rows = tbody.querySelectorAll('tr');
-
-  let subtotal = 0;
-
-  rows.forEach(r => {
-    const qty = parseFloat(r.querySelector('.item-qty').value) || 0;
-    const rate = parseFloat(r.querySelector('.item-rate').value) || 0;
-    const disc = parseFloat(r.querySelector('.item-disc').value) || 0;
-
-    let lineAmt = qty * rate;
-    if (disc > 0) lineAmt = lineAmt - (lineAmt * (disc / 100));
-
-    subtotal += lineAmt;
-    r.querySelector('.item-amount').textContent = formatCurrency(lineAmt);
-  });
-
-  // Determine GST type based on party state
-  const partySelect = document.getElementById('v-party-ledger');
-  const party = appState.ledgers.find(l => l.id === parseInt(partySelect.value, 10));
-  const isInterState = party && party.state_code && party.state_code !== companyStateCode();
-
-  let cgst = 0;
-  let sgst = 0;
-  let igst = 0;
-
-  const isSales = ['Sales', 'Credit Note'].includes(appState.currentVoucherType);
-  const taxPrefix = isSales ? 'Output' : 'Input';
-
-  document.getElementById('inv-cgst-label').textContent = `${taxPrefix} CGST (9%):`;
-  document.getElementById('inv-sgst-label').textContent = `${taxPrefix} SGST (9%):`;
-  document.getElementById('inv-igst-label').textContent = `${taxPrefix} IGST (18%):`;
-
-  if (isInterState) {
-    igst = subtotal * 0.18;
-    document.getElementById('inv-cgst-row').classList.add('hidden');
-    document.getElementById('inv-sgst-row').classList.add('hidden');
-    document.getElementById('inv-igst-row').classList.remove('hidden');
-    document.getElementById('inv-igst-val').textContent = formatCurrency(igst);
-  } else {
-    cgst = subtotal * 0.09;
-    sgst = subtotal * 0.09;
-    document.getElementById('inv-cgst-row').classList.remove('hidden');
-    document.getElementById('inv-sgst-row').classList.remove('hidden');
-    document.getElementById('inv-igst-row').classList.add('hidden');
-    document.getElementById('inv-cgst-val').textContent = formatCurrency(cgst);
-    document.getElementById('inv-sgst-val').textContent = formatCurrency(sgst);
-  }
-
-  const rawTotal = subtotal + cgst + sgst + igst;
-  const roundedTotal = Math.round(rawTotal);
-  const roundOff = roundedTotal - rawTotal;
-
+  const rows = [...document.querySelectorAll('#invoice-items-tbody tr')];
+  const { amounts, subtotal, tax, grandTotal, roundOff } = invoiceTotals(rows);
+  rows.forEach((r, i) => { r.querySelector('.item-amount').textContent = formatCurrency(amounts[i]); });
+  window.RREInvGST.show(tax, formatCurrency);
   document.getElementById('inv-subtotal').textContent = formatCurrency(subtotal);
   document.getElementById('inv-roundoff').textContent = (roundOff >= 0 ? `+${formatCurrency(roundOff)}` : formatCurrency(roundOff));
-  document.getElementById('inv-grand-total').textContent = formatCurrency(roundedTotal);
+  document.getElementById('inv-grand-total').textContent = formatCurrency(grandTotal);
 }
 
 // ----------------------------------------------------
@@ -2014,6 +1974,7 @@ async function saveVoucherNow(e) {
   let entries = [];
   let inventory = [];
   let billAllocations = [];
+  let invoiceGst; // the GST details of an item invoice (none on other vouchers)
 
   if (appState.voucherMode === 'invoice') {
     // Convert Item Invoice Mode to Strict Double-Entry Ledger Lines
@@ -2023,57 +1984,37 @@ async function saveVoucherNow(e) {
       return;
     }
 
-    let subtotal = 0;
-    itemRows.forEach(r => {
-      const itemId = parseInt(r.querySelector('.item-select').value, 10);
-      const godownId = parseInt(r.querySelector('.item-godown').value, 10);
-      const qty = parseFloat(r.querySelector('.item-qty').value) || 0;
-      const rate = parseFloat(r.querySelector('.item-rate').value) || 0;
-      const disc = parseFloat(r.querySelector('.item-disc').value) || 0;
-      let lineAmt = qty * rate;
-      if (disc > 0) lineAmt = lineAmt - (lineAmt * (disc / 100));
-
-      subtotal += lineAmt;
+    const party = appState.ledgers.find(l => l.id === partyLedgerId);
+    if (!party) { alert('Choose the party of this invoice.'); return; }
+    const { amounts, subtotal, tax, grandTotal, roundOff } = invoiceTotals([...itemRows]);
+    if (tax.parts.some(p => p.amount < 0)) { alert('Tax amounts cannot be negative.'); return; }
+    itemRows.forEach((r, i) => {
+      const lineTax = window.RREInvGST.lineTax(r);
       inventory.push({
-        stock_item_id: itemId,
-        godown_id: godownId,
-        quantity: qty,
-        rate,
-        discount_pct: disc,
-        amount: lineAmt,
+        stock_item_id: parseInt(r.querySelector('.item-select').value, 10),
+        godown_id: parseInt(r.querySelector('.item-godown').value, 10),
+        quantity: parseFloat(r.querySelector('.item-qty').value) || 0,
+        rate: parseFloat(r.querySelector('.item-rate').value) || 0,
+        discount_pct: parseFloat(r.querySelector('.item-disc').value) || 0,
+        amount: amounts[i],
+        line_gst_rate: lineTax.rate,
+        line_cess_rate: lineTax.cess,
         ...(window.RREUnits ? window.RREUnits.lineEntry(r) : {}) // typed in another unit: the server converts it
       });
     });
-
-    const party = appState.ledgers.find(l => l.id === partyLedgerId);
-    const isInterState = party && party.state_code && party.state_code !== companyStateCode();
-
-    let cgst = 0, sgst = 0, igst = 0;
-    if (isInterState) {
-      igst = subtotal * 0.18;
-    } else {
-      cgst = subtotal * 0.09;
-      sgst = subtotal * 0.09;
+    const gstDetails = window.RREInvGST.payload(tax);
+    if (gstDetails.gstin && window.RREGstin) {
+      const check = window.RREGstin.check(gstDetails.gstin);
+      if (check.status !== 'valid' && !confirm(`${check.message}\n\nSave the invoice with this GSTIN anyway?`)) return;
     }
-
-    const rawTotal = subtotal + cgst + sgst + igst;
-    const grandTotal = Math.round(rawTotal);
-    const roundOff = Math.round((grandTotal - rawTotal) * 100) / 100;
+    let taxLines;
+    try { taxLines = await window.RREInvGST.taxLines(tax); } catch (taxErr) { alert(taxErr.message); return; }
+    invoiceGst = gstDetails;
 
     const isSales = ['Sales', 'Credit Note'].includes(voucherType);
 
-    // Ledger lookups (works on both clean-slate and pre-seeded company databases)
-    const findTax = (isOut, part) => {
-      const prefix = isOut ? 'output' : 'input';
-      const re = new RegExp(`^${prefix}\\s+${part}(?:\\s+\\d+%?)?$`, 'i');
-      return appState.ledgers.find(l => re.test(String(l.name || '').trim()))
-        || appState.ledgers.find(l => { const n = String(l.name || '').toLowerCase(); return n.includes(prefix) && n.includes(part.toLowerCase()); });
-    };
     const salesLedger = appState.ledgers.find(l => l.name.includes('Sales Account') || l.group_name === 'Sales Accounts');
     const purchaseLedger = appState.ledgers.find(l => l.name.includes('Purchase Account') || l.group_name === 'Purchase Accounts');
-    const cgstLedger = findTax(isSales, 'CGST');
-    const sgstLedger = findTax(isSales, 'SGST');
-    const igstLedger = findTax(isSales, 'IGST');
     const roundLedger = appState.ledgers.find(l => l.name === 'Round Off A/c' || /round\s*off/i.test(l.name || ''));
 
     const isReturn = ['Credit Note', 'Debit Note'].includes(voucherType);
@@ -2082,7 +2023,7 @@ async function saveVoucherNow(e) {
       if (!window.RRECompose) { alert('The return-voucher module failed to load. Please reload the application.'); return; }
       try {
         window.RRECompose.returnEntries({
-          voucherType, party, partyLedgerId, subtotal, cgst, sgst, igst, grandTotal, roundOff, isInterState, ledgers: appState.ledgers
+          voucherType, party, partyLedgerId, subtotal, taxLines, grandTotal, roundOff, isInterState: tax.isInterState, ledgers: appState.ledgers
         }).forEach(e => entries.push(e));
       } catch (composeErr) { alert(composeErr.message); return; }
     } else if (isSales) {
@@ -2091,15 +2032,8 @@ async function saveVoucherNow(e) {
       entries.push({ ledger_id: partyLedgerId, debit_amount: grandTotal, credit_amount: 0, particulars: party.name });
       // Cr. Sales (Subtotal)
       entries.push({ ledger_id: salesLedger.id, debit_amount: 0, credit_amount: subtotal, particulars: salesLedger.name });
-      // Cr. Taxes
-      if (isInterState) {
-        if (!igstLedger) { alert('Output IGST ledger not found.'); return; }
-        entries.push({ ledger_id: igstLedger.id, debit_amount: 0, credit_amount: igst, particulars: igstLedger.name });
-      } else {
-        if (!cgstLedger || !sgstLedger) { alert('Output CGST / SGST ledgers not found.'); return; }
-        entries.push({ ledger_id: cgstLedger.id, debit_amount: 0, credit_amount: cgst, particulars: cgstLedger.name });
-        entries.push({ ledger_id: sgstLedger.id, debit_amount: 0, credit_amount: sgst, particulars: sgstLedger.name });
-      }
+      // Cr. Taxes: one line per tax and rate
+      for (const t of taxLines) entries.push({ ledger_id: t.ledger_id, debit_amount: 0, credit_amount: t.amount, particulars: t.name });
       // Round off
       if (Math.abs(roundOff) > 0.001) {
         if (!roundLedger) { alert('Round Off A/c ledger not found.'); return; }
@@ -2113,14 +2047,7 @@ async function saveVoucherNow(e) {
       if (!purchaseLedger) { alert('No Purchase Account ledger found. Please create one first.'); return; }
       // Purchase: Dr. Purchase + Taxes, Cr. Party
       entries.push({ ledger_id: purchaseLedger.id, debit_amount: subtotal, credit_amount: 0, particulars: purchaseLedger.name });
-      if (isInterState) {
-        if (!igstLedger) { alert('Input IGST ledger not found.'); return; }
-        entries.push({ ledger_id: igstLedger.id, debit_amount: igst, credit_amount: 0, particulars: igstLedger.name });
-      } else {
-        if (!cgstLedger || !sgstLedger) { alert('Input CGST / SGST ledgers not found.'); return; }
-        entries.push({ ledger_id: cgstLedger.id, debit_amount: cgst, credit_amount: 0, particulars: cgstLedger.name });
-        entries.push({ ledger_id: sgstLedger.id, debit_amount: sgst, credit_amount: 0, particulars: sgstLedger.name });
-      }
+      for (const t of taxLines) entries.push({ ledger_id: t.ledger_id, debit_amount: t.amount, credit_amount: 0, particulars: t.name });
       if (Math.abs(roundOff) > 0.001) {
         if (!roundLedger) { alert('Round Off A/c ledger not found.'); return; }
         if (roundOff > 0) {
@@ -2208,6 +2135,7 @@ async function saveVoucherNow(e) {
       party_ledger_id: partyLedgerId,
       entries,
       inventory,
+      ...(invoiceGst ? { gst: invoiceGst } : {}),
       bill_allocations: billAllocations
     };
 
