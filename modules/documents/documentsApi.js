@@ -13,6 +13,7 @@ const { renderQuotation, renderInvoice, renderReport, reportToCsv } = require('.
 const { htmlToPdf, isPdfAvailable } = require('../../core/pdfEngine');
 const { listReports, buildReport } = require('../../core/reportEngine');
 const { loadQuotation } = require('../quotations/quotationsApi');
+const { col: own, JOIN } = require('../../core/voucherGst');
 
 const documentsRouter = express.Router();
 const reportCenterRouter = express.Router();
@@ -67,8 +68,8 @@ documentsRouter.get('/quotation/:id/pdf', async (req, res) => {
 // ---------------- Invoice (posted Sales voucher) ----------------
 async function loadInvoice(voucherId) {
   const v = await get(
-    `SELECT v.*, p.name AS party_name, p.gstin AS party_gstin, p.address AS party_address, p.state AS party_state, p.state_code AS party_state_code
-     FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id WHERE v.id = ?`,
+    `SELECT v.*, ${own('party_name', 'p.name')} AS party_name, ${own('gstin', 'p.gstin')} AS party_gstin, ${own('billing_address', 'p.address')} AS party_address, ${own('state', 'p.state')} AS party_state, ${own('state_code', 'p.state_code')} AS party_state_code
+     FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id ${JOIN} WHERE v.id = ?`,
     [voucherId]
   );
   if (!v) return null;
@@ -79,7 +80,7 @@ async function loadInvoice(voucherId) {
     [v.id]
   );
   const inv = await all(
-    `SELECT i.*, s.name AS item_name, s.hsn_code, s.gst_rate, u.symbol AS uom FROM inventory_entries i
+    `SELECT i.*, s.name AS item_name, s.hsn_code, COALESCE(i.line_gst_rate, s.gst_rate) AS rate_used, u.symbol AS uom FROM inventory_entries i
      JOIN stock_items s ON i.stock_item_id = s.id LEFT JOIN units_of_measure u ON s.uom_id = u.id WHERE i.voucher_id = ? ORDER BY i.id`,
     [v.id]
   );
@@ -92,7 +93,7 @@ async function loadInvoice(voucherId) {
     items = await all('SELECT * FROM quotation_items WHERE quotation_id = ? ORDER BY sort_order, id', [quote.id]);
     discountPct = quote.discount_pct || 0;
   } else if (inv.length) {
-    items = inv.map((i) => ({ item_name: i.item_name, hsn_code: i.hsn_code, uom: (i.entry_uom || i.uom) === 'N/A' ? '' : (i.entry_uom || i.uom), quantity: i.entry_qty != null ? i.entry_qty : i.quantity, rate: i.entry_rate != null ? i.entry_rate : i.rate, discount_pct: i.discount_pct, gst_rate: i.gst_rate, amount: i.amount }));
+    items = inv.map((i) => ({ item_name: i.item_name, hsn_code: i.hsn_code, uom: (i.entry_uom || i.uom) === 'N/A' ? '' : (i.entry_uom || i.uom), quantity: i.entry_qty != null ? i.entry_qty : i.quantity, rate: i.entry_rate != null ? i.entry_rate : i.rate, discount_pct: i.discount_pct, gst_rate: i.rate_used, amount: i.amount }));
   } else {
     // Service / accounting-mode invoice: show income ledgers as lines
     items = entries

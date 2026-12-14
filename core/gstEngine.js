@@ -1,11 +1,13 @@
 const { all } = require('./db');
+const { col: own, JOIN } = require('./voucherGst');
 
 async function calculateGSTReports() {
   // 1. GSTR-1: Outward Supplies (Sales & Credit Notes)
   const salesVouchers = await all(`
-    SELECT v.*, p.name as party_name, p.gstin as party_gstin, p.state as party_state, p.state_code as party_state_code
+    SELECT v.*, ${own('party_name', 'p.name')} as party_name, ${own('gstin', 'p.gstin')} as party_gstin, ${own('state', 'p.state')} as party_state, ${own('state_code', 'p.state_code')} as party_state_code
     FROM vouchers v
     JOIN ledgers p ON v.party_ledger_id = p.id
+    ${JOIN}
     WHERE v.voucher_type IN ('Sales', 'Credit Note')
     ORDER BY v.date ASC
   `);

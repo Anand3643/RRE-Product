@@ -8,6 +8,7 @@
  *  - GSTR-2B reconciliation works on a file the user downloads from the GST portal; nothing is filed or fetched.
  */
 const { all, get } = require('./db');
+const { col: own, JOIN } = require('./voucherGst');
 const { parseCsv, parseAmount, parseDate } = require('./csv');
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -19,7 +20,7 @@ const STATE_NAMES = {
   '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana',
   '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh',
   '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram', '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal',
-  '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat', '26': 'Dadra & Nagar Haveli and Daman & Diu',
+  '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat', '25': 'Daman & Diu (old code)', '28': 'Andhra Pradesh (old code)', '26': 'Dadra & Nagar Haveli and Daman & Diu',
   '27': 'Maharashtra', '29': 'Karnataka', '30': 'Goa', '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry',
   '35': 'Andaman & Nicobar Islands', '36': 'Telangana', '37': 'Andhra Pradesh', '38': 'Ladakh', '97': 'Other Territory', '99': 'Centre Jurisdiction'
 };
@@ -143,8 +144,8 @@ async function validateTaxes({ from_date, to_date } = {}) {
   if (from_date) { where += ' AND v.date >= ?'; params.push(from_date); }
   if (to_date) { where += ' AND v.date <= ?'; params.push(to_date); }
   const vouchers = await all(`
-    SELECT v.id, v.voucher_no, v.voucher_type, v.date, v.total_amount, v.party_ledger_id, p.name AS party, p.state_code AS party_state, p.gstin AS party_gstin
-    FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id WHERE ${where} ORDER BY v.date, v.id`, params);
+    SELECT v.id, v.voucher_no, v.voucher_type, v.date, v.total_amount, v.party_ledger_id, ${own('party_name', 'p.name')} AS party, ${own('state_code', 'p.state_code')} AS party_state, ${own('gstin', 'p.gstin')} AS party_gstin, vg.treatment AS treatment
+    FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id ${JOIN} WHERE ${where} ORDER BY v.date, v.id`, params);
 
   // Load every voucher's lines in two queries (not two per voucher) and group them in memory.
   const group = (rows) => { const m = new Map(); for (const r of rows) { if (!m.has(r.voucher_id)) m.set(r.voucher_id, []); m.get(r.voucher_id).push(r); } return m; };
@@ -153,7 +154,7 @@ async function validateTaxes({ from_date, to_date } = {}) {
     FROM ledger_entries e JOIN ledgers l ON e.ledger_id = l.id JOIN account_groups g ON l.group_id = g.id
     WHERE e.voucher_id IN (SELECT v.id FROM vouchers v WHERE ${where})`, params));
   const invBy = group(await all(`
-    SELECT i.voucher_id, i.amount, i.discount_pct, i.direction, s.name, s.gst_rate FROM inventory_entries i JOIN stock_items s ON s.id = i.stock_item_id
+    SELECT i.voucher_id, i.amount, i.discount_pct, i.direction, s.name, COALESCE(i.line_gst_rate, s.gst_rate) AS gst_rate, i.line_cess_rate FROM inventory_entries i JOIN stock_items s ON s.id = i.stock_item_id
     WHERE i.voucher_id IN (SELECT v.id FROM vouchers v WHERE ${where})`, params));
 
   const findings = [];
@@ -195,14 +196,14 @@ async function validateTaxes({ from_date, to_date } = {}) {
 
     const partyState = v.party_state ? String(v.party_state).padStart(2, '0') : (v.party_gstin ? v.party_gstin.slice(0, 2) : null);
     if (companyState && partyState && v.party) {
-      const intra = partyState === companyState;
+      const intra = v.treatment ? v.treatment !== 'inter' : partyState === companyState; // an invoice's own place-of-supply decision wins
       if (intra && tax.igst > 0) flag('error', 'IGST_ON_INTRASTATE', `IGST charged but party state (${partyState}) equals company state (${companyState}); CGST+SGST applies.`);
       if (!intra && (tax.cgst > 0 || tax.sgst > 0)) flag('error', 'CGST_SGST_ON_INTERSTATE', `CGST/SGST charged but party state (${partyState}) differs from company state (${companyState}); IGST applies.`);
     }
 
     if (inv.length) {
       const taxable = inv.reduce((s, i) => s + i.amount, 0);
-      const expected = inv.reduce((s, i) => s + (i.amount * (Number(i.gst_rate) || 0)) / 100, 0);
+      const expected = inv.reduce((s, i) => s + (i.amount * ((Number(i.gst_rate) || 0) + (Number(i.line_cess_rate) || 0))) / 100, 0);
       if (Math.abs(expected - totalTax) > TOLERANCE) {
         flag('warning', 'TAX_AMOUNT_MISMATCH',
           `Tax booked ₹${round2(totalTax)} but item GST rates imply ₹${round2(expected)} on taxable value ₹${round2(taxable)} (difference ₹${round2(totalTax - expected)}).`);
@@ -222,7 +223,7 @@ async function validateTaxes({ from_date, to_date } = {}) {
     findings: findings.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : a.severity === 'warning' ? (b.severity === 'error' ? 1 : -1) : 1)).slice(0, 1000),
     findings_total: findings.length, truncated: findings.length > 1000,
     assumptions: [
-      'Expected tax = Σ(item amount × the stock item\'s GST rate). Item-level discounts and cess are not modelled.',
+      'Expected tax = Σ(taxable value × the GST rate and cess of the invoice line, or the stock item\'s rate on older invoices).',
       `Differences up to ₹${TOLERANCE} are treated as rounding.`,
       'Place of supply is approximated by the party\'s state (ledger state code, else GSTIN prefix). Special cases (SEZ, imports, bill-to/ship-to) are not modelled.'
     ]
@@ -278,8 +279,8 @@ async function loadBooksPurchases(period) {
   let where = "v.voucher_type = 'Purchase'";
   if (period && /^\d{4}-\d{2}$/.test(period)) { where += " AND substr(v.date,1,7) = ?"; params.push(period); }
   const vs = await all(`
-    SELECT v.id, v.voucher_no, v.date, v.reference_no, v.total_amount, p.name AS supplier, p.gstin
-    FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id WHERE ${where} ORDER BY v.date`, params);
+    SELECT v.id, v.voucher_no, v.date, v.reference_no, v.total_amount, ${own('party_name', 'p.name')} AS supplier, ${own('gstin', 'p.gstin')} AS gstin
+    FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id ${JOIN} WHERE ${where} ORDER BY v.date`, params);
   const out = [];
   // the tax lines of all these vouchers in a few queries (one query per voucher was thousands of round trips in a busy period)
   const taxesOf = new Map(), ids = vs.map((v) => v.id);

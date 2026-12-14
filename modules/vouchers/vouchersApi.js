@@ -101,11 +101,24 @@ router.get('/:id', async (req, res, next) => {
       WHERE b.voucher_id = ?
     `, [voucher.id]);
 
-    res.json({ success: true, data: { ...voucher, entries, inventory, bill_allocations: billAllocations } });
+    res.json({ success: true, data: { ...voucher, entries, inventory, bill_allocations: billAllocations, gst: await require('../../core/voucherGst').load(voucher.id) } });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+// Changing GST rates or typing tax amounts is for roles that may alter vouchers; others post each item at its own rate.
+const GST_DENIED = 'Your role cannot change GST rates or tax amounts on an invoice.';
+async function gstNotAllowed(req, body, voucherId) {
+  const { getRolePermissions } = require('../../core/db');
+  if (!req.user || getRolePermissions(req.user.role).canEditVouchers) return false;
+  if (body.gst && body.gst.manual_tax) return true;
+  for (const l of Array.isArray(body.inventory) ? body.inventory : []) {
+    const item = l && (await get('SELECT gst_rate FROM stock_items WHERE id = ?', [l.stock_item_id]));
+    if (item && ((l.line_gst_rate != null && Number(l.line_gst_rate) !== Number(item.gst_rate)) || Number(l.line_cess_rate) > 0)) return true;
+  }
+  return false;
+}
 
 // Post Master Double-Entry Voucher
 router.post('/', async (req, res) => {
@@ -117,6 +130,7 @@ router.post('/', async (req, res) => {
     if (body.manual_entry && !String(body.voucher_no || '').trim() && (await numbering.settingFor(body.voucher_type)).method === 'manual') {
       return res.status(400).json({ success: false, error: `Enter the voucher number: ${body.voucher_type} vouchers are numbered manually.` });
     }
+    if (await gstNotAllowed(req, body)) return res.status(403).json({ success: false, error: GST_DENIED });
     const result = await postVoucher(req.body || {}, { idempotencyKey: idem || null, userId: req.user ? req.user.userId : null });
     res.json({
       success: true,
@@ -136,6 +150,7 @@ router.put('/:id', async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     const body = req.body || {};
+    if (await gstNotAllowed(req, body, id)) return res.status(403).json({ success: false, error: GST_DENIED });
     // an alteration is not a way around the approval rules: if the altered voucher would need approval, it is refused here
     const needs = await require('../../core/approvals').evaluate(body, req.user || {}).catch(() => []);
     if (needs && needs.length) {

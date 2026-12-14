@@ -34,12 +34,13 @@ function amountInWords(amount) {
   return words + ' Only';
 }
 
+const { col: own, JOIN } = require('./voucherGst');
 const TITLES = { Sales: 'TAX INVOICE', Purchase: 'PURCHASE VOUCHER', 'Credit Note': 'CREDIT NOTE', 'Debit Note': 'DEBIT NOTE' };
 
 async function buildInvoiceHtml(voucherId) {
   const v = await get(`
-    SELECT v.*, p.name AS party_name, p.gstin AS party_gstin, p.address AS party_address, p.state AS party_state
-    FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id WHERE v.id = ?`, [voucherId]);
+    SELECT v.*, ${own('party_name', 'p.name')} AS party_name, ${own('gstin', 'p.gstin')} AS party_gstin, ${own('billing_address', 'p.address')} AS party_address, ${own('state', 'p.state')} AS party_state
+    FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id ${JOIN} WHERE v.id = ?`, [voucherId]);
   if (!v) return null;
   const company = (await get('SELECT * FROM company_info LIMIT 1')) || {};
   const items = await all(`

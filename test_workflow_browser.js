@@ -143,7 +143,7 @@ async function main() {
   assert(made && (await api('GET', '/api/masters/stock-items', admin)).data.length === stockBefore + 1 && made.standard_price === 250 && made.standard_cost === 180, 'the item is saved permanently in the stock master', JSON.stringify(made));
   assert(await ev("(() => { const s = document.querySelector('#invoice-items-tbody .item-select'); return s.value === '" + (made && made.id) + "' && Number(document.querySelector('#invoice-items-tbody .item-rate').value) === 250; })()"), 'it is on the voucher line with its sales rate (250)');
   await ev("(() => { const q = document.querySelector('#invoice-items-tbody .item-qty'); q.value = '3'; q.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
-  assert(/750/.test(await ev("document.querySelector('#invoice-items-tbody .item-amount').textContent")), 'quantity 3 x 250 updates the line amount (750)');
+  assert(/750/.test(await ev("document.querySelector('#invoice-items-tbody .item-amount input').value")), 'quantity 3 x 250 updates the line amount (750)');
   await ev("(() => { const s = document.getElementById('v-party-ledger'); s.value = '" + custId + "'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
   await saveNow();
   assert(/ACCEPTED/.test(await lastAlert()) && (await ev('appState.currentView')) === 'view-voucher', 'the Sales voucher with the new item is accepted and the screen stays open', await lastAlert());

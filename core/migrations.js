@@ -784,6 +784,12 @@ const MIGRATIONS = [
     description: 'Unit categories, product-specific unit conversions, the unit a voucher line was typed in, GST registration type of a ledger. Additive only. PostgreSQL: 021_units_and_gst_type.sql.',
     sqliteOnly: true,
     statements: ['ALTER TABLE units_of_measure ADD COLUMN category TEXT', 'CREATE TABLE IF NOT EXISTS stock_item_units (id INTEGER PRIMARY KEY AUTOINCREMENT, stock_item_id INTEGER NOT NULL, uom_id INTEGER NOT NULL, factor REAL NOT NULL, UNIQUE (stock_item_id, uom_id))', 'ALTER TABLE inventory_entries ADD COLUMN entry_uom TEXT', 'ALTER TABLE inventory_entries ADD COLUMN entry_qty REAL', 'ALTER TABLE inventory_entries ADD COLUMN entry_rate REAL', 'ALTER TABLE ledgers ADD COLUMN gst_registration_type TEXT']
+  },
+  {
+    id: '038_invoice_gst',
+    description: 'GST details kept with each invoice, and the GST and cess rate of each stock line. Additive only. PostgreSQL: 022_invoice_gst.sql.',
+    sqliteOnly: true,
+    statements: ['ALTER TABLE inventory_entries ADD COLUMN line_gst_rate REAL', 'ALTER TABLE inventory_entries ADD COLUMN line_cess_rate REAL', 'CREATE TABLE IF NOT EXISTS voucher_gst (voucher_id INTEGER PRIMARY KEY, party_name TEXT, gstin TEXT, state TEXT, state_code TEXT, billing_address TEXT, shipping_address TEXT, pos_code TEXT, reg_type TEXT, treatment TEXT, manual_tax INTEGER DEFAULT 0, FOREIGN KEY(voucher_id) REFERENCES vouchers(id) ON DELETE CASCADE)']
   }
 ];
 

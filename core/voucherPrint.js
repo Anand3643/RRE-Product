@@ -172,13 +172,16 @@ async function loadVoucher(id) {
     e.groups = [];
     for (let g = groups.get(Number(e.group_id)); g && e.groups.length < 20; g = groups.get(Number(g.parent_id))) e.groups.push(g.name);
   }
-  const inventory = await all(`SELECT i.*, s.name AS item_name, s.hsn_code, s.gst_rate, u.symbol AS uom FROM inventory_entries i
+  // the GST details typed on this invoice replace the ledger's on the printed document
+  const gst = await require('./voucherGst').load(v.id);
+  const billed = gst && party ? { ...party, name: gst.party_name || party.name, gstin: gst.gstin, address: gst.billing_address, state: gst.state, state_code: gst.state_code, shipping_address: gst.shipping_address } : party;
+  const inventory = await all(`SELECT i.*, s.name AS item_name, s.hsn_code, COALESCE(i.line_gst_rate, s.gst_rate) AS rate_used, u.symbol AS uom FROM inventory_entries i
     JOIN stock_items s ON s.id = i.stock_item_id LEFT JOIN units_of_measure u ON u.id = s.uom_id WHERE i.voucher_id = ? ORDER BY i.id`, [v.id]);
   const bills = await all('SELECT b.*, l.name AS ledger_name FROM bill_allocations b JOIN ledgers l ON l.id = b.ledger_id WHERE b.voucher_id = ? ORDER BY b.id', [v.id]);
   // a sales invoice made from a quotation keeps the quotation's line descriptions
   const quote = await get('SELECT id FROM quotations WHERE converted_voucher_id = ?', [v.id]).catch(() => null);
   const quoteItems = quote ? await all('SELECT * FROM quotation_items WHERE quotation_id = ? ORDER BY sort_order, id', [quote.id]) : [];
-  return { ...v, party, entries, inventory, bills, quoteItems };
+  return { ...v, party: billed, entries, inventory: inventory.map((i) => ({ ...i, gst_rate: i.rate_used })), bills, quoteItems };
 }
 
 const isTax = (e) => /\b(CGST|SGST|UTGST|IGST|CESS)\b|GST|\bCess\b/i.test(e.ledger_name) && e.groups.includes('Duties & Taxes');
@@ -298,7 +301,7 @@ function salesBody(c, v, f, company, details) {
   const due = (v.bills.find((b) => b.due_date) || {}).due_date;
   const state = v.party && v.party.state ? v.party : company;
   const place = state.state ? `${state.state}${state.state_code ? ` (${state.state_code})` : ''}` : '';
-  const d = effectiveDetails({ bill_name: v.party ? v.party.name : 'Cash', bill_address: v.party ? v.party.address || '' : '', bill_gstin: v.party ? v.party.gstin || '' : '' }, details);
+  const d = effectiveDetails({ bill_name: v.party ? v.party.name : 'Cash', bill_address: v.party ? v.party.address || '' : '', bill_gstin: v.party ? v.party.gstin || '' : '', ...(v.party && v.party.shipping_address ? { ship_name: v.party.name, ship_address: v.party.shipping_address, ship_gstin: v.party.gstin || '' } : {}) }, details);
   return `<h2 class="title">${esc(c.labels.title)}</h2>
 <div class="cols">
 ${c.show.billTo ? partyBox(c.labels.billTo, d.bill_name, d.bill_address, c.show.partyGstin ? d.bill_gstin : '') : ''}

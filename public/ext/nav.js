@@ -25,7 +25,7 @@
   // screens that are forms: what is typed there counts as unsaved (a report's filters do not)
   const FORM_VIEWS = new Set(['view-voucher', 'view-quotation-editor', 'view-doc-import']);
   // never "unsaved": search boxes, chat / assistant boxes
-  const NODIRTY = '#ai-copilot-drawer, #sp-panel, #vx-panel, #ql-overlay, #goToModal, #omniSearchModal, #rreUsModal, #rre-gs-drop, #form-ai-workspace-prompt, [data-rre-nodirty]';
+  const NODIRTY = '#ai-copilot-drawer, #sp-panel, #vx-panel, #ql-overlay, #goToModal, #omniSearchModal, #rreUsModal, #rre-gs-drop, #rre-ac-drop, #form-ai-workspace-prompt, [data-rre-nodirty]';
   // windows that are searches, not menus: never brought back by Esc
   const NOREOPEN = '#goToModal, #omniSearchModal, #rreUsModal';
 
@@ -68,6 +68,7 @@
     ['#vx-panel', () => window.RREVoice && window.RREVoice.escape(), 'own'],
     ['#ai-copilot-drawer', (el) => (typeof window.toggleAiCopilot === 'function' ? window.toggleAiCopilot(false) : el.classList.add('hidden'))],
     ['#rre-gs-drop', () => window.RRESearch && window.RRESearch.closeDrop()], // the results under the search bar: Esc closes them, the page stays
+    ['#rre-ac-drop', () => window.RREInvGST && window.RREInvGST.closeDrop()], // GSTIN / state suggestions on an invoice
     ['.modal-backdrop', closeBackdrop]
   ];
   const LAYER_SEL = LAYERS.map((l) => l[0]).join(', ');

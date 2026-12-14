@@ -33,7 +33,9 @@
       const salesLedger = find(ledgers, (l) => l.name.includes('Sales Account') || l.group_name === 'Sales Accounts');
       if (!salesLedger) throw new Error('No Sales ledger found to reverse the sale against.');
       entries.push({ ledger_id: salesLedger.id, debit_amount: r2(subtotal), credit_amount: 0, particulars: salesLedger.name });
-      if (isInterState) {
+      if (o.taxLines) { // rate-wise tax ledgers worked out by the invoice screen
+        o.taxLines.forEach((t) => entries.push({ ledger_id: t.ledger_id, debit_amount: r2(t.amount), credit_amount: 0, particulars: t.name }));
+      } else if (isInterState) {
         const ig = findTax(ledgers, true, 'IGST');
         if (!ig) throw new Error('Output IGST ledger not found.');
         entries.push({ ledger_id: ig.id, debit_amount: r2(igst), credit_amount: 0, particulars: ig.name });
@@ -57,7 +59,9 @@
       if (!purchaseLedger) throw new Error('No Purchase ledger found to reverse the purchase against.');
       entries.push({ ledger_id: partyLedgerId, debit_amount: r2(grandTotal), credit_amount: 0, particulars: party ? party.name : '' });
       entries.push({ ledger_id: purchaseLedger.id, debit_amount: 0, credit_amount: r2(subtotal), particulars: purchaseLedger.name });
-      if (isInterState) {
+      if (o.taxLines) {
+        o.taxLines.forEach((t) => entries.push({ ledger_id: t.ledger_id, debit_amount: 0, credit_amount: r2(t.amount), particulars: t.name }));
+      } else if (isInterState) {
         const ig = findTax(ledgers, false, 'IGST');
         if (!ig) throw new Error('Input IGST ledger not found.');
         entries.push({ ledger_id: ig.id, debit_amount: 0, credit_amount: r2(igst), particulars: ig.name });
