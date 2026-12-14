@@ -24,6 +24,10 @@ router.get('/template', read, async (req, res) => {
   try { xlsx(res, 'RRE-Ledger-Import-Template.xlsx', await imp.templateBuffer()); }
   catch (err) { res.status(500).json({ success: false, error: err.message }); }
 });
+router.get('/gstin-sheet', read, async (req, res) => {
+  try { xlsx(res, 'RRE-Parties-Without-GSTIN.xlsx', await imp.gstinSheetBuffer()); }
+  catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
 router.post('/parse', write, handle((req) => {
   const b64 = String((req.body && req.body.content_base64) || '');
   if (!b64) { const e = new Error('No file was received.'); e.status = 400; throw e; }

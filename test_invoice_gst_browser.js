@@ -140,7 +140,7 @@ async function main() {
   assert(await ev("!!document.querySelector('#rre-ac-drop mark')"), 'the matching characters are highlighted');
   await typeIn('#ig-gstin', '29AAACK');
   await key('Enter', 'Enter', 13);
-  assert((await val('#v-party-ledger')) === String(bravo) && (await val('#ig-gstin')) === gstin('29', 2) && (await val('#ig-state')) === 'Karnataka' && (await val('#ig-statecode')) === '29' && (await val('#ig-billing')) === 'Bravo Traders Road' && (await val('#ig-regtype')) === 'Regular', 'Enter fills party, GSTIN, state, code, address and type');
+  assert((await val('#v-party-ledger')) === String(bravo) && (await val('#ig-gstin')) === gstin('29', 2) && (await val('#ig-state')) === 'Karnataka' && (await val('#ig-statecode')) === '29' && (await val('#ig-billing')) === 'Bravo Traders Road' && !(await ev("!!document.querySelector('#ig-regtype, #m-ledger-regtype')")), 'Enter fills party, GSTIN, state, code and address (no registration type box)');
   assert((await options()) === null && (await vouchers()).every((v) => v.party_ledger_id !== bravo), 'the list closes and Enter does not save the voucher');
   for (const [code, name] of [['27', 'Charlie Mart'], ['07', 'Delta Stores'], ['36', 'Echo Systems']]) {
     await typeIn('#ig-gstin', code);
@@ -179,7 +179,20 @@ async function main() {
   assert((await options())[0].includes('Andhra Pradesh (old code)'), 'state search by historical code');
   await typeIn('#ig-state', 'guj'); await key('Enter', 'Enter', 13);
   assert((await val('#ig-state')) === 'Gujarat' && (await val('#ig-statecode')) === '24', 'state search by name, chosen with Enter');
+  // picking a state by hand offers that state's saved registrations
   await party(walkin);
+  await typeIn('#ig-state', 'karna'); await key('Enter', 'Enter', 13); await wait(200);
+  o = await options();
+  assert(o && o.length >= 2 && o.every((x) => x.startsWith('29')), 'choosing a state lists its saved GSTINs', JSON.stringify(o));
+  await ev("document.getElementById('ig-state').focus(); true"); await wait(150);
+  assert((await options()).length === 40, 'entering a filled state box shows every state');
+  await typeIn('#ig-state', 'sikk'); await key('Enter', 'Enter', 13); await wait(200);
+  assert((await options()).length === 0 && /No saved GSTIN .* Sikkim/.test(await text('#rre-ac-drop')), 'a state with none says so', await text('#rre-ac-drop'));
+  // UIN
+  const uin = '2917UNO00002UNF';
+  await set('#ig-gstin', uin); await wait(150);
+  assert((await val('#ig-statecode')) === '29' && /Valid UIN format/.test(await text('#inv-gst-panel .gstin-msg')), 'a UIN is accepted and gives its state', await text('#inv-gst-panel .gstin-msg'));
+  await party(alpha); await party(walkin);
   await set('#ig-gstin', gstin('27', 9)); await wait(150);
   assert((await val('#ig-state')) === 'Maharashtra' && (await val('#ig-statecode')) === '27', 'the state follows a typed GSTIN');
 
@@ -271,9 +284,8 @@ async function main() {
   await set('#ig-statecode', '27'); await wait(150);
   assert(is(await totals(), { igst: 180 }) && (await val('#ig-state')) === 'Maharashtra', 'editing the state code recalculates');
   await party(vUn); await line(1, i18, 1, 1000);
-  assert(is(await totals(), { cgst: 0, igst: 0, total: 1000 }), 'an unregistered supplier charges no GST', JSON.stringify(await totals()));
-  await set('#ig-treatment', 'intra'); await wait(100);
-  assert(is(await totals(), { cgst: 90, total: 1180 }), 'which can be overridden');
+  await set('#ig-treatment', 'none'); await wait(100);
+  assert(is(await totals(), { cgst: 0, igst: 0, total: 1000 }), 'a supplier who charges no GST: "No GST"', JSON.stringify(await totals()));
 
   // ---------------------------------------------------------------- credit note
   await open('Credit Note');
@@ -298,6 +310,21 @@ async function main() {
   await set('#ig-gstin', gstin('29', 2)); await wait(150);
   await click('#ig-new-party'); await wait(500);
   assert((await val('#v-party-ledger')) === String(bravo) && !(await shown('#createLedgerModal')), 'a GSTIN already saved is used instead of creating a duplicate');
+
+  // ---------------------------------------------------------------- filling GSTINs in bulk
+  const download = await new Promise((resolve) => { http.get(base + '/api/ledger-import/gstin-sheet', { headers: { Authorization: 'Bearer ' + admin } }, (res) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => resolve(Buffer.concat(b))); }); });
+  const XLSX = require('xlsx');
+  const sheet = XLSX.utils.sheet_to_json(XLSX.read(download, { type: 'buffer' }).Sheets.Ledgers, { header: 1, defval: '' });
+  const names = sheet.slice(1).map((r) => r[0]);
+  assert(names.includes('Walkin Unreg') && names.includes('Vendor Small') && !names.includes('Bravo Traders'), 'the sheet lists only parties without a GSTIN', names.join());
+  const gcol = sheet[0].indexOf('GSTIN');
+  const filled = sheet.map((r) => (r[0] === 'Vendor Small' ? r.map((c, i) => (i === gcol ? gstin('32', 11) : c)) : r));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filled), 'Ledgers');
+  const parsed = (await api('POST', '/api/ledger-import/parse', admin, { filename: 'p.xlsx', content_base64: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }).toString('base64') })).data;
+  const rows = parsed.rows.map((r) => { const o = { row: r.row, action: 'update' }; parsed.headers.forEach((h, i) => { if (h.field) o[h.field] = r.cells[i]; }); return o; });
+  const done = await api('POST', '/api/ledger-import/commit', admin, { rows });
+  const after = (await q('/api/masters/ledgers')).find((l) => l.id === vUn);
+  assert(done.success && after.gstin === gstin('32', 11) && after.state_code === '32' && after.opening_balance === 0, 'uploading the filled sheet puts the GSTIN and state on the existing ledger', JSON.stringify([done.error || done.data.summary, after.gstin, after.state_code]));
 
   // ---------------------------------------------------------------- print and permissions
   const html = await new Promise((resolve) => { const r = http.request(base + '/api/print/voucher/' + first.id + '/preview', { method: 'POST', headers: { Authorization: 'Bearer ' + admin } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve(b)); }); r.end(); });

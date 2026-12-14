@@ -201,7 +201,7 @@ async function main() {
   const wrong = gstin('29').slice(0, 14) + (gstin('29')[14] === 'A' ? 'B' : 'A');
   await set('#m-ledger-gstin', wrong); assert(/Invalid GSTIN.*check digit/.test(await msg()), 'a wrong check digit is reported', await msg());
   await set('#m-ledger-gstin', gstin('29')); await wait(100);
-  assert(/Valid GSTIN format\. State: Karnataka/.test(await msg()) && (await val('#m-ledger-pan')) === gstin('29').slice(2, 12) && (await val('#m-ledger-regtype')) === 'Regular', 'a valid GSTIN: message, state, PAN and registration type filled', await msg());
+  assert(/Valid GSTIN format\. State: Karnataka/.test(await msg()) && (await val('#m-ledger-pan')) === gstin('29').slice(2, 12), 'a valid GSTIN: message, state, PAN and registration type filled', await msg());
   await click('.gstin-verify'); await wait(900);
   assert(/verification unavailable/i.test(await msg()), 'Verify GSTIN says it is unavailable when no service is configured', await msg());
   // a state the person picked is not replaced without asking

@@ -3340,7 +3340,7 @@ function closeModal(id) {
 
 // The extra ledger-form fields: [element id, ledger column]
 const LEDGER_EXTRA_FIELDS = [['m-ledger-pan', 'pan'], ['m-ledger-creditperiod', 'credit_period'], ['m-ledger-phone', 'phone'], ['m-ledger-email', 'email'], ['m-ledger-address', 'address'],
-  ['m-ledger-country', 'country'], ['m-ledger-regtype', 'gst_registration_type'], ['m-ledger-bankname', 'bank_name'], ['m-ledger-bankacc', 'bank_account_no'], ['m-ledger-ifsc', 'bank_ifsc']];
+  ['m-ledger-country', 'country'], ['m-ledger-bankname', 'bank_name'], ['m-ledger-bankacc', 'bank_account_no'], ['m-ledger-ifsc', 'bank_ifsc']];
 const ledgerExtraValues = () => Object.fromEntries(LEDGER_EXTRA_FIELDS.map(([i, k]) => [k, (document.getElementById(i) || {}).value || '']));
 
 // ---- Gateway > Alter > Ledgers: every ledger of the company, searchable; picking one opens it for ALTERATION (the editable form, saved with PUT)

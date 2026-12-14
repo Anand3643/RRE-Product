@@ -116,7 +116,7 @@
     return `<div class="space-y-3">
       <div class="flex flex-wrap justify-between items-center gap-2">
         <p class="text-slate-600 max-w-2xl">Upload an Excel (.xlsx, .xls) or CSV file with one ledger per row. You will see every row, with its checks, <b>before anything is saved</b>.</p>
-        <button type="button" id="li-template" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">⬇ Download Excel template</button>
+        <span class="flex gap-2"><button type="button" id="li-gstinsheet" title="Your customers and suppliers that have no GSTIN: fill the GSTIN column, upload, choose Update all existing" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">⬇ Parties without GSTIN</button><button type="button" id="li-template" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">⬇ Download Excel template</button></span>
       </div>
       <div id="li-drop" class="border-2 border-dashed border-slate-300 rounded-lg p-10 text-center cursor-pointer hover:bg-slate-50" tabindex="0">
         <div class="text-3xl">📄</div>
@@ -188,7 +188,7 @@
     const gOpts = '<option value="">Choose a group…</option>' + S.groups.slice().sort((a, b) => a.name.localeCompare(b.name)).map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
     return `<div class="space-y-3">
       <div class="flex flex-wrap justify-between items-center gap-2"><div><b>${esc(S.file)}</b> · sheet ${esc(S.parsed.sheet)} · ${c.excel} row(s) read</div>
-        <div class="flex gap-2"><button type="button" id="li-template" class="px-2.5 py-1 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">⬇ Template</button><button type="button" id="li-restart" class="px-2.5 py-1 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Choose another file</button></div></div>
+        <div class="flex gap-2">${c.duplicate ? '<button type="button" id="li-updateall" class="px-2.5 py-1 rounded border border-amber-300 bg-amber-50 font-bold text-amber-900 hover:bg-amber-100">Update all existing</button>' : ''}<button type="button" id="li-template" class="px-2.5 py-1 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">⬇ Template</button><button type="button" id="li-restart" class="px-2.5 py-1 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Choose another file</button></div></div>
       ${mapping}
       <div class="flex flex-wrap items-end gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2">
         <label class="flex flex-col gap-0.5 grow max-w-xs"><span class="font-bold text-slate-700">Search</span><input id="li-q" type="search" value="${esc(S.q)}" placeholder="Name, group, GSTIN, phone, problem…" class="border border-slate-300 rounded p-1.5 bg-white"></label>
@@ -262,6 +262,8 @@
     const t = e.target;
     if (t.closest('#li-x') || t.closest('#li-done')) return close(t.closest('#li-done') ? true : false);
     if (t.closest('#li-drop') && !t.closest('#li-file')) { $('li-file').click(); return; }
+    if (t.closest('#li-gstinsheet')) { try { download(await api('/ledger-import/gstin-sheet', { blob: true }), 'RRE-Parties-Without-GSTIN.xlsx'); } catch (er) { say(er.message, true); } return; }
+    if (t.closest('#li-updateall')) { S.records.forEach((r) => { if (r._v && r._v.status === 'duplicate' && r._v.duplicate.kind === 'existing') { r.dupAction = 'update'; r.selected = true; } }); return render(); }
     if (t.closest('#li-template')) { try { download(await api('/ledger-import/template', { blob: true }), 'RRE-Ledger-Import-Template.xlsx'); } catch (er) { say(er.message, true); } return; }
     if (t.closest('#li-restart') || t.closest('#li-again')) { if (t.closest('#li-restart') && S.records.length && !confirm('Discard this preview and choose another file?')) return; S = fresh(); render(); return; }
     const ed = t.closest('[data-edit]'); if (ed) return editRow(parseInt(ed.dataset.edit, 10));
