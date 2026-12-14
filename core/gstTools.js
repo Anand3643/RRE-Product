@@ -45,6 +45,10 @@ function validateGstin(input) {
   const formatOk = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g);
   add('Format (SS + PAN + entity + Z + check)', formatOk, formatOk ? 'ok' : 'does not match the GSTIN pattern');
   const state = g.slice(0, 2);
+  // UIN (UN bodies, embassies): state, year, country, serial, "UN"/"ON", last character. No PAN inside, no published check digit.
+  if (/^\d{4}[A-Z]{3}\d{5}[UO]N[0-9A-Z]$/.test(g) && STATE_NAMES[state]) {
+    return { gstin: g, valid: true, uin: true, state: STATE_NAMES[state], pan: null, checks: [{ name: 'UIN format', ok: true, detail: 'ok' }], note: 'Format check only (UIN). Registration status must be confirmed on the GST portal.' };
+  }
   const stateOk = !!STATE_NAMES[state];
   add('State code', stateOk, stateOk ? `${state} = ${STATE_NAMES[state]}` : `"${state}" is not a valid GST state code`);
   const pan = g.slice(2, 12);

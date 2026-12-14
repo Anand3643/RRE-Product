@@ -316,6 +316,22 @@ async function templateBuffer() {
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 }
 
+/** The customers and suppliers that have no GSTIN yet, in the import layout: fill the GSTIN column, upload, choose "Update existing". */
+async function gstinSheetBuffer() {
+  const rows = await all(`WITH RECURSIVE party(id) AS (
+      SELECT id FROM account_groups WHERE name IN ('Sundry Debtors','Sundry Creditors')
+      UNION ALL SELECT c.id FROM account_groups c JOIN party p ON c.parent_id = p.id)
+    SELECT l.name, g.name AS group_name FROM ledgers l JOIN account_groups g ON g.id = l.group_id
+    WHERE l.group_id IN (SELECT id FROM party) AND (l.gstin IS NULL OR TRIM(l.gstin) = '') ORDER BY g.name, l.name`);
+  const col = (key) => FIELDS.findIndex((f) => f[0] === key);
+  const body = rows.map((r) => { const line = FIELDS.map(() => ''); line[col('name')] = safeCell(r.name); line[col('group')] = safeCell(r.group_name); return line; });
+  const ws = XLSX.utils.aoa_to_sheet([FIELDS.map((f) => f[1]), ...body]);
+  ws['!cols'] = FIELDS.map((f) => ({ wch: f[0] === 'name' ? 40 : f[0] === 'gstin' ? 20 : Math.max(14, f[1].length + 4) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Ledgers');
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+}
+
 function reportBuffer(report) {
   const rows = Array.isArray(report && report.rows) ? report.rows : [];
   const s = (report && report.summary) || {};
@@ -330,4 +346,4 @@ function reportBuffer(report) {
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 }
 
-module.exports = { parse, validate, commit, templateBuffer, reportBuffer, FIELDS, FIELD_KEYS, MAX_ROWS };
+module.exports = { parse, validate, commit, templateBuffer, gstinSheetBuffer, reportBuffer, FIELDS, FIELD_KEYS, MAX_ROWS };

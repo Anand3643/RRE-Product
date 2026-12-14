@@ -34,6 +34,8 @@
     if (g.length < 15) return { ...out, status: 'incomplete', message: `${out.state ? `State: ${out.state}. ` : ''}GSTIN incomplete (${g.length} of 15 characters).` };
     const fail = (why) => ({ ...out, status: 'invalid', message: `Invalid GSTIN: ${why}.` });
     if (g.length > 15) return fail('it must be 15 characters');
+    // UIN (UN bodies, embassies): state, year, country, serial, "UN"/"ON", last character. No PAN inside, no published check digit.
+    if (/^\d{4}[A-Z]{3}\d{5}[UO]N[0-9A-Z]$/.test(g)) return { ...out, status: 'valid', message: `Valid UIN format. State: ${out.state}.` };
     const pan = g.slice(2, 12);
     if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan) || !'ABCFGHLJPTK'.includes(pan[3])) return fail('characters 3 to 12 are not a PAN');
     if (!/^[1-9A-Z]Z[0-9A-Z]$/.test(g.slice(12))) return fail('the registration number / "Z" part is wrong');
@@ -53,8 +55,7 @@
       stateCode: find(s, '[name="state_code"], [name="company_state_code"], #alt-company-state-code, #co-state-code'),
       pan: find(s, '#m-ledger-pan, [name="pan"], [name="company_pan"], #alt-company-pan, #co-pan'),
       name: find(s, '#m-ledger-name, [name="name"], #qe-customer'),
-      address: find(s, '#m-ledger-address, [name="address"], #qe-address'),
-      regType: find(s, '#m-ledger-regtype')
+      address: find(s, '#m-ledger-address, [name="address"], #qe-address')
     };
   }
   const codeOfOption = (o) => (o ? (o.value.split('|')[1] || o.value) : '');
@@ -120,7 +121,6 @@
     const f = fields(el);
     const fill = (field, value) => { if (field && value && !field.value.trim()) { field.value = value; fire(field); } };
     fill(f.name, d.trade_name || d.legal_name); fill(f.address, d.address); // only into empty boxes
-    if (f.regType && d.registration_type && /composition/i.test(d.registration_type)) { f.regType.value = 'Composition'; fire(f.regType); }
   }
 
   function detect(el) {
@@ -129,8 +129,7 @@
     const f = fields(el);
     if (r.code) applyState(el, f, r);
     if (r.status === 'valid') {
-      if (f.pan && !f.pan.value.trim()) { f.pan.value = r.pan; fire(f.pan); }
-      if (f.regType && !f.regType.value) { f.regType.value = 'Regular'; fire(f.regType); }
+      if (r.pan && f.pan && !f.pan.value.trim()) { f.pan.value = r.pan; fire(f.pan); }
     }
     show(el, r.status, r.message, r.status === 'valid');
   }

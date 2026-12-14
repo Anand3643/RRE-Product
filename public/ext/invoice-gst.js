@@ -1,6 +1,6 @@
 /**
  * RRE Tally — GST on the Sales / Purchase invoice (and their Credit / Debit Notes):
- *  - editable GST details of this invoice (name, GSTIN, state, addresses, place of supply, registration type, treatment),
+ *  - editable GST details of this invoice (name, GSTIN, state, addresses, place of supply, treatment),
  *  - GSTIN / business-name suggestions from the SAVED customers or suppliers, and a searchable state list,
  *  - a GST rate, cess and (optional) taxable value per stock line, rate-wise CGST / SGST / IGST, editable tax amounts.
  * Treatment comes from the supplier's state against the PLACE OF SUPPLY (not from the GSTIN digits alone), and can be chosen.
@@ -27,17 +27,20 @@
 
   // ------------------------------------------------------------------ one suggestion list, shared by the GSTIN, name and state boxes
   let drop = null, owner = null, items = [], sel = 0;
-  function place() { // under its box, wherever the page has scrolled to
+  function place() { // under its box (above it when there is more room), never past the edge of the window
     if (!owner || !drop || drop.hidden) return;
     const r = owner.getBoundingClientRect(), w = Math.max(r.width, 340);
-    drop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`; drop.style.top = `${r.bottom + 2}px`; drop.style.width = `${w}px`;
+    const below = window.innerHeight - r.bottom - 10, above = r.top - 10, up = below < 260 && above > below;
+    drop.style.maxHeight = `${Math.max(120, Math.min(up ? above : below, window.innerHeight * 0.6))}px`;
+    drop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`; drop.style.width = `${w}px`;
+    drop.style.top = `${up ? r.top - drop.offsetHeight - 2 : r.bottom + 2}px`;
   }
   function closeDrop() { if (drop) drop.hidden = true; owner = null; }
   function ensureDrop() {
     if (drop) return drop;
     drop = document.createElement('div'); drop.id = 'rre-ac-drop'; drop.hidden = true; drop.setAttribute('role', 'listbox');
     drop.className = 'fixed bg-white border border-slate-300 rounded shadow-2xl overflow-y-auto text-xs';
-    drop.style.zIndex = '60'; drop.style.maxHeight = '40vh';
+    drop.style.zIndex = '60';
     document.body.appendChild(drop);
     window.addEventListener('scroll', place, true); window.addEventListener('resize', place);
     drop.addEventListener('mousedown', (e) => e.preventDefault()); // the box keeps the focus
@@ -49,23 +52,25 @@
     return i < 0 ? esc(t) : `${esc(t.slice(0, i))}<mark class="bg-yellow-200">${esc(t.slice(i, i + q.length))}</mark>${esc(t.slice(i + q.length))}`;
   };
   function draw() {
-    drop.innerHTML = items.length ? items.map((it, i) => `<div role="option" data-i="${i}" class="px-2 py-1.5 cursor-pointer border-b border-slate-100 ${i === sel ? 'bg-blue-100' : 'hover:bg-blue-50'}">${it.html}</div>`).join('') : `<div class="px-2 py-2 text-slate-500">${esc(drop.dataset.empty || 'No match')}</div>`;
-    const cur = drop.querySelector('.bg-blue-100'); if (cur) cur.scrollIntoView({ block: 'nearest' });
+    drop.innerHTML = items.length ? items.map((it, i) => `<div role="option" data-i="${i}" ${it.current ? 'data-current' : ''} class="px-2 py-1.5 cursor-pointer border-b border-slate-100 ${i === sel ? 'bg-blue-100' : 'hover:bg-blue-50'}">${it.html}</div>`).join('') : `<div class="px-2 py-2 text-slate-500">${esc(drop.dataset.empty || 'No match')}</div>`;
+    const cur = drop.querySelector('.bg-blue-100') || drop.querySelector('[data-current]'); if (cur) cur.scrollIntoView({ block: 'nearest' });
   }
   function choose(i) { const it = items[i]; const input = owner; closeDrop(); if (it && input) it.pick(); }
   function attach(input, getItems, empty) {
-    const open = () => {
-      ensureDrop(); owner = input; drop.dataset.empty = empty; items = getItems(input.value.trim()); sel = 0; draw();
+    const open = (typed) => { // typed === false: just entered, so everything is offered and Enter picks nothing by itself
+      ensureDrop(); owner = input; drop.dataset.empty = typeof empty === 'function' ? empty() : empty;
+      items = getItems(typed ? input.value.trim() : ''); sel = typed ? 0 : -1; draw();
       drop.hidden = false; place();
+      const cur = drop.querySelector('[data-current]'); if (cur) cur.scrollIntoView({ block: 'nearest' });
     };
     input.setAttribute('autocomplete', 'off');
-    input.addEventListener('input', (e) => { if (e.isTrusted || document.activeElement === input) open(); });
-    input.addEventListener('focus', open);
+    input.addEventListener('input', (e) => { if (e.isTrusted || document.activeElement === input) open(true); });
+    input.addEventListener('focus', () => { selectAll.call(input); open(false); });
     input.addEventListener('blur', () => setTimeout(() => { if (owner === input && document.activeElement !== input) closeDrop(); }, 150));
     input.addEventListener('keydown', (e) => {
       if (owner !== input || !drop || drop.hidden) return;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); if (items.length) { sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; draw(); } }
-      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); choose(sel); } // never saves the voucher
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); if (items.length) { sel = sel < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; draw(); } }
+      else if (e.key === 'Enter') { if (sel < 0) { closeDrop(); return; } e.preventDefault(); e.stopPropagation(); choose(sel); } // never saves the voucher
       else if (e.key === 'Tab') closeDrop();
     });
   }
@@ -74,7 +79,9 @@
   function partyItems(q, byName) {
     const allowed = typeof partyLedgers === 'function' ? partyLedgers(type()) : ledgers();
     const n = q.toLowerCase(), g = q.toUpperCase().replace(/\s+/g, '');
+    const state = !q && !byName && touched.state ? val('ig-statecode') : ''; // a state picked by hand: its registrations
     return allowed
+      .filter((l) => !state || String(l.gstin || '').startsWith(state))
       .filter((l) => (byName ? l.name.toLowerCase().includes(n) : (!q ? !!l.gstin : String(l.gstin || '').toUpperCase().includes(g) || l.name.toLowerCase().includes(n))))
       .sort((a, b) => (String(b.gstin || '').toUpperCase().startsWith(g) - String(a.gstin || '').toUpperCase().startsWith(g)) || a.name.localeCompare(b.name))
       .slice(0, 30)
@@ -87,7 +94,13 @@
     const n = q.toLowerCase().replace(/\s*\(\d+\)\s*$/, '');
     return Object.keys(states()).sort()
       .filter((c) => !n || c.startsWith(n) || states()[c].toLowerCase().includes(n) || (ABBR[c] || '').toLowerCase() === n)
-      .map((c) => ({ html: `<span class="font-mono font-bold">${c}</span> ${mark(states()[c], n)} <span class="text-slate-400">${ABBR[c] || ''}</span>`, pick: () => apply(c) }));
+      .map((c) => ({ current: states()[c] === val('ig-state'), html: `<span class="font-mono font-bold">${c}</span> ${mark(states()[c], n)} <span class="text-slate-400">${ABBR[c] || ''}</span>`, pick: () => apply(c) }));
+  }
+
+  function noGstin() {
+    const all = typeof partyLedgers === 'function' ? partyLedgers(type()) : ledgers();
+    const where = touched.state && val('ig-state') ? ` in ${val('ig-state')}` : '';
+    return `No saved GSTIN / UIN${where} matches (${all.filter((l) => l.gstin).length} of ${all.length} saved parties have one). Type it in full, then “Save to ledger”. To fill many at once: Import Ledgers → “Parties without GSTIN”.`;
   }
 
   // ------------------------------------------------------------------ the panel
@@ -106,8 +119,7 @@
         <button type="button" id="ig-new-party" class="text-emerald-700 font-semibold hover:underline">+ New party with these details</button></span></div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         ${field('ig-name', 'Name on invoice', 'maxlength="200"')}
-        <div><label class="block font-bold text-slate-700 mb-0.5" for="ig-gstin">GSTIN</label><input id="ig-gstin" class="${box} font-mono uppercase" maxlength="15" placeholder="Type GSTIN or name…"></div>
-        <label class="block"><span class="block font-bold text-slate-700 mb-0.5">GST registration type</span><select id="ig-regtype" class="${box}"><option value="">— not specified —</option><option>Regular</option><option>Composition</option><option>Unregistered</option><option>Consumer</option></select></label>
+        <div><label class="block font-bold text-slate-700 mb-0.5" for="ig-gstin">GSTIN / UIN</label><input id="ig-gstin" class="${box} font-mono uppercase" maxlength="15" placeholder="Type GSTIN or name…"></div>
         ${field('ig-state', 'State', 'placeholder="Name, code or TN, KA…"')}
         ${field('ig-statecode', 'State code', 'maxlength="2" inputmode="numeric"')}
         ${field('ig-pos', 'Place of supply', 'placeholder="Name, code or TN, KA…"')}
@@ -118,9 +130,9 @@
       </div>`;
     host.insertBefore(p, host.firstChild);
     const gst = $('ig-gstin');
-    attach(gst, (q) => partyItems(q, false), 'No saved GSTIN matches. Type it in full to use it, then “Save to ledger” or “+ New party”.');
+    attach(gst, (q) => partyItems(q, false), noGstin);
     attach($('ig-name'), (q) => partyItems(q, true), 'Not a saved party: the name is used on this invoice only.');
-    attach($('ig-state'), (q) => stateItems(q, (c) => { setState(c); touched.state = true; recalc(); }), 'No such state');
+    attach($('ig-state'), (q) => stateItems(q, (c) => { setState(c); touched.state = true; recalc(); if (!val('ig-gstin').startsWith(c)) setTimeout(() => $('ig-gstin').focus(), 0); }), 'No such state'); // then that state's GSTINs
     attach($('ig-pos'), (q) => stateItems(q, (c) => { setPos(c); touched.pos = true; recalc(); }), 'No such state');
     gst.addEventListener('input', () => {
       const code = gst.value.trim().slice(0, 2);
@@ -135,7 +147,6 @@
       touched[id === 'ig-state' ? 'state' : 'pos'] = true; recalc();
     });
     $('ig-treatment').addEventListener('change', () => { touched.treatment = true; recalc(); });
-    $('ig-regtype').addEventListener('change', recalc);
     $('ig-save-ledger').addEventListener('click', saveToLedger);
     $('ig-new-party').addEventListener('click', newParty);
     return p;
@@ -156,7 +167,7 @@
   function fill(d) {
     if (!panel()) return;
     const set = (id, v) => { $(id).value = v || ''; };
-    set('ig-name', d.party_name); set('ig-gstin', d.gstin); set('ig-regtype', d.reg_type); set('ig-billing', d.billing_address); set('ig-shipping', d.shipping_address);
+    set('ig-name', d.party_name); set('ig-gstin', d.gstin); set('ig-billing', d.billing_address); set('ig-shipping', d.shipping_address);
     $('ig-statecode').value = d.state_code || ''; $('ig-state').value = d.state || states()[d.state_code] || '';
     setPos(d.pos_code || (salesSide() ? d.state_code || home() : home()));
     $('ig-treatment').value = d.treatment || 'auto';
@@ -167,7 +178,7 @@
     if (shownParty === (party ? party.id : null)) return;
     shownParty = party ? party.id : null;
     touched = {};
-    fill(party ? { party_name: party.name, gstin: party.gstin, reg_type: party.gst_registration_type, billing_address: party.address, state: party.state, state_code: party.state_code ? String(party.state_code).padStart(2, '0') : '' } : {});
+    fill(party ? { party_name: party.name, gstin: party.gstin, billing_address: party.address, state: party.state, state_code: party.state_code ? String(party.state_code).padStart(2, '0') : '' } : {});
     const lbl = $('ig-name') && $('ig-name').parentElement.querySelector('span'); if (lbl) lbl.textContent = `${partyWord()} name on invoice`;
   }
   function selectParty(id) {
@@ -183,8 +194,6 @@
   function treatment() {
     const chosen = val('ig-treatment') || 'auto';
     if (chosen !== 'auto') return { kind: chosen, why: 'Chosen by hand' };
-    const reg = val('ig-regtype');
-    if (!salesSide() && (reg === 'Unregistered' || reg === 'Composition')) return { kind: 'none', why: `A ${reg.toLowerCase()} supplier charges no GST` };
     const party = currentParty();
     const theirs = val('ig-statecode') || (party && party.state_code) || home();
     const supplier = salesSide() ? home() : String(theirs).padStart(2, '0');
@@ -327,7 +336,7 @@
   function payload(tax) {
     return {
       party_name: val('ig-name'), gstin: val('ig-gstin').toUpperCase(), state: val('ig-state'), state_code: val('ig-statecode'), billing_address: val('ig-billing'),
-      shipping_address: val('ig-shipping'), pos_code: ($('ig-pos') || { dataset: {} }).dataset.code || '', reg_type: val('ig-regtype'), treatment: tax.kind, manual_tax: tax.manual
+      shipping_address: val('ig-shipping'), pos_code: ($('ig-pos') || { dataset: {} }).dataset.code || '', treatment: tax.kind, manual_tax: tax.manual
     };
   }
 
@@ -372,8 +381,8 @@
   async function saveToLedger() {
     const party = currentParty();
     if (!party) { alert(`Choose the ${partyWord().toLowerCase()} first.`); return; }
-    const next = { gstin: val('ig-gstin').toUpperCase(), state: val('ig-state'), state_code: val('ig-statecode'), address: val('ig-billing'), gst_registration_type: val('ig-regtype') };
-    const names = { gstin: 'GSTIN', state: 'State', state_code: 'State code', address: 'Address', gst_registration_type: 'Registration type' };
+    const next = { gstin: val('ig-gstin').toUpperCase(), state: val('ig-state'), state_code: val('ig-statecode'), address: val('ig-billing') };
+    const names = { gstin: 'GSTIN', state: 'State', state_code: 'State code', address: 'Address' };
     const changes = Object.keys(next).filter((k) => next[k] && next[k] !== String(party[k] || ''));
     if (!changes.length) { alert(`${party.name} already has these details.`); return; }
     const other = next.gstin && ledgers().find((l) => l.id !== party.id && String(l.gstin || '').toUpperCase() === next.gstin);
@@ -387,7 +396,7 @@
     alert(`Saved on the ledger "${party.name}".`);
   }
   function newParty() {
-    const d = { name: val('ig-name'), gstin: val('ig-gstin').toUpperCase(), state: val('ig-statecode'), address: val('ig-billing'), reg: val('ig-regtype') };
+    const d = { name: val('ig-name'), gstin: val('ig-gstin').toUpperCase(), state: val('ig-statecode'), address: val('ig-billing') };
     const same = d.gstin && ledgers().find((l) => String(l.gstin || '').toUpperCase() === d.gstin);
     if (same) {
       if (window.confirm(`"${same.name}" already has the GSTIN ${d.gstin}.\n\nUse it on this invoice instead of creating another?`)) { selectParty(same.id); return; }
@@ -400,7 +409,6 @@
       if (group) $('m-ledger-group').value = String(group.id);
       set('m-ledger-name', current && d.name === current.name ? '' : d.name); set('m-ledger-address', d.address); set('m-ledger-gstin', d.gstin);
       const o = [...$('m-ledger-state').options].find((x) => x.value.split('|')[1] === d.state); if (o) $('m-ledger-state').value = o.value;
-      if (d.reg) $('m-ledger-regtype').value = d.reg;
     }, 60);
   }
 
