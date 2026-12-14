@@ -222,9 +222,10 @@ async function writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_
         const direction = ['Purchase', 'Credit Note'].includes(voucher_type) ? 'IN' : 'OUT';
         if (item.stock_item_id && qty > 0) {
           await run(
-            `INSERT INTO inventory_entries (voucher_id, stock_item_id, direction, quantity, rate, amount, discount_pct, godown_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [voucherId, item.stock_item_id, direction, qty, rate, amt, parseFloat(item.discount_pct) || 0, item.godown_id || 1]
+            `INSERT INTO inventory_entries (voucher_id, stock_item_id, direction, quantity, rate, amount, discount_pct, godown_id, entry_uom, entry_qty, entry_rate)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT u.symbol FROM stock_items s JOIN units_of_measure u ON u.id = s.uom_id WHERE s.id = ?)), ?, ?)`,
+            [voucherId, item.stock_item_id, direction, qty, rate, amt, parseFloat(item.discount_pct) || 0, item.godown_id || 1,
+              item.entry_uom || null, item.stock_item_id, item.entry_qty != null ? item.entry_qty : qty, item.entry_rate != null ? item.entry_rate : rate]
           );
         }
       }
@@ -248,7 +249,8 @@ async function writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_
 }
 
 async function postVoucher(payload, options = {}) {
-  const { voucher_type, voucher_no, date, reference_no, narration, party_ledger_id, inventory, bill_allocations } = payload;
+  const { voucher_type, voucher_no, date, reference_no, narration, party_ledger_id, bill_allocations } = payload;
+  let { inventory } = payload;
   const { validatedEntries, totalDebit } = validateLines(payload);
   const payMode = normalizePaymentMode(voucher_type, payload.payment_mode);
   const instrument = contraDetails(voucher_type, { mode: payMode, reference: reference_no, instrument_date: payload.instrument_date, bank_name: payload.bank_name, bank_branch: payload.bank_branch });
@@ -266,6 +268,7 @@ async function postVoucher(payload, options = {}) {
     await checkPeriod(vDate);
     await checkLedgers(validatedEntries);
     await checkContra(voucher_type, payload, validatedEntries);
+    inventory = await require('./units').normalizeLines(inventory); // lines typed in another unit become base quantities
     await checkStock(voucher_type, inventory);
 
     if (!voucher_no) await lockKeys(['voucher-no:' + (await numbering.seriesFor(voucher_type, vDate)).key]); // one number series at a time; other series do not wait
@@ -299,7 +302,7 @@ async function snapshotOf(id) {
   return {
     voucher: await get('SELECT * FROM vouchers WHERE id = ?', [id]),
     entries: await all('SELECT ledger_id, entry_type, debit_amount, credit_amount, particulars, cost_centre_id FROM ledger_entries WHERE voucher_id = ? ORDER BY id', [id]),
-    inventory: await all('SELECT stock_item_id, direction, quantity, rate, amount, discount_pct, godown_id FROM inventory_entries WHERE voucher_id = ? ORDER BY id', [id]),
+    inventory: await all('SELECT stock_item_id, direction, quantity, rate, amount, discount_pct, godown_id, entry_uom, entry_qty, entry_rate FROM inventory_entries WHERE voucher_id = ? ORDER BY id', [id]),
     bill_allocations: await all('SELECT ledger_id, bill_type, bill_ref, amount, due_date FROM bill_allocations WHERE voucher_id = ? ORDER BY id', [id])
   };
 }
@@ -365,7 +368,7 @@ async function alterVoucher(id, payload, { user = null, ip = null } = {}) {
     // out with the old lines (and their pending bank-reconciliation items) ...
     await run('DELETE FROM bank_reconciliation WHERE ledger_entry_id IN (SELECT id FROM ledger_entries WHERE voucher_id = ?)', [id]);
     await run('DELETE FROM ledger_entries WHERE voucher_id = ?', [id]);
-    const inventory = payload.inventory === undefined ? undefined : (Array.isArray(payload.inventory) ? payload.inventory : []);
+    const inventory = payload.inventory === undefined ? undefined : await require('./units').normalizeLines(Array.isArray(payload.inventory) ? payload.inventory : []);
     if (inventory !== undefined) await run('DELETE FROM inventory_entries WHERE voucher_id = ?', [id]);
     if (bills !== undefined) await run('DELETE FROM bill_allocations WHERE voucher_id = ?', [id]);
     await checkStock(v.voucher_type, inventory, inventory !== undefined ? oldItemIds : []); // check both removed inward stock and new outward stock
@@ -410,7 +413,7 @@ async function reverseVoucher(id, { date, narration, userId } = {}) {
       .map((e) => ({ ledger_id: e.ledger_id, debit_amount: e.credit_amount, credit_amount: e.debit_amount, particulars: e.particulars, cost_centre_id: e.cost_centre_id }));
     const type = REVERSE_TYPE[v.voucher_type] || 'Journal';
     const inventory = REVERSE_TYPE[v.voucher_type]
-      ? (await all('SELECT stock_item_id, quantity, rate, amount, discount_pct, godown_id FROM inventory_entries WHERE voucher_id = ? ORDER BY id', [id]))
+      ? (await all('SELECT stock_item_id, quantity, rate, amount, discount_pct, godown_id, entry_uom, entry_qty, entry_rate FROM inventory_entries WHERE voucher_id = ? ORDER BY id', [id]))
       : [];
     if (!REVERSE_TYPE[v.voucher_type] && (await get('SELECT COUNT(*) AS n FROM inventory_entries WHERE voucher_id = ?', [id])).n > 0) {
       throw new VoucherValidationError(`A ${v.voucher_type} voucher with stock lines cannot be reversed automatically. Post a correcting stock journal.`);

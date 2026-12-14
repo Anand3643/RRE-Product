@@ -16,6 +16,12 @@ router.post('/validate-gstin', guard, (req, res) => {
   res.json({ success: true, data: Array.isArray(req.body?.gstins) ? results : results[0] });
 });
 
+// registered name / address / status: only from an authorised verification service (core/gstVerify.js); 'unavailable' when none is configured
+router.post('/verify-gstin', requireAuth('canCreateVouchers'), async (req, res) => {
+  try { res.json({ success: true, data: await require('../../core/gstVerify').verifyGstin(req.body?.gstin) }); }
+  catch (err) { res.status(err.status || 500).json({ success: false, error: err.message }); }
+});
+
 router.post('/validate-hsn', guard, (req, res) => {
   res.json({ success: true, data: tools.validateHsn(req.body?.code) });
 });

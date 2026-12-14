@@ -197,9 +197,10 @@ function invoiceFigures(v) {
   const other = rest.filter((e) => !isTax(e) && !isRound(e));
 
   let items; let charges;
-  const stock = v.quoteItems.length ? v.quoteItems : v.inventory;
+  // a stock line typed in another unit (500 g of an item kept in Kg) prints as it was typed; 'No Units' prints no unit
+  const stock = v.quoteItems.length ? v.quoteItems : v.inventory.map((i) => ({ ...i, uom: i.entry_uom || i.uom, quantity: i.entry_qty != null ? i.entry_qty : i.quantity, rate: i.entry_rate != null ? i.entry_rate : i.rate }));
   if (stock.length) {
-    items = stock.map((i) => ({ name: i.item_name, description: i.description || '', hsn: i.hsn_code || '', qty: i.quantity, uom: i.uom || '', rate: i.rate, discount: Number(i.discount_pct) || 0, gstRate: i.gst_rate, amount: round2(i.amount) }));
+    items = stock.map((i) => ({ name: i.item_name, description: i.description || '', hsn: i.hsn_code || '', qty: i.quantity, uom: i.uom && i.uom !== 'N/A' ? i.uom : '', rate: i.rate, discount: Number(i.discount_pct) || 0, gstRate: i.gst_rate, amount: round2(i.amount) }));
     charges = other.filter((e) => !isTrade(e)).map((e) => ({ name: e.ledger_name, amount: val(e) }));
     const posted = round2(other.filter(isTrade).reduce((s, e) => s + val(e), 0));
     const adjust = round2(posted - items.reduce((s, i) => s + i.amount, 0));

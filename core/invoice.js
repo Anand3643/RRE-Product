@@ -43,7 +43,7 @@ async function buildInvoiceHtml(voucherId) {
   if (!v) return null;
   const company = (await get('SELECT * FROM company_info LIMIT 1')) || {};
   const items = await all(`
-    SELECT i.*, s.name AS item_name, s.hsn_code, u.symbol AS uom
+    SELECT i.*, s.name AS item_name, s.hsn_code, COALESCE(i.entry_uom, u.symbol) AS uom, COALESCE(i.entry_qty, i.quantity) AS shown_qty, COALESCE(i.entry_rate, i.rate) AS shown_rate
     FROM inventory_entries i JOIN stock_items s ON i.stock_item_id = s.id JOIN units_of_measure u ON s.uom_id = u.id
     WHERE i.voucher_id = ? ORDER BY i.id`, [voucherId]);
   const entries = await all(`
@@ -59,7 +59,7 @@ async function buildInvoiceHtml(voucherId) {
 
   const itemRows = items.length
     ? items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.item_name)}</td><td>${esc(i.hsn_code)}</td>
-        <td class="r">${i.quantity} ${esc(i.uom)}</td><td class="r">${money(i.rate)}</td>
+        <td class="r">${i.shown_qty} ${esc(i.uom === 'N/A' ? '' : i.uom)}</td><td class="r">${money(i.shown_rate)}</td>
         <td class="r">${i.discount_pct ? i.discount_pct + '%' : ''}</td><td class="r">${money(i.amount)}</td></tr>`).join('')
     : entries.map((e, n) => `<tr><td>${n + 1}</td><td colspan="5">${esc(e.ledger_name)} (${e.entry_type})</td>
         <td class="r">${money(e.debit_amount || e.credit_amount)}</td></tr>`).join('');

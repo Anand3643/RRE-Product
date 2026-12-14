@@ -1506,7 +1506,8 @@ async function commitOnce(id, settings = {}, user) {
       const ensureItem = async (m, { qty = 0, rate = 0 } = {}) => {
         const k = norm(m.name); if (madeItems.has(k)) return madeItems.get(k);
         const ex = await get('SELECT id FROM stock_items WHERE LOWER(name) = LOWER(?)', [m.name]); if (ex) { madeItems.set(k, ex.id); return ex.id; }
-        let uom = m.unit ? await get('SELECT id FROM units_of_measure WHERE LOWER(symbol) = LOWER(?) OR LOWER(formal_name) = LOWER(?)', [m.unit, m.unit]) : null;
+        const found = m.unit ? await require('./units').findUnit(m.unit) : null;
+        let uom = found ? { id: found } : null;
         if (!uom && m.unit) { const u = await run('INSERT INTO units_of_measure (symbol, formal_name, decimal_places) VALUES (?, ?, 2)', [m.unit.toUpperCase().slice(0, 10), m.unit]); uom = { id: u.lastID }; }
         if (!uom) uom = (await get("SELECT id FROM units_of_measure WHERE UPPER(symbol) IN ('NOS', 'PCS') ORDER BY id LIMIT 1")) || (await get('SELECT id FROM units_of_measure ORDER BY id LIMIT 1'));
         const grp = (await get("SELECT id FROM stock_groups WHERE name = 'Imported Items'")) || { id: (await run("INSERT INTO stock_groups (name) VALUES ('Imported Items')")).lastID };

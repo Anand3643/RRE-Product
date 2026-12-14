@@ -41,6 +41,9 @@ router.post('/categories', write, handle((req) => inv.saveCategory(null, req.bod
 router.patch('/categories/:id', write, handle((req) => inv.saveCategory(id(req), req.body || {}, req.user)));
 router.delete('/categories/:id', remove, handle((req) => inv.deleteCategory(id(req), req.user)));
 
+// product-specific alternate units: 1 alternate = factor x the item's own unit
+router.get('/items/:id/units', read, handle((req) => require('../../core/units').unitsForItem(id(req))));
+router.put('/items/:id/units', write, handle((req) => require('../../core/tx').withTransaction(() => require('../../core/units').saveItemUnits(id(req), (req.body || {}).units))));
 router.get('/units', read, handle(() => inv.listUnits()));
 router.post('/units', write, handle((req) => inv.saveUnit(null, req.body || {}, req.user)));
 router.patch('/units/:id', write, handle((req) => inv.saveUnit(id(req), req.body || {}, req.user)));

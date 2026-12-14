@@ -968,7 +968,7 @@ function populateStockDropdowns() {
     itemGroupSelect.innerHTML = appState.stockGroups.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
   }
   if (itemUomSelect && appState.uoms) {
-    itemUomSelect.innerHTML = appState.uoms.map(u => `<option value="${u.id}">${escapeHtml(u.formal_name)} (${escapeHtml(u.symbol)})</option>`).join('');
+    window.RREUnits.fillSelect(itemUomSelect);
   }
 }
 
@@ -1269,7 +1269,8 @@ async function openVoucherForAlter(id) {
         const tr = document.querySelector('#invoice-items-tbody tr:last-child');
         tr.querySelector('.item-select').value = String(it.stock_item_id);
         if (it.godown_id) tr.querySelector('.item-godown').value = String(it.godown_id);
-        tr.querySelector('.item-qty').value = it.quantity; tr.querySelector('.item-rate').value = it.rate; tr.querySelector('.item-disc').value = it.discount_pct || 0;
+        tr.querySelector('.item-qty').value = it.entry_qty != null ? it.entry_qty : it.quantity; tr.querySelector('.item-rate').value = it.entry_rate != null ? it.entry_rate : it.rate; tr.querySelector('.item-disc').value = it.discount_pct || 0;
+        if (window.RREUnits) await window.RREUnits.lineUnits(tr, it.entry_uom);
       }
       recalculateInvoiceTaxes();
       const bill = (v.bill_allocations || [])[0];
@@ -1489,7 +1490,7 @@ function handlePartyChange() {
     stateEl.textContent = `${party.state || 'Tamil Nadu'} (${party.state_code || '33'})`;
     gstinEl.textContent = party.gstin || 'Unregistered / Consumer';
 
-    const isInterState = (party.state_code && party.state_code !== '33');
+    const isInterState = (party.state_code && party.state_code !== companyStateCode());
     if (isInterState) {
       typeEl.textContent = 'Inter-State (IGST 18%)';
       typeEl.className = 'text-amber-700 font-bold';
@@ -1529,7 +1530,8 @@ function addInvoiceItemRow() {
       </select>
     </td>
     <td class="p-2">
-      <input type="number" step="1" value="1" min="1" oninput="recalculateInvoiceTaxes()" class="w-full border border-slate-300 rounded p-1 text-center font-mono item-qty">
+      <div class="flex gap-1"><input type="number" step="any" value="1" min="0" oninput="recalculateInvoiceTaxes()" class="w-full min-w-0 border border-slate-300 rounded p-1 text-center font-mono item-qty">
+        <select onchange="RREUnits.lineUnitChanged(this)" class="border border-slate-300 rounded p-1 bg-white font-semibold item-uom" aria-label="Unit"></select></div>
     </td>
     <td class="p-2">
       <input type="number" step="0.01" value="${initialRate}" oninput="recalculateInvoiceTaxes()" class="w-full border border-slate-300 rounded p-1 text-right font-mono item-rate">
@@ -1546,6 +1548,7 @@ function addInvoiceItemRow() {
   `;
 
   tbody.appendChild(tr);
+  if (window.RREUnits) window.RREUnits.lineUnits(tr);
   recalculateInvoiceTaxes();
 }
 
@@ -1557,6 +1560,7 @@ function updateRowItemRate(selectEl) {
   const rateInput = tr.querySelector('.item-rate');
   const rate = parseFloat(selectedOption.getAttribute('data-rate')) || 0;
   rateInput.value = rate;
+  if (window.RREUnits) window.RREUnits.lineUnits(tr); // the item's own unit again: the rate above is per that unit
   recalculateInvoiceTaxes();
 }
 
@@ -1588,7 +1592,7 @@ function recalculateInvoiceTaxes() {
   // Determine GST type based on party state
   const partySelect = document.getElementById('v-party-ledger');
   const party = appState.ledgers.find(l => l.id === parseInt(partySelect.value, 10));
-  const isInterState = party && party.state_code && party.state_code !== '33';
+  const isInterState = party && party.state_code && party.state_code !== companyStateCode();
 
   let cgst = 0;
   let sgst = 0;
@@ -2036,12 +2040,13 @@ async function saveVoucherNow(e) {
         quantity: qty,
         rate,
         discount_pct: disc,
-        amount: lineAmt
+        amount: lineAmt,
+        ...(window.RREUnits ? window.RREUnits.lineEntry(r) : {}) // typed in another unit: the server converts it
       });
     });
 
     const party = appState.ledgers.find(l => l.id === partyLedgerId);
-    const isInterState = party && party.state_code && party.state_code !== '33';
+    const isInterState = party && party.state_code && party.state_code !== companyStateCode();
 
     let cgst = 0, sgst = 0, igst = 0;
     if (isInterState) {
@@ -3377,6 +3382,8 @@ function openModal(id) {
     refreshIcons(m);
     if (id === 'createGroupModal') setTimeout(() => { const n = document.getElementById('m-group-name'); if (n) n.focus(); }, 50);
   }
+  if (id === 'createLedgerModal' && window.RREGstin) window.RREGstin.reset(m); // no state from an earlier use of the form
+  if (id === 'createLedgerModal' && !appState.editingLedger) { const st = document.getElementById('m-ledger-state'); const o = st && [...st.options].find((x) => x.value.split('|')[1] === companyStateCode().padStart(2, '0')); if (o) st.value = o.value; } // a new ledger starts in the company's state
   if (id === 'createLedgerModal' || id === 'createGroupModal') {
     const sel = document.getElementById(id === 'createLedgerModal' ? 'm-ledger-group' : 'm-group-parent');
     if (!appState.groups || !appState.groups.length) {
@@ -3392,6 +3399,7 @@ function openModal(id) {
     } else if (sel && sel.options.length === 0) {
       populateStockDropdowns();
     }
+    if (window.RREUnits) window.RREUnits.prepareItemForm(); // unit search, custom units, product conversions
   }
 }
 
@@ -3405,7 +3413,7 @@ function closeModal(id) {
 
 // The extra ledger-form fields: [element id, ledger column]
 const LEDGER_EXTRA_FIELDS = [['m-ledger-pan', 'pan'], ['m-ledger-creditperiod', 'credit_period'], ['m-ledger-phone', 'phone'], ['m-ledger-email', 'email'], ['m-ledger-address', 'address'],
-  ['m-ledger-country', 'country'], ['m-ledger-bankname', 'bank_name'], ['m-ledger-bankacc', 'bank_account_no'], ['m-ledger-ifsc', 'bank_ifsc']];
+  ['m-ledger-country', 'country'], ['m-ledger-regtype', 'gst_registration_type'], ['m-ledger-bankname', 'bank_name'], ['m-ledger-bankacc', 'bank_account_no'], ['m-ledger-ifsc', 'bank_ifsc']];
 const ledgerExtraValues = () => Object.fromEntries(LEDGER_EXTRA_FIELDS.map(([i, k]) => [k, (document.getElementById(i) || {}).value || '']));
 
 // ---- Gateway > Alter > Ledgers: every ledger of the company, searchable; picking one opens it for ALTERATION (the editable form, saved with PUT)
@@ -3562,7 +3570,7 @@ async function handleSaveStockItem(e) {
     name: String(v('m-item-name') || '').trim(), sku: String(v('m-item-code') || '').trim(),
     category_id: parseInt(v('m-item-group'), 10), uom_id: parseInt(v('m-item-uom'), 10), hsn_code: String(v('m-item-hsn') || '').trim(),
     gst_rate: Number.isFinite(gst) ? gst : 18, // 0% is a real rate
-    standard_price: parseFloat(v('m-item-price')) || 0, standard_cost: parseFloat(v('m-item-cost')) || 0, opening_qty: parseFloat(v('m-item-opqty')) || 0, opening_rate: parseFloat(v('m-item-oprate')) || 0
+    standard_price: parseFloat(v('m-item-price')) || 0, standard_cost: parseFloat(v('m-item-cost')) || 0, opening_qty: parseFloat(v('m-item-opqty')) || 0, alt_units: window.RREUnits ? window.RREUnits.itemFormConversions() : [], opening_rate: parseFloat(v('m-item-oprate')) || 0
   };
   savingStockItem = true;
   try {

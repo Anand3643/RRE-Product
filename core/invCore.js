@@ -160,6 +160,7 @@ async function createItem(b, user) {
     const sku = c.sku || `SKU-${String(r.lastID).padStart(5, '0')}`;
     await run('UPDATE stock_items SET sku = ? WHERE id = ?', [sku, r.lastID]);
     if (b.auto_barcode && !c.barcode) await run('UPDATE stock_items SET barcode = ? WHERE id = ?', [ean13(r.lastID + 200000000000), r.lastID]);
+    if (Array.isArray(b.alt_units) && b.alt_units.length) await require('./units').saveItemUnits(r.lastID, b.alt_units); // product-specific conversions (1 box = 12 ...)
     await logActivity({ user, action: 'INV_ITEM_CREATE', entity: 'stock_item', entityId: r.lastID, details: { name: c.name, sku } });
     return r.lastID;
   }).then((id) => itemDetail(id, user));
@@ -175,8 +176,9 @@ async function updateItem(id, b, user) {
     if (c.barcode && (await get('SELECT id FROM stock_items WHERE barcode = ? AND id != ?', [c.barcode, id]))) throw bad('That barcode is already used by another item.', 409);
     if (c.stock_group_id && !(await get('SELECT id FROM stock_groups WHERE id = ?', [c.stock_group_id]))) throw bad('That category does not exist.');
     if (c.uom_id && c.uom_id !== cur.uom_id && (await get('SELECT COUNT(*) c FROM inventory_entries WHERE stock_item_id = ?', [id])).c > 0) throw bad('The unit cannot be changed once the item has stock movements.', 409);
-    const cols = Object.keys(c); if (!cols.length) throw bad('Nothing to change.');
-    await run(`UPDATE stock_items SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map((k) => c[k]), id]);
+    const cols = Object.keys(c); if (!cols.length && !Array.isArray(b.alt_units)) throw bad('Nothing to change.');
+    if (cols.length) await run(`UPDATE stock_items SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map((k) => c[k]), id]);
+    if (Array.isArray(b.alt_units)) await require('./units').saveItemUnits(id, b.alt_units);
     await logActivity({ user, action: 'INV_ITEM_UPDATE', entity: 'stock_item', entityId: id, details: { fields: cols } });
   }).then(() => itemDetail(id, user));
 }
@@ -202,6 +204,7 @@ async function deleteItem(id, user) {
     if (!cur) throw bad('Item not found.', 404);
     const used = (await get('SELECT COUNT(*) c FROM inventory_entries WHERE stock_item_id = ?', [id])).c;
     if (used || cur.opening_qty > 0) throw bad('An item with stock history cannot be deleted. Archive it instead.', 409);
+    await run('DELETE FROM stock_item_units WHERE stock_item_id = ?', [id]);
     await run('DELETE FROM stock_items WHERE id = ?', [id]);
     await logActivity({ user, action: 'INV_ITEM_DELETE', entity: 'stock_item', entityId: id, details: { name: cur.name } });
   }).then(() => ({ deleted: true }));
@@ -259,6 +262,7 @@ async function deleteUnit(id, user) {
     const u = await get('SELECT id, symbol FROM units_of_measure WHERE id = ?', [id]);
     if (!u) throw bad('Unit not found.', 404);
     if ((await get('SELECT COUNT(*) c FROM stock_items WHERE uom_id = ?', [id])).c) throw bad('This unit is used by items.', 409);
+    if ((await get('SELECT COUNT(*) c FROM stock_item_units WHERE uom_id = ?', [id])).c) throw bad('This unit is used in an item\'s unit conversions.', 409);
     await run('DELETE FROM units_of_measure WHERE id = ?', [id]);
     await logActivity({ user, action: 'INV_UNIT_DELETE', entity: 'uom', entityId: id, details: { symbol: u.symbol } });
   }).then(() => ({ deleted: true }));
