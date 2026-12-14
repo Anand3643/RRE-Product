@@ -122,16 +122,22 @@ async function main() {
   await setF('#m-ledger-name', 'Alter Test Customer Renamed');
   await ev(`document.getElementById('m-ledger-group').value = String(${gSC.id}); true`);
   await setF('#m-ledger-opbal', '2500.50'); await ev("document.getElementById('m-ledger-optype').value = 'Cr'; true");
-  await setF('#m-ledger-address', '12 Mill Road, Coimbatore 641001'); await setF('#m-ledger-gstin', '33AAAAA0000A1Z5');
-  await setF('#m-ledger-pan', 'abcde1234f'); await setF('#m-ledger-phone', '9876543210'); await setF('#m-ledger-email', 'accounts@example.test');
-  await setF('#m-ledger-bankname', 'State Bank of India'); await setF('#m-ledger-bankacc', '123456789012'); await setF('#m-ledger-ifsc', 'sbin0001234');
-  await setF('#m-ledger-creditperiod', '45'); await setF('#m-ledger-desc', 'edited note');
+  assert(!(await ev("!!document.querySelector('#m-ledger-pan, #m-ledger-creditperiod, #m-ledger-phone, #m-ledger-email, #m-ledger-country, #m-ledger-bankname, #m-ledger-bankacc, #m-ledger-ifsc')")), 'the form has no PAN, credit period, contact or bank boxes');
+  // details already on a ledger (imported, or saved earlier) must survive an alteration on the shorter form
+  await api('PUT', '/api/masters/ledgers/' + seed.id, admin, { pan: 'ABCDE1234F', phone: '9876543210', email: 'accounts@example.test', bank_name: 'State Bank of India', bank_account_no: '123456789012', bank_ifsc: 'SBIN0001234', credit_period: 45, address: '12 Mill Road, Coimbatore 641001' });
+  await esc(); await wait(300);
+  await type('#alter-ledgers-search', 'alter test cust'); await wait(300);
+  await click('#alter-ledgers-list .alter-ledger-row'); await wait(700);
+  await setF('#m-ledger-name', 'Alter Test Customer Renamed');
+  await ev(`document.getElementById('m-ledger-group').value = String(${gSC.id}); true`);
+  await setF('#m-ledger-opbal', '2500.50'); await ev("document.getElementById('m-ledger-optype').value = 'Cr'; true");
+  await setF('#m-ledger-gstin', '33AAAAA0000A1Z5'); await setF('#m-ledger-desc', 'edited note');
   await altS(); await wait(900);
   assert((await lastAlert()).includes('altered'), 'Alt+S saves the ledger', await lastAlert());
   const after = (await ledgers()).find((l) => l.id === seed.id);
   assert(after && after.name === 'Alter Test Customer Renamed' && after.group_id === gSC.id && after.opening_balance === 2500.5 && after.opening_balance_type === 'Cr', 'name, group, opening balance and Dr/Cr saved to the SAME record', JSON.stringify(after));
-  assert(after.address === '12 Mill Road, Coimbatore 641001' && after.gstin === '33AAAAA0000A1Z5' && after.pan === 'ABCDE1234F' && after.phone === '9876543210' && after.email === 'accounts@example.test', 'address, GSTIN, PAN, phone and e-mail saved');
-  assert(after.bank_name === 'State Bank of India' && after.bank_account_no === '123456789012' && after.bank_ifsc === 'SBIN0001234' && after.credit_period === 45 && after.description === 'edited note', 'bank details, credit period and note saved');
+  assert(after.address === '12 Mill Road, Coimbatore 641001' && after.gstin === '33AAAAA0000A1Z5' && after.pan === 'ABCDE1234F' && after.phone === '9876543210' && after.email === 'accounts@example.test', 'GSTIN saved; address, PAN, phone and e-mail kept');
+  assert(after.bank_name === 'State Bank of India' && after.bank_account_no === '123456789012' && after.bank_ifsc === 'SBIN0001234' && after.credit_period === 45 && after.description === 'edited note', 'note saved; bank details and credit period kept');
   const now = await ledgers();
   assert(now.length === before.length && !now.some((l) => l.name === 'Alter Test Customer'), 'no duplicate ledger: same count, old name gone');
   assert(await shown('#alterLedgersModal') && !(await shown('#createLedgerModal')), 'after saving, the Alter → Ledgers list is shown again');
@@ -141,16 +147,15 @@ async function main() {
   // reopen
   await type('#alter-ledgers-search', 'renamed'); await wait(300);
   await click('#alter-ledgers-list .alter-ledger-row'); await wait(700);
-  assert((await val('#m-ledger-name')) === 'Alter Test Customer Renamed' && (await val('#m-ledger-pan')) === 'ABCDE1234F' && (await val('#m-ledger-phone')) === '9876543210' && (await val('#m-ledger-bankacc')) === '123456789012' && (await val('#m-ledger-creditperiod')) === '45' && (await val('#m-ledger-address')) === '12 Mill Road, Coimbatore 641001', 'reopening the ledger shows every saved value');
+  assert((await val('#m-ledger-name')) === 'Alter Test Customer Renamed' && (await val('#m-ledger-gstin')) === '33AAAAA0000A1Z5' && (await val('#m-ledger-desc')) === 'edited note', 'reopening the ledger shows the saved values');
   assert((await val('#m-ledger-group')) === String(gSC.id) && (await val('#m-ledger-optype')) === 'Cr', 'group and Dr/Cr are shown as saved');
 
   // validation: duplicate name, bad email, bad group (API + UI)
   await setF('#m-ledger-name', 'Alter Other Ledger'); await altS(); await wait(700);
   assert((await lastAlert()).includes('already exists') && await shown('#createLedgerModal'), 'a duplicate name is refused and the form stays open', await lastAlert());
-  await setF('#m-ledger-name', 'Alter Test Customer Renamed'); await setF('#m-ledger-email', 'not-an-email'); await altS(); await wait(700);
-  // the e-mail input is type text, so the server decides
-  assert((await lastAlert()).includes('valid e-mail'), 'an invalid e-mail is refused', await lastAlert());
-  await setF('#m-ledger-email', 'accounts@example.test');
+  await setF('#m-ledger-name', 'Alter Test Customer Renamed');
+  const badMail = await api('PUT', '/api/masters/ledgers/' + seed.id, admin, { email: 'not-an-email' });
+  assert(badMail.success === false && /valid e-mail/.test(badMail.error), 'an invalid e-mail is refused');
   await esc(); await wait(300);
   const bad = await api('PUT', '/api/masters/ledgers/' + seed.id, admin, { group_id: 999999 });
   assert(bad.success === false && /valid group/.test(bad.error), 'an invalid group is refused by the server', JSON.stringify(bad).slice(0, 200));

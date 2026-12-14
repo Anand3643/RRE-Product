@@ -2303,46 +2303,7 @@
             </select>
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">PAN</label>
-            <input type="text" id="m-ledger-pan" placeholder="ABCDE1234F" maxlength="10" class="w-full border border-slate-300 rounded p-1.5 font-medium">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">Credit Period (days)</label>
-            <input type="text" id="m-ledger-creditperiod" placeholder="30" inputmode="numeric" class="w-full border border-slate-300 rounded p-1.5 font-medium">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">Phone</label>
-            <input type="text" id="m-ledger-phone" placeholder="e.g. 9876543210"  class="w-full border border-slate-300 rounded p-1.5 font-medium">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">E-mail</label>
-            <input type="text" id="m-ledger-email" placeholder="name@example.com"  class="w-full border border-slate-300 rounded p-1.5 font-medium">
-          </div>
-        </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-0.5">Address</label>
-          <textarea id="m-ledger-address" rows="2" placeholder="Street, city, PIN" class="w-full border border-slate-300 rounded p-1.5 font-medium"></textarea>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">Country</label>
-            <input type="text" id="m-ledger-country" placeholder="India"  class="w-full border border-slate-300 rounded p-1.5 font-medium">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">Bank Name</label>
-            <input type="text" id="m-ledger-bankname" placeholder="e.g. State Bank of India"  class="w-full border border-slate-300 rounded p-1.5 font-medium">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">Bank Account No.</label>
-            <input type="text" id="m-ledger-bankacc" placeholder=""  class="w-full border border-slate-300 rounded p-1.5 font-medium">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">IFSC Code</label>
-            <input type="text" id="m-ledger-ifsc" placeholder="SBIN0001234" maxlength="11" class="w-full border border-slate-300 rounded p-1.5 font-medium">
-          </div>
-        </div>
+        <input type="hidden" id="m-ledger-address"><!-- not shown: keeps the address an invoice passes on to a new party -->
         <div class="pt-3 border-t border-slate-200 flex justify-end space-x-2">
           <button type="button" id="m-ledger-delete" onclick="deleteEditingLedger()" class="hidden mr-auto px-3 py-1.5 border border-red-300 text-red-700 rounded font-semibold hover:bg-red-50">Delete ledger</button>
           <button type="button" onclick="closeModal('createLedgerModal')"

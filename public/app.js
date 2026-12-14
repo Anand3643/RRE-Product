@@ -3338,9 +3338,8 @@ function closeModal(id) {
   if (id === 'createLedgerModal' && appState.alterFromList) { appState.alterFromList = false; openAlterLedgers(); } // Esc / Cancel / Save: one screen back, to the (refreshed) Alter > Ledgers list
 }
 
-// The extra ledger-form fields: [element id, ledger column]
-const LEDGER_EXTRA_FIELDS = [['m-ledger-pan', 'pan'], ['m-ledger-creditperiod', 'credit_period'], ['m-ledger-phone', 'phone'], ['m-ledger-email', 'email'], ['m-ledger-address', 'address'],
-  ['m-ledger-country', 'country'], ['m-ledger-bankname', 'bank_name'], ['m-ledger-bankacc', 'bank_account_no'], ['m-ledger-ifsc', 'bank_ifsc']];
+// Carried with the form but not shown: [element id, ledger column]. Other details already on a ledger are left as they are.
+const LEDGER_EXTRA_FIELDS = [['m-ledger-address', 'address']];
 const ledgerExtraValues = () => Object.fromEntries(LEDGER_EXTRA_FIELDS.map(([i, k]) => [k, (document.getElementById(i) || {}).value || '']));
 
 // ---- Gateway > Alter > Ledgers: every ledger of the company, searchable; picking one opens it for ALTERATION (the editable form, saved with PUT)
@@ -3389,7 +3388,7 @@ function setLedgerFormMode(ledger) {
   if (b) b.textContent = ledger ? 'Save Changes' : 'Save Ledger';
   const del = document.getElementById('m-ledger-delete'); if (del) del.classList.toggle('hidden', !ledger);
   const imp = document.getElementById('btn-import-ledgers'); if (imp) imp.classList.toggle('hidden', !!ledger); // importing is for creating ledgers, not altering one
-  if (!ledger) LEDGER_EXTRA_FIELDS.concat([['m-ledger-name'], ['m-ledger-opbal'], ['m-ledger-gstin'], ['m-ledger-desc']]).forEach(([i]) => { const el = document.getElementById(i); if (el) el.value = i === 'm-ledger-opbal' ? 0 : i === 'm-ledger-creditperiod' ? 30 : i === 'm-ledger-country' ? 'India' : ''; });
+  if (!ledger) LEDGER_EXTRA_FIELDS.concat([['m-ledger-name'], ['m-ledger-opbal'], ['m-ledger-gstin'], ['m-ledger-desc']]).forEach(([i]) => { const el = document.getElementById(i); if (el) el.value = i === 'm-ledger-opbal' ? 0 : ''; });
 }
 /** Delete the ledger being altered: the server allows it only for an unused ledger (no transactions, bills, opening balance ...) */
 async function deleteEditingLedger() {
@@ -3422,7 +3421,7 @@ async function openLedgerForAlter(id) {
     const set = (i, v) => { const el = document.getElementById(i); if (el) el.value = v == null ? '' : v; };
     set('m-ledger-name', l.name); set('m-ledger-group', String(l.group_id)); set('m-ledger-desc', l.description || '');
     set('m-ledger-opbal', Number(l.opening_balance) || 0); set('m-ledger-optype', l.opening_balance_type || 'Dr'); set('m-ledger-gstin', l.gstin || '');
-    LEDGER_EXTRA_FIELDS.forEach(([i, k]) => set(i, k === 'credit_period' ? (l[k] == null ? 30 : l[k]) : k === 'country' ? (l[k] || 'India') : l[k]));
+    LEDGER_EXTRA_FIELDS.forEach(([i, k]) => set(i, l[k]));
     const st = document.getElementById('m-ledger-state');
     if (st && l.state_code) { const o = [...st.options].find((x) => x.value.split('|')[1] === String(l.state_code)); if (o) st.value = o.value; }
     setLedgerFormMode(l);
