@@ -956,8 +956,10 @@
             <div class="flex-1">
               <label class="block font-bold text-slate-800 mb-1 flex items-center justify-between">
                 <span>Party A/c Name (Debtor / Creditor / Cash / Bank) *</span>
+                <span class="flex gap-3"><button type="button" id="btn-party-alter" onclick="window.RREQuickAlter.alter()"
+                  class="text-blue-600 hover:underline font-normal text-[11px]">Alt+C: Alter Ledger</button>
                 <button type="button" onclick="openModal('createLedgerModal')"
-                  class="text-blue-600 hover:underline font-normal text-[11px]">+ Alt+C: New Ledger</button>
+                  class="text-blue-600 hover:underline font-normal text-[11px]">+ New Ledger</button></span>
               </label>
               <select id="v-party-ledger" onchange="handlePartyChange()"
                 class="w-full border border-slate-300 rounded p-1.5 bg-white font-semibold text-slate-800"></select>
@@ -2251,13 +2253,23 @@
             </select>
           </div>
         </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-0.5">GST Registration Type</label>
+          <select id="m-ledger-regtype" class="w-full border border-slate-300 rounded p-1.5 bg-white font-semibold">
+            <option value="">Not set</option>
+            <optgroup label="Registration"><option value="Regular">Regular GST</option><option value="Composition">Composition GST</option><option value="Unregistered">Unregistered / Consumer</option><option value="ISD">Input Service Distributor (ISD)</option></optgroup>
+            <optgroup label="Special supply category"><option value="SEZ">SEZ (Special Economic Zone)</option><option value="Overseas">Overseas / Export</option><option value="Deemed Export">Deemed Export</option></optgroup>
+            <optgroup label="Tax status"><option value="Non-GST">Non-GST</option><option value="Exempt">Exempt / Nil Rated</option></optgroup>
+          </select>
+          <p id="m-ledger-gsthint" class="text-[10px] text-slate-500 mt-0.5"></p>
+        </div>
         <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-bold text-slate-700 mb-0.5">GSTIN / UIN</label>
+          <div id="m-ledger-gstin-wrap">
+            <label id="m-ledger-gstin-label" class="block font-bold text-slate-700 mb-0.5">GSTIN / UIN</label>
             <input type="text" id="m-ledger-gstin" placeholder="33AAAAA0000A1Z5"
               class="w-full border border-slate-300 rounded p-1.5 font-mono">
           </div>
-          <div>
+          <div id="m-ledger-state-wrap">
             <label class="block font-bold text-slate-700 mb-0.5">State</label>
             <select id="m-ledger-state" class="w-full border border-slate-300 rounded p-1.5 font-semibold">
               <option value="Jammu & Kashmir|01">Jammu & Kashmir (01)</option>
@@ -2303,7 +2315,22 @@
             </select>
           </div>
         </div>
-        <input type="hidden" id="m-ledger-address"><!-- not shown: keeps the address an invoice passes on to a new party -->
+        <div class="grid grid-cols-2 gap-3">
+          <div><label id="m-ledger-country-label" class="block font-bold text-slate-700 mb-0.5">Country</label><input type="text" id="m-ledger-country" value="India" class="w-full border border-slate-300 rounded p-1.5 bg-white font-semibold"></div>
+          <div id="m-ledger-pos-wrap"><label class="block font-bold text-slate-700 mb-0.5">Place of Supply</label><select id="m-ledger-pos" class="w-full border border-slate-300 rounded p-1.5 bg-white font-semibold"><option value="">As per state</option></select></div>
+          <div><label class="block font-bold text-slate-700 mb-0.5">PAN Number</label><input type="text" id="m-ledger-pan" maxlength="10" placeholder="ABCDE1234F" class="w-full border border-slate-300 rounded p-1.5 font-mono uppercase"></div>
+          <div><label class="block font-bold text-slate-700 mb-0.5">GST Applicable</label><select id="m-ledger-gstapp" class="w-full border border-slate-300 rounded p-1.5 bg-white font-semibold"><option value="">Yes (default)</option><option value="Yes">Yes</option><option value="No">No</option></select></div>
+          <div><label class="block font-bold text-slate-700 mb-0.5">Default Tax Rate</label><select id="m-ledger-rate" class="w-full border border-slate-300 rounded p-1.5 bg-white font-semibold"><option value="">As per item</option><option value="0">0%</option><option value="0.1">0.1%</option><option value="0.25">0.25%</option><option value="3">3%</option><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="28">28%</option><option value="40">40%</option></select></div>
+          <div class="flex items-end pb-1.5"><label class="flex items-center gap-2 font-bold text-slate-700"><input type="checkbox" id="m-ledger-rcm"> Reverse charge applies</label></div>
+          <div id="m-ledger-sez-wrap" class="hidden"><label class="block font-bold text-slate-700 mb-0.5">SEZ classification *</label><select id="m-ledger-sez" class="w-full border border-slate-300 rounded p-1.5 bg-white font-semibold"><option value="">Choose</option><option value="SEZ Unit">SEZ Unit</option><option value="SEZ Developer">SEZ Developer</option></select></div>
+          <div id="m-ledger-supply-wrap" class="hidden"><label class="block font-bold text-slate-700 mb-0.5">Zero-rated supply</label><select id="m-ledger-supply" class="w-full border border-slate-300 rounded p-1.5 bg-white font-semibold"><option value="LUT">Under LUT / bond (no tax)</option><option value="PAY">With IGST paid</option></select></div>
+        </div>
+        <div><label class="block font-bold text-slate-700 mb-0.5">Address</label><textarea id="m-ledger-address" rows="2" class="w-full border border-slate-300 rounded p-1.5"></textarea></div>
+        <div class="grid grid-cols-3 gap-3">
+          <div><label class="block font-bold text-slate-700 mb-0.5">Phone</label><input type="text" id="m-ledger-phone" maxlength="20" class="w-full border border-slate-300 rounded p-1.5"></div>
+          <div><label class="block font-bold text-slate-700 mb-0.5">E-mail</label><input type="text" id="m-ledger-email" maxlength="120" class="w-full border border-slate-300 rounded p-1.5"></div>
+          <div><label class="block font-bold text-slate-700 mb-0.5">Credit Period (days)</label><input type="number" id="m-ledger-creditdays" min="0" max="3650" step="1" placeholder="30" class="w-full border border-slate-300 rounded p-1.5 font-mono"></div>
+        </div>
         <div class="pt-3 border-t border-slate-200 flex justify-end space-x-2">
           <button type="button" id="m-ledger-delete" onclick="deleteEditingLedger()" class="hidden mr-auto px-3 py-1.5 border border-red-300 text-red-700 rounded font-semibold hover:bg-red-50">Delete ledger</button>
           <button type="button" onclick="closeModal('createLedgerModal')"
@@ -3601,7 +3628,7 @@
                 class="font-sans text-slate-500">Show/hide bottom calculator</span></div>
             <div class="p-2 bg-slate-50 border rounded flex justify-between"><span>Alt+T: Themes</span><span
                 class="font-sans text-slate-500">Cycle 6 color modes</span></div>
-            <div class="p-2 bg-slate-50 border rounded flex justify-between"><span>Alt+C: Create Master</span><span
+            <div class="p-2 bg-slate-50 border rounded flex justify-between"><span>Alt+C: Alter Ledger (voucher) / Create</span><span
                 class="font-sans text-slate-500">New ledger or stock item</span></div>
             <div class="p-2 bg-slate-50 border rounded flex justify-between"><span>Ctrl+A: Accept</span><span
                 class="font-sans text-slate-500">Save active voucher/form</span></div>
@@ -4099,6 +4126,7 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/first-run.js"></script><!-- first start: enter your business details; installed version -->
   <script src="ext/quote-items.js"></script><!-- "+ Add Item" on the quotation screen: search / create items -->
   <script src="ext/voucher-setup.js"></script><!-- voucher numbering settings, list search, new-ledger links -->
+  <script src="ext/quick-alter.js"></script><!-- Alt+C on a voucher: alter the selected ledger -->
   <script src="ext/voucher-print.js"></script><!-- print every voucher; invoice templates and customization -->
   <script src="ext/voucher-nav.js"></script><!-- Up / Down arrow: previous / next voucher -->
   <script src="ext/voucher-delete.js"></script><!-- delete a voucher: confirmation, Day Book / voucher screen / Delete key -->
@@ -4123,6 +4151,7 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/universal-search.js"></script>
   <script src="ext/units.js"></script>
   <script src="ext/gstin.js"></script>
+  <script src="ext/ledger-gst.js"></script>
   <script src="ext/invoice-gst.js"></script>
   <script src="ext/accounts.js"></script>
   <link rel="stylesheet" href="inv/inv.css">

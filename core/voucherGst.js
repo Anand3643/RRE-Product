@@ -6,7 +6,7 @@
 const { get, run } = require('./db');
 
 const bad = (m) => { const e = new Error(m); e.status = 400; e.statusCode = 400; return e; };
-const FIELDS = ['party_name', 'gstin', 'state', 'state_code', 'billing_address', 'shipping_address', 'pos_code', 'reg_type', 'treatment', 'manual_tax'];
+const FIELDS = ['party_name', 'gstin', 'state', 'state_code', 'billing_address', 'shipping_address', 'pos_code', 'reg_type', 'treatment', 'manual_tax', 'supply_option', 'reverse_charge'];
 const TREATMENTS = ['intra', 'inter', 'none'];
 
 function clean(g) {
@@ -16,7 +16,8 @@ function clean(g) {
   const out = {
     party_name: t(g.party_name, 200), gstin: t(g.gstin, 15).toUpperCase(), state: t(g.state, 60), state_code: code(g.state_code),
     billing_address: t(g.billing_address, 500), shipping_address: t(g.shipping_address, 500), pos_code: code(g.pos_code),
-    reg_type: t(g.reg_type, 20), treatment: t(g.treatment, 10), manual_tax: g.manual_tax ? 1 : 0
+    reg_type: t(g.reg_type, 20), treatment: t(g.treatment, 10), manual_tax: g.manual_tax ? 1 : 0,
+    supply_option: ['LUT', 'PAY'].includes(g.supply_option) ? g.supply_option : '', reverse_charge: g.reverse_charge ? 1 : 0
   };
   if (out.gstin && !/^[0-9A-Z]{2,15}$/.test(out.gstin)) throw bad('A GSTIN is 15 letters and digits.');
   if (out.treatment && !TREATMENTS.includes(out.treatment)) throw bad('Tax treatment must be intrastate, interstate or none.');

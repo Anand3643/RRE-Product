@@ -49,7 +49,9 @@
     const cats = (window.RREBooks && window.RREBooks.CATS) || [];
     return cats.map(([k, name, items]) => ({ id: 'c' + k, kind: 'cat', name, count: items.length, path: [name], children: () => items.map(([label, fn], i) => ({ id: 'r' + k + i, kind: 'report', name: label, fn, path: [name, label] })) }));
   }
-  const rootNode = () => ({ id: 'root', kind: 'root', name: 'Account Books', path: [], children: () => [ledgersNode(), ...reportNodes()] });
+  // the main topics first, then every report category
+  const topicNodes = () => ((window.RREBooks && window.RREBooks.TOPICS) || []).map(([name, fn], i) => (fn ? { id: 't' + i, kind: 'report', name, fn, path: [name] } : ledgersNode()));
+  const rootNode = () => ({ id: 'root', kind: 'root', name: 'Account Books', path: [], children: () => [...topicNodes(), ...reportNodes()] });
 
   // ------------------------------------------------------------------ the view
   function ensureStyle() {

@@ -106,6 +106,13 @@
   // ------------------------------------------------------------------ the panel
   let touched = {}; // what the person chose by hand on this invoice
   let shownParty; // whose details are in the boxes: a refreshed party list must not wipe what was typed
+  let snapshot = null; // the GST type a saved voucher was entered under (null: the party's own, as it is now)
+  const regType = () => (snapshot !== null ? snapshot : (currentParty() || {}).gst_registration_type || '');
+  const purchaseSide = () => !salesSide();
+  const zeroRated = () => ['SEZ', 'Overseas'].includes(regType());
+  const rcmTicked = () => !!($('ig-rcm') && $('ig-rcm').checked);
+  const authorised = () => !$('ig-authorised') || $('ig-authorised').checked;
+  const sezSales = () => regType() === 'SEZ' && salesSide();
   function panel() {
     if ($('inv-gst-panel')) return $('inv-gst-panel');
     const host = $('section-item-invoice');
@@ -127,6 +134,9 @@
         <label class="block sm:col-span-1"><span class="block font-bold text-slate-700 mb-0.5">Shipping address</span><textarea id="ig-shipping" rows="2" class="${box}" placeholder="Same as billing if empty"></textarea></label>
         <label class="block"><span class="block font-bold text-slate-700 mb-0.5">Tax treatment</span><select id="ig-treatment" class="${box}"><option value="auto">Automatic</option><option value="intra">Intrastate (CGST + SGST)</option><option value="inter">Interstate (IGST)</option><option value="none">No GST (exempt / unregistered)</option></select>
           <span id="ig-why" class="block text-[10px] text-slate-500 mt-0.5"></span></label>
+        <label class="block hidden" id="ig-supply-wrap"><span class="block font-bold text-slate-700 mb-0.5">Zero-rated supply</span><select id="ig-supply" class="${box}"><option value="LUT">Supply under LUT / Bond – without payment of IGST</option><option value="PAY">Supply with payment of IGST</option></select></label>
+        <label class="hidden flex items-center gap-2 font-bold text-slate-700" id="ig-auth-wrap"><input type="checkbox" id="ig-authorised" checked> Supply is for authorised operations of the SEZ unit / developer</label>
+        <label class="flex items-center gap-2 font-bold text-slate-700"><input type="checkbox" id="ig-rcm"> Reverse charge</label>
       </div>`;
     host.insertBefore(p, host.firstChild);
     const gst = $('ig-gstin');
@@ -147,6 +157,7 @@
       touched[id === 'ig-state' ? 'state' : 'pos'] = true; recalc();
     });
     $('ig-treatment').addEventListener('change', () => { touched.treatment = true; recalc(); });
+    for (const id of ['ig-supply', 'ig-rcm', 'ig-authorised']) $(id).addEventListener('change', recalc);
     $('ig-save-ledger').addEventListener('click', saveToLedger);
     $('ig-new-party').addEventListener('click', newParty);
     return p;
@@ -171,15 +182,35 @@
     $('ig-statecode').value = d.state_code || ''; $('ig-state').value = d.state || states()[d.state_code] || '';
     setPos(d.pos_code || (salesSide() ? d.state_code || home() : home()));
     $('ig-treatment').value = d.treatment || 'auto';
+    $('ig-supply').value = d.supply_option || 'LUT';
+    $('ig-rcm').checked = !!Number(d.reverse_charge);
+    $('ig-authorised').checked = true; // zero-rating is the default for a SEZ party; untick it for a supply that is not for authorised operations
     const msg = $('ig-gstin').parentElement.querySelector(':scope > .gstin-msg'); if (msg) msg.textContent = '';
   }
   function partyChanged(party) {
     if (!panel()) return;
     if (shownParty === (party ? party.id : null)) return;
     shownParty = party ? party.id : null;
-    touched = {};
-    fill(party ? { party_name: party.name, gstin: party.gstin, billing_address: party.address, state: party.state, state_code: party.state_code ? String(party.state_code).padStart(2, '0') : '' } : {});
+    touched = {}; snapshot = null;
+    fill(party ? { supply_option: party.gst_supply_option, reverse_charge: party.reverse_charge, pos_code: party.place_of_supply || '', party_name: party.name, gstin: party.gstin, billing_address: party.address, state: party.state, state_code: party.state_code ? String(party.state_code).padStart(2, '0') : '' } : {});
     const lbl = $('ig-name') && $('ig-name').parentElement.querySelector('span'); if (lbl) lbl.textContent = `${partyWord()} name on invoice`;
+  }
+  /** the party's ledger was altered while this voucher is open (Alt + C): only what changed on the ledger is written into the invoice */
+  function ledgerAltered(before, now) {
+    if (!$('ig-name') || shownParty !== now.id) return;
+    const changed = (k) => String(before[k] == null ? '' : before[k]) !== String(now[k] == null ? '' : now[k]);
+    if (changed('name')) $('ig-name').value = now.name;
+    if (changed('gstin')) $('ig-gstin').value = now.gstin || '';
+    if (changed('address')) $('ig-billing').value = now.address || '';
+    if (changed('state_code') || changed('state')) {
+      const code = now.state_code ? String(now.state_code).padStart(2, '0') : '';
+      touched.state = false; setState(code); $('ig-state').value = now.state || states()[code] || '';
+    }
+    if (changed('place_of_supply')) setPos(now.place_of_supply || (salesSide() ? val('ig-statecode') || home() : home()));
+    if (changed('gst_supply_option')) $('ig-supply').value = now.gst_supply_option || 'LUT';
+    if (changed('reverse_charge')) $('ig-rcm').checked = !!Number(now.reverse_charge);
+    if (changed('gst_registration_type') || changed('gst_applicable')) snapshot = null; // the ledger's new rules apply
+    recalc();
   }
   function selectParty(id) {
     const s = $('v-party-ledger');
@@ -190,16 +221,55 @@
     if (typeof handlePartyChange === 'function') handlePartyChange();
   }
 
-  /** Intrastate, interstate or no GST, and why. */
+  /**
+   * Intrastate, interstate or no GST, and why. The party's GST type comes first (it can rule tax out, or make a supply inter-state),
+   * then the supplier's state against the place of supply. A treatment chosen by hand wins.
+   */
   function treatment() {
+    const type = regType(), party = currentParty(), buy = purchaseSide(), rcm = rcmTicked();
+    const result = (kind, why) => ({ kind, why: type ? `${type} party. ${why}` : why, rcm: rcm && buy && kind !== 'none' });
     const chosen = val('ig-treatment') || 'auto';
-    if (chosen !== 'auto') return { kind: chosen, why: 'Chosen by hand' };
-    const party = currentParty();
+    if (chosen !== 'auto') return result(chosen, 'Chosen by hand');
+    if (snapshot === null && party && party.gst_applicable === 'No') return result('none', 'GST is not applicable to this ledger');
+    if (type === 'Non-GST') return result('none', 'Non-GST supply: no GST');
+    if (type === 'Exempt') return result('none', 'Exempt / nil rated: no GST');
+    if (!buy && rcm) return result('none', 'Reverse charge: the recipient pays the tax');
+    if (buy && type === 'Composition') return result('none', 'Composition dealer (bill of supply): no GST charged, no input credit');
+    if (buy && type === 'Unregistered' && !rcm) return result('none', 'Unregistered supplier: no GST charged');
+    if (type === 'Overseas') {
+      if (buy) return rcm ? result('inter', 'Import under reverse charge: IGST') : result('none', 'Import: the supplier charges no GST (IGST on goods is paid at customs)');
+      return val('ig-supply') === 'PAY' ? result('inter', 'Export with IGST paid') : result('none', 'Export under LUT / bond: zero-rated, no tax');
+    }
+    if (type === 'SEZ') {
+      if (!buy && !authorised()) return result('inter', 'Not for authorised operations, so not zero-rated: an ordinary inter-state supply, IGST is charged');
+      if (!buy && val('ig-supply') !== 'PAY') return result('none', 'Supply to SEZ under LUT / bond: zero-rated, IGST 0%, no tax');
+      return result('inter', 'SEZ supplies are inter-state: IGST');
+    }
     const theirs = val('ig-statecode') || (party && party.state_code) || home();
     const supplier = salesSide() ? home() : String(theirs).padStart(2, '0');
     const pos = ($('ig-pos') && $('ig-pos').dataset.code) || (salesSide() ? String(theirs).padStart(2, '0') : home());
-    const inter = supplier !== pos;
-    return { kind: inter ? 'inter' : 'intra', why: `Supplier in ${states()[supplier] || supplier}, place of supply ${states()[pos] || pos}` };
+    return result(supplier !== pos ? 'inter' : 'intra', `Supplier in ${states()[supplier] || supplier}, place of supply ${states()[pos] || pos}${rcm && buy ? '. Reverse charge: tax is payable by you' : ''}`);
+  }
+
+  /** Before saving: { block: a reason it cannot be saved, or null; ask: things to confirm }. */
+  function warnings(tax) {
+    const ask = [];
+    if (tax.igst > 0 && (tax.cgst > 0 || tax.sgst > 0)) return { block: 'This invoice charges IGST as well as CGST / SGST: the tax would be counted twice. Keep only one of them.', ask };
+    const type = regType(), taxed = tax.parts.length > 0;
+    if (purchaseSide() && type === 'Composition' && taxed) ask.push('A composition dealer cannot charge GST, but this purchase has tax.');
+    if ((type === 'Non-GST' || type === 'Exempt') && taxed) ask.push(`This party is ${type}, but the invoice has GST.`);
+    if ((type === 'SEZ' || type === 'Overseas') && (tax.cgst > 0 || tax.sgst > 0)) return { block: `A supply with a ${type === 'SEZ' ? 'SEZ' : 'overseas'} party is inter-state: CGST / SGST cannot be charged. Use IGST, or no tax under LUT / bond.`, ask };
+    if (sezSales()) {
+      const party = currentParty(), chk = window.RREGstin ? window.RREGstin.check(val('ig-gstin')) : { status: 'valid' };
+      if (snapshot === null && party && !party.sez_type) return { block: 'Choose whether this SEZ party is a unit or a developer: press Alt + C on the party and set the SEZ classification.', ask };
+      if (chk.status !== 'valid') return { block: `The SEZ party's GSTIN is not valid${chk.message ? ' (' + chk.message.replace(/^Invalid GSTIN:\s*/, '') + ')' : ''}. A supply to a SEZ needs a valid GSTIN.`, ask };
+      if (!authorised() && tax.parts.length === 0 && !rcmTicked()) return { block: 'Without tax needs the supply to be for authorised operations of the SEZ unit / developer. Tick that box, or charge IGST.', ask };
+      if (!authorised() && val('ig-treatment') === 'auto') ask.push('This supply is not for authorised operations, so it is not zero-rated: IGST is charged at the item rates.');
+    }
+    const gstin = val('ig-gstin').toUpperCase(), code = val('ig-statecode');
+    if (['Regular', 'Composition', 'SEZ', 'Deemed Export', 'ISD'].includes(type) && !gstin) ask.push(`This ${type} party has no GSTIN.`);
+    if (gstin.length === 15 && code && type !== 'Overseas' && gstin.slice(0, 2) !== code) ask.push(`The GSTIN is of state code ${gstin.slice(0, 2)}, but the state code is ${code}.`);
+    return { block: null, ask };
   }
 
   // ------------------------------------------------------------------ stock lines
@@ -227,7 +297,8 @@
       amount.addEventListener('focus', selectAll);
     }
     const item = itemOf(tr);
-    const rate = keep && keep.rate != null ? keep.rate : item && item.gst_rate != null ? Number(item.gst_rate) : 18;
+    const fallback = (currentParty() || {}).default_tax_rate;
+    const rate = keep && keep.rate != null ? keep.rate : item && item.gst_rate != null ? Number(item.gst_rate) : fallback != null ? Number(fallback) : 18;
     box.querySelector('.item-gst').innerHTML = rateOptions(rate);
     box.querySelector('.item-cess').value = keep && keep.cess ? keep.cess : '';
     const amount = tr.querySelector('.item-taxable');
@@ -288,7 +359,7 @@
     }
     if (cess > 0) parts.push({ head: 'Cess', rate: null, amount: cess });
     parts = parts.filter((p) => p.amount > 0);
-    return { kind: t.kind, why: t.why, isInterState: t.kind === 'inter', parts, cgst, sgst, igst, cess, manual, rate: rates.length === 1 ? rates[0] : null };
+    return { kind: t.kind, why: t.why, reverseCharge: t.rcm, isInterState: t.kind === 'inter', parts, cgst, sgst, igst, cess, manual, rate: rates.length === 1 ? rates[0] : null };
   }
 
   /** Updates the summary card. */
@@ -298,13 +369,17 @@
     $('inv-cgst-label').textContent = label('CGST', 2); $('inv-sgst-label').textContent = label('SGST', 2); $('inv-igst-label').textContent = label('IGST', 1);
     const inter = tax.kind === 'inter' || (tax.manual && tax.igst > 0 && !tax.cgst);
     for (const id of ['inv-cgst-row', 'inv-sgst-row']) $(id).classList.toggle('hidden', tax.kind === 'none' || inter);
-    $('inv-igst-row').classList.toggle('hidden', tax.kind === 'none' || !inter);
-    for (const k of ['cgst', 'sgst', 'igst', 'cess']) { putTax(k, tax[k]); if (box(k)) box(k).readOnly = !mayOverride(); }
+    const zeroSez = sezSales() && tax.kind === 'none' && !tax.reverseCharge && !rcmTicked(); // zero-rated: IGST at 0%, shown as such
+    if (zeroSez) { $('inv-igst-label').textContent = `${prefix} IGST (0%):`; $('inv-cgst-row').classList.add('hidden'); $('inv-sgst-row').classList.add('hidden'); }
+    $('inv-igst-row').classList.toggle('hidden', !zeroSez && (tax.kind === 'none' || !inter));
+    for (const k of ['cgst', 'sgst', 'igst', 'cess']) { putTax(k, tax[k]); if (box(k)) box(k).readOnly = !mayOverride() || (zeroSez && k === 'igst'); }
+    if ($('ig-auth-wrap')) $('ig-auth-wrap').classList.toggle('hidden', !sezSales());
     if ($('inv-cess-row')) $('inv-cess-row').classList.toggle('hidden', tax.kind === 'none' && !tax.cess);
     if ($('ig-manual')) $('ig-manual').classList.toggle('hidden', !tax.manual);
     const why = $('ig-why'); if (why) why.textContent = tax.why;
+    if ($('ig-supply-wrap')) $('ig-supply-wrap').classList.toggle('hidden', !zeroRated() || !salesSide());
     const type_ = $('v-party-gst-type');
-    if (type_) { type_.textContent = tax.kind === 'none' ? 'No GST' : tax.kind === 'inter' ? 'Inter-State (IGST)' : 'Intra-State (CGST + SGST)'; type_.className = tax.kind === 'intra' ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'; }
+    if (type_) { type_.textContent = (tax.kind === 'none' ? 'No GST' : tax.kind === 'inter' ? 'Inter-State (IGST)' : 'Intra-State (CGST + SGST)') + (tax.reverseCharge ? ' · Reverse charge' : ''); type_.className = tax.kind === 'intra' ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'; }
     if ($('v-party-state') && val('ig-statecode')) $('v-party-state').textContent = `${val('ig-state')} (${val('ig-statecode')})`;
     if ($('v-party-gstin')) $('v-party-gstin').textContent = val('ig-gstin').toUpperCase() || 'Unregistered / Consumer';
   }
@@ -327,6 +402,24 @@
     }
     throw new Error(`${want} ledger not found. Create it under Duties & Taxes.`);
   }
+  /** Reverse charge: the liability ledgers ("RCM CGST 9%") that match the input tax lines. */
+  async function reverseChargeLines(tax) {
+    const out = [];
+    const group = ((typeof appState !== 'undefined' && appState.groups) || []).find((g) => g.name === 'Duties & Taxes');
+    for (const part of tax.parts) {
+      const want = part.head === 'Cess' ? 'RCM Cess' : `RCM ${part.head} ${part.rate}%`;
+      let found = ledgers().find((l) => l.name.toLowerCase() === want.toLowerCase());
+      if (!found && group) {
+        const res = await fetch(`${typeof API_BASE !== 'undefined' ? API_BASE : '/api'}/masters/ledgers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: want, group_id: group.id, opening_balance_type: 'Cr' }) });
+        const j = await res.json().catch(() => ({}));
+        if (j.success) { found = { id: j.id, name: want, group_name: group.name, group_id: group.id }; appState.ledgers.push(found); }
+        else if (res.status === 409) { await loadMasters(); found = ledgers().find((l) => l.name.toLowerCase() === want.toLowerCase()); }
+      }
+      if (!found) throw new Error(`${want} ledger not found. Create it under Duties & Taxes.`);
+      out.push({ ledger_id: found.id, name: found.name, amount: part.amount });
+    }
+    return out;
+  }
   async function taxLines(tax) {
     const out = [];
     for (const part of tax.parts) { const l = await taxLedger(part); out.push({ ledger_id: l.id, name: l.name, amount: part.amount }); }
@@ -336,13 +429,14 @@
   function payload(tax) {
     return {
       party_name: val('ig-name'), gstin: val('ig-gstin').toUpperCase(), state: val('ig-state'), state_code: val('ig-statecode'), billing_address: val('ig-billing'),
-      shipping_address: val('ig-shipping'), pos_code: ($('ig-pos') || { dataset: {} }).dataset.code || '', treatment: tax.kind, manual_tax: tax.manual
+      shipping_address: val('ig-shipping'), pos_code: ($('ig-pos') || { dataset: {} }).dataset.code || '', treatment: tax.kind, manual_tax: tax.manual,
+      reg_type: regType(), supply_option: zeroRated() ? val('ig-supply') : '', reverse_charge: rcmTicked()
     };
   }
 
   // ------------------------------------------------------------------ altering a saved voucher: exactly as it was
   function reset() {
-    touched = {}; shownParty = undefined; closeDrop();
+    touched = {}; shownParty = undefined; snapshot = null; closeDrop();
     manualTax = false; manualFor = null;
   }
   function load(v) {
@@ -353,7 +447,7 @@
     const posted = { CGST: 0, SGST: 0, IGST: 0, CESS: 0 };
     // tax ledgers only: a sales ledger called "Interstate Sales (IGST)" is not tax
     const isTaxLedger = (e) => /^(input|output)\b/i.test(e.ledger_name || '') || (ledgers().find((l) => l.id === e.ledger_id) || {}).group_name === 'Duties & Taxes';
-    for (const e of v.entries || []) { const m = /\b(CGST|SGST|IGST|CESS)\b/i.exec(e.ledger_name || ''); if (m && isTaxLedger(e)) posted[m[1].toUpperCase()] += net(e); }
+    for (const e of (v.entries || []).filter((x) => !/^rcm\b/i.test(x.ledger_name || ''))) { const m = /\b(CGST|SGST|IGST|CESS)\b/i.exec(e.ledger_name || ''); if (m && isTaxLedger(e)) posted[m[1].toUpperCase()] += net(e); }
     const tax = posted.CGST + posted.SGST + posted.IGST, taxable = inv.reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const effective = taxable ? tax / taxable * 100 : 0;
     const uniform = RATES.find((x) => Math.abs(x - effective) < 0.05); // vouchers saved before rates were kept per line
@@ -365,6 +459,8 @@
     const g = v.gst;
     if (g) fill(g);
     else { shownParty = undefined; partyChanged(ledgers().find((l) => l.id === v.party_ledger_id)); }
+    snapshot = g ? g.reg_type || '' : ''; // a saved invoice keeps the rules it was entered under
+    $('ig-rcm').checked = (v.entries || []).some((x) => /^rcm\b/i.test(x.ledger_name || '')) || !!(g && Number(g.reverse_charge));
     // "Automatic" when that gives what was posted, so that editing the state recalculates; otherwise the saved choice stays
     const was = g ? g.treatment : posted.IGST ? 'inter' : tax ? 'intra' : 'none';
     $('ig-treatment').value = 'auto';
@@ -412,5 +508,5 @@
     }, 60);
   }
 
-  window.RREInvGST = { partyChanged, lineInit, lineAmount, lineTax, compute, show, taxLines, payload, load, reset, closeDrop, treatment };
+  window.RREInvGST = { partyChanged, ledgerAltered, lineInit, lineAmount, lineTax, compute, show, taxLines, reverseChargeLines, warnings, payload, load, reset, closeDrop, treatment };
 })();

@@ -140,7 +140,7 @@ async function main() {
   assert(await ev("!!document.querySelector('#rre-ac-drop mark')"), 'the matching characters are highlighted');
   await typeIn('#ig-gstin', '29AAACK');
   await key('Enter', 'Enter', 13);
-  assert((await val('#v-party-ledger')) === String(bravo) && (await val('#ig-gstin')) === gstin('29', 2) && (await val('#ig-state')) === 'Karnataka' && (await val('#ig-statecode')) === '29' && (await val('#ig-billing')) === 'Bravo Traders Road' && !(await ev("!!document.querySelector('#ig-regtype, #m-ledger-regtype')")), 'Enter fills party, GSTIN, state, code and address (no registration type box)');
+  assert((await val('#v-party-ledger')) === String(bravo) && (await val('#ig-gstin')) === gstin('29', 2) && (await val('#ig-state')) === 'Karnataka' && (await val('#ig-statecode')) === '29' && (await val('#ig-billing')) === 'Bravo Traders Road' && !(await ev("!!document.querySelector('#ig-regtype')")), 'Enter fills party, GSTIN, state, code and address (the registration type is the ledger\'s, no box on the invoice)');
   assert((await options()) === null && (await vouchers()).every((v) => v.party_ledger_id !== bravo), 'the list closes and Enter does not save the voucher');
   for (const [code, name] of [['27', 'Charlie Mart'], ['07', 'Delta Stores'], ['36', 'Echo Systems']]) {
     await typeIn('#ig-gstin', code);

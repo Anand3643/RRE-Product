@@ -790,6 +790,12 @@ const MIGRATIONS = [
     description: 'GST details kept with each invoice, and the GST and cess rate of each stock line. Additive only. PostgreSQL: 022_invoice_gst.sql.',
     sqliteOnly: true,
     statements: ['ALTER TABLE inventory_entries ADD COLUMN line_gst_rate REAL', 'ALTER TABLE inventory_entries ADD COLUMN line_cess_rate REAL', 'CREATE TABLE IF NOT EXISTS voucher_gst (voucher_id INTEGER PRIMARY KEY, party_name TEXT, gstin TEXT, state TEXT, state_code TEXT, billing_address TEXT, shipping_address TEXT, pos_code TEXT, reg_type TEXT, treatment TEXT, manual_tax INTEGER DEFAULT 0, FOREIGN KEY(voucher_id) REFERENCES vouchers(id) ON DELETE CASCADE)']
+  },
+  {
+    id: '039_ledger_gst_treatment',
+    description: 'GST treatment of a ledger (place of supply, GST applicable, default rate, reverse charge, LUT / IGST option, SEZ class) and of an invoice. Additive only. PostgreSQL: 023_ledger_gst_treatment.sql.',
+    sqliteOnly: true,
+    statements: ['ALTER TABLE ledgers ADD COLUMN place_of_supply TEXT', 'ALTER TABLE ledgers ADD COLUMN gst_applicable TEXT', 'ALTER TABLE ledgers ADD COLUMN default_tax_rate REAL', 'ALTER TABLE ledgers ADD COLUMN reverse_charge INTEGER DEFAULT 0', 'ALTER TABLE ledgers ADD COLUMN gst_supply_option TEXT', 'ALTER TABLE ledgers ADD COLUMN sez_type TEXT', 'ALTER TABLE voucher_gst ADD COLUMN supply_option TEXT', 'ALTER TABLE voucher_gst ADD COLUMN reverse_charge INTEGER DEFAULT 0']
   }
 ];
 

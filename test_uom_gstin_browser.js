@@ -69,7 +69,7 @@ async function main() {
   const click = (sel) => ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.scrollIntoView({ block: 'center' }); el.click(); return true; })()`);
   const type = (sel, v) => ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   const shown = (sel) => ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); return !!el && !el.classList.contains('hidden') && el.getClientRects().length > 0; })()`);
-  await ev("window.__alerts = []; window.alert = (m) => window.__alerts.push(String(m)); true");
+  await ev("window.__alerts = []; window.alert = (m) => window.__alerts.push(String(m)); window.confirm = () => true; true");
   const lastAlert = () => ev('window.__alerts[window.__alerts.length - 1] || ""');
   const items = async () => (await api('GET', '/api/masters/stock-items', admin)).data;
   const listed = (name) => ev(`[...document.querySelectorAll('#stock-tbody tr')].some((r) => r.textContent.includes(${JSON.stringify(name)}))`);
@@ -136,7 +136,7 @@ async function main() {
   const okv = await verifyGstin(gstin('29'), async () => ({ ok: true, status: 200, json: async () => ({ data: { lgnm: 'KAVERI PRIVATE LIMITED', tradeNam: 'Kaveri', sts: 'Active', dty: 'Regular', pradr: { addr: { bnm: 'Tower', loc: 'Bengaluru', pncd: '560001' } } } }) }));
   delete process.env.RRE_GSTIN_API_URL;
   assert(okv.verified && okv.legal_name === 'KAVERI PRIVATE LIMITED' && okv.status === 'Active' && /Bengaluru/.test(okv.address), 'a configured service\'s answer is read (name, status, address)');
-  const lp = await api('POST', '/api/masters/ledgers', admin, { name: 'Comp Party', group_id: party.group_id, gst_registration_type: 'Composition' });
+  const lp = await api('POST', '/api/masters/ledgers', admin, { name: 'Comp Party', group_id: party.group_id, gst_registration_type: 'Composition', gstin: gstin('29'), state: 'Karnataka', state_code: '29' });
   const lb = await api('POST', '/api/masters/ledgers', admin, { name: 'Bad Type', group_id: party.group_id, gst_registration_type: 'Wrong' });
   assert(lp.success && lb.success === false, 'registration type Composition is saved; an unknown one is refused');
 

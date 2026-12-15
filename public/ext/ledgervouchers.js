@@ -39,6 +39,7 @@
           <button type="button" id="lv-months" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Month-wise</button>
           <button type="button" id="lv-csv" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Export CSV</button>
           <button type="button" id="lv-print" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Print</button>
+          <button type="button" id="lv-pdf" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">PDF</button>
           <span id="lv-facts" class="ml-auto text-slate-600"></span>
         </div>
         <div class="border border-slate-300 rounded-lg overflow-x-auto"><table class="w-full min-w-[760px]">
@@ -52,6 +53,7 @@
     $('#lv-months').addEventListener('click', () => { const s = state; if (window.RREBooks) window.RREBooks.openLedger(s.id, { label: 'all transactions', fn: () => window.openLedgerStatement(s.id, { from: s.from, to: s.to, backFn: s.backFn, backLabel: s.backLabel, back: s.back }) }); });
     $('#lv-csv').addEventListener('click', () => exportCsv());
     $('#lv-print').addEventListener('click', () => printIt());
+    $('#lv-pdf').addEventListener('click', () => { const r = tableRows(); if (r && window.RREBooksUtil) window.RREBooksUtil.pdf(`Ledger Vouchers - ${state.name || ''}`, `${$('#lv-sub').textContent}`, r); });
     $('#lv-back').addEventListener('click', () => { if (state.backFn) { state.backFn(); return; } const b = BACK[state.back]; if (b) b[1](); else showGateway(); });
     $('#lv-body').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-vid]'); const open = window.viewVoucherInApp || window.viewVoucherDetail; if (tr && typeof open === 'function') open(parseInt(tr.dataset.vid, 10)); });
   }

@@ -195,8 +195,8 @@ async function main() {
   await click('#dm-account-books');
   assert(await until("appState.currentView === 'view-account-books' && document.querySelectorAll('#ab-tree [role=treeitem]').length > 3"), 'it opens the Account Books tree');
   const top = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#ab-tree [role=treeitem][aria-level=\"2\"] > .ab-row .ab-name')].map((n) => n.textContent))"));
-  assert(top[0] === 'Ledger Accounts' && top.includes('Financial Statements') && top.includes('Sales Reports') && top.length === 8, 'under Account Books: Ledger Accounts and the report categories', top.join(','));
-  assert(await ev("document.querySelectorAll('#ab-tree [role=treeitem]').length") < 12, 'only what is open is drawn (lazy)');
+  assert(top.slice(0, 2).join() === 'Cash/Bank Books,Ledger Accounts' && top.includes('Sundry Debtors') && top.includes('Sundry Creditors') && top.includes('Financial Statements') && top.length === 17, 'under Account Books: the main topics, then the report categories', top.join(','));
+  assert(await ev("document.querySelectorAll('#ab-tree [role=treeitem]').length") < 20, 'only what is open is drawn (lazy)');
   const totalLedgers = (await ledgersApi()).length;
   assert(new RegExp('^' + totalLedgers + ' ledgers').test(await ev("document.querySelector('#ab-tree [data-nid=ledgers] > .ab-row .ab-count').textContent")), 'Ledger Accounts shows the number of ledgers (' + totalLedgers + ')');
   await click('#ab-tree [data-nid=ledgers] > .ab-row [data-ab-toggle]');

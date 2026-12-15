@@ -69,7 +69,45 @@ router.get('/ledgers', async (req, res) => {
 
 // ---- Ledger Alteration: name, group ("Under"), opening balance, GSTIN, state, description
 // The ledgers the application finds by NAME (invoice tax lines, cash, round off) keep their names; everything else may change.
-const REG_TYPES = ['Regular', 'Composition', 'Unregistered', 'Consumer'];
+// GST classification of a party. Some are registrations (Regular, Composition, ISD), some are categories of supply (SEZ, Overseas,
+// Deemed Export) and some are the tax status of what is dealt in (Non-GST, Exempt); the voucher screen treats each differently.
+const REG_TYPES = ['Regular', 'Composition', 'Unregistered', 'Consumer', 'SEZ', 'Overseas', 'Deemed Export', 'ISD', 'Non-GST', 'Exempt'];
+const REG_ERROR = `GST registration type must be one of: ${REG_TYPES.join(', ')}.`;
+const NEEDS_GSTIN = ['Regular', 'Composition', 'SEZ', 'Deemed Export', 'ISD'];
+const TAX_RATES = [0, 0.1, 0.25, 3, 5, 12, 18, 28, 40];
+const blank = (v) => v === undefined || v === null || String(v).trim() === '';
+/** What is wrong with these GST details (checked when a type is chosen), or null. */
+function gstProblem(l) {
+  const type = l.gst_registration_type;
+  if (!blank(l.default_tax_rate) && !TAX_RATES.includes(Number(l.default_tax_rate))) return `The default tax rate must be one of ${TAX_RATES.join(', ')}.`;
+  if (blank(type)) return null;
+  const gstin = String(l.gstin || '').trim().toUpperCase();
+  if (NEEDS_GSTIN.includes(type)) {
+    if (!gstin) return `A ${type} ledger needs its GSTIN.`;
+    if (blank(l.state_code)) return `A ${type} ledger needs its state.`;
+  }
+  if (gstin && type !== 'Overseas') {
+    if (!/^\d{2}[0-9A-Z]{13}$/.test(gstin)) return 'A GSTIN / UIN is 15 characters and starts with the two-digit state code.';
+    if (!blank(l.state_code) && String(l.state_code).padStart(2, '0') !== gstin.slice(0, 2)) return `The GSTIN belongs to state code ${gstin.slice(0, 2)}, but the ledger's state code is ${l.state_code}.`;
+  }
+  if (type === 'Overseas' && (blank(l.country) || /^india$/i.test(String(l.country).trim()))) return 'An overseas ledger needs its country (outside India).';
+  return null;
+}
+/** The GST treatment columns a request carries, ready to store. */
+function gstColumns(b) {
+  const out = {};
+  if (b.place_of_supply !== undefined) out.place_of_supply = /^\d{2}$/.test(String(b.place_of_supply)) ? String(b.place_of_supply) : null;
+  if (b.gst_applicable !== undefined) out.gst_applicable = ['Yes', 'No'].includes(b.gst_applicable) ? b.gst_applicable : null;
+  if (b.default_tax_rate !== undefined) out.default_tax_rate = blank(b.default_tax_rate) ? null : Number(b.default_tax_rate);
+  if (b.reverse_charge !== undefined) out.reverse_charge = b.reverse_charge && b.reverse_charge !== '0' ? 1 : 0;
+  if (b.gst_supply_option !== undefined) out.gst_supply_option = ['LUT', 'PAY'].includes(b.gst_supply_option) ? b.gst_supply_option : null;
+  if (b.sez_type !== undefined) out.sez_type = ['SEZ Unit', 'SEZ Developer'].includes(b.sez_type) ? b.sez_type : null;
+  return out;
+}
+async function saveGstColumns(id, b) {
+  const g = gstColumns(b), keys = Object.keys(g);
+  if (keys.length) await run(`UPDATE ledgers SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...keys.map((k) => g[k]), id]);
+}
 const FIXED_NAME = /^(cash|round off a\/c|(input|output) (cgst|sgst|igst)\b.*)$/i;
 const ledgerSelect = `SELECT l.*, g.name AS group_name, g.nature AS group_nature FROM ledgers l JOIN account_groups g ON l.group_id = g.id WHERE l.id = ?`;
 
@@ -113,7 +151,13 @@ router.put('/ledgers/:id', async (req, res) => {
     const ifsc = pick('bank_ifsc');
     if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(ifsc)) return bad(400, 'IFSC must look like SBIN0001234.');
     const regType = pick('gst_registration_type');
-    if (regType && !REG_TYPES.includes(regType)) return bad(400, 'GST registration type must be Regular, Composition, Unregistered or Consumer.');
+    if (regType && !REG_TYPES.includes(regType)) return bad(400, REG_ERROR);
+    // checked when the classification or what it depends on changes, so an older ledger can still have other details altered
+    const after_ = { gst_registration_type: regType, gstin: pick('gstin'), state_code: pick('state_code'), country: pick('country'), default_tax_rate: b.default_tax_rate };
+    if (['gst_registration_type', 'gstin', 'state_code', 'country'].some((k) => String(after_[k] || '') !== String(cur[k] || '')) || b.default_tax_rate !== undefined) {
+      const problem = gstProblem(after_);
+      if (problem) return bad(400, problem);
+    }
     let cp = cur.credit_period;
     if (b.credit_period !== undefined && b.credit_period !== null && b.credit_period !== '') {
       cp = parseInt(b.credit_period, 10);
@@ -122,9 +166,10 @@ router.put('/ledgers/:id', async (req, res) => {
     await require('../../core/tx').withTransaction(async () => {
       await run(`UPDATE ledgers SET name = ?, group_id = ?, opening_balance = ?, opening_balance_type = ?, gstin = ?, pan = ?, state = ?, state_code = ?, address = ?, description = ?, phone = ?, email = ?, country = ?, bank_name = ?, bank_account_no = ?, bank_ifsc = ?, credit_period = ?, gst_registration_type = ? WHERE id = ?`,
         [name, groupId, Math.round(ob * 100) / 100, obType, pick('gstin'), pan ? pan.toUpperCase() : pan, pick('state'), pick('state_code'), pick('address'), pick('description'), phone, email, pick('country'), pick('bank_name'), pick('bank_account_no'), ifsc ? ifsc.toUpperCase() : ifsc, cp, regType, id]);
+      await saveGstColumns(id, b);
       const after = await get(ledgerSelect, [id]);
       const u = req.user || {};
-      const keys = ['name', 'group_name', 'opening_balance', 'opening_balance_type', 'gstin', 'pan', 'state', 'state_code', 'address', 'description', 'phone', 'email', 'country', 'bank_name', 'bank_account_no', 'bank_ifsc', 'credit_period', 'gst_registration_type'];
+      const keys = ['name', 'group_name', 'opening_balance', 'opening_balance_type', 'gstin', 'pan', 'state', 'state_code', 'address', 'description', 'phone', 'email', 'country', 'bank_name', 'bank_account_no', 'bank_ifsc', 'credit_period', 'gst_registration_type', 'place_of_supply', 'gst_applicable', 'default_tax_rate', 'reverse_charge', 'gst_supply_option', 'sez_type'];
       const changed = keys.filter((k) => String(cur[k] == null ? '' : cur[k]) !== String(after[k] == null ? '' : after[k]));
       await run('INSERT INTO activity_log (user_id, username, role, action, entity, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [u.userId || null, u.username || 'system', u.role || null, 'LEDGER_ALTER', 'ledger', String(id),
@@ -170,7 +215,9 @@ router.delete('/ledgers/:id', async (req, res) => {
 router.post('/ledgers', async (req, res) => {
   try {
     const { name, group_id, opening_balance, opening_balance_type, gstin, pan, state, state_code, address, bank_account_no, bank_ifsc, description, phone, email, country, bank_name, credit_period, gst_registration_type } = req.body;
-    if (gst_registration_type && !REG_TYPES.includes(gst_registration_type)) return res.status(400).json({ success: false, error: 'GST registration type must be Regular, Composition, Unregistered or Consumer.' });
+    if (gst_registration_type && !REG_TYPES.includes(gst_registration_type)) return res.status(400).json({ success: false, error: REG_ERROR });
+    const problem = gstProblem(req.body);
+    if (problem) return res.status(400).json({ success: false, error: problem });
     if (!name || !String(name).trim() || !group_id) {
       return res.status(400).json({ success: false, error: 'Ledger name and group are required' });
     }
@@ -199,6 +246,7 @@ router.post('/ledgers', async (req, res) => {
       ]
     );
 
+    await saveGstColumns(result.lastID, req.body);
     res.json({ success: true, id: result.lastID, message: `Ledger '${name}' created successfully` });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
