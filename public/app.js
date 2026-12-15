@@ -1575,7 +1575,7 @@ function invoiceTotals(rows) {
   const amounts = rows.map(invoiceLineAmount);
   const subtotal = money2(amounts.reduce((s, a) => s + a, 0));
   const tax = window.RREInvGST.compute(rows, amounts);
-  const raw = money2(subtotal + tax.parts.reduce((s, p) => s + p.amount, 0));
+  const raw = money2(subtotal + (tax.reverseCharge ? 0 : tax.parts.reduce((s, p) => s + p.amount, 0)));
   const grandTotal = Math.round(raw);
   return { amounts, subtotal, tax, grandTotal, roundOff: money2(grandTotal - raw) };
 }
@@ -1987,6 +1987,9 @@ async function saveVoucherNow(e) {
     if (!party) { alert('Choose the party of this invoice.'); return; }
     const { amounts, subtotal, tax, grandTotal, roundOff } = invoiceTotals([...itemRows]);
     if (tax.parts.some(p => p.amount < 0)) { alert('Tax amounts cannot be negative.'); return; }
+    const gstCheck = window.RREInvGST.warnings(tax);
+    if (gstCheck.block) { alert(gstCheck.block); return; }
+    if (gstCheck.ask.length && !confirm(`${gstCheck.ask.join('\n')}\n\nSave the invoice like this?`)) return;
     itemRows.forEach((r, i) => {
       const lineTax = window.RREInvGST.lineTax(r);
       inventory.push({
@@ -2006,8 +2009,14 @@ async function saveVoucherNow(e) {
       const check = window.RREGstin.check(gstDetails.gstin);
       if (check.status !== 'valid' && !confirm(`${check.message}\n\nSave the invoice with this GSTIN anyway?`)) return;
     }
-    let taxLines;
-    try { taxLines = await window.RREInvGST.taxLines(tax); } catch (taxErr) { alert(taxErr.message); return; }
+    let taxLines, reverseLines = [];
+    try {
+      taxLines = await window.RREInvGST.taxLines(tax);
+      if (tax.reverseCharge) reverseLines = await window.RREInvGST.reverseChargeLines(tax);
+    } catch (taxErr) { alert(taxErr.message); return; }
+    // reverse charge: the input tax and the tax we owe for it are booked against each other, apart from the supplier
+    const rcmInput = tax.reverseCharge ? taxLines : [];
+    if (tax.reverseCharge) taxLines = [];
     invoiceGst = gstDetails;
 
     const isSales = ['Sales', 'Credit Note'].includes(voucherType);
@@ -2057,6 +2066,10 @@ async function saveVoucherNow(e) {
       }
       entries.push({ ledger_id: partyLedgerId, debit_amount: 0, credit_amount: grandTotal, particulars: party.name });
     }
+
+    const rcmDr = voucherType === 'Purchase'; // a Debit Note takes both back
+    for (const t of rcmInput) entries.push({ ledger_id: t.ledger_id, debit_amount: rcmDr ? t.amount : 0, credit_amount: rcmDr ? 0 : t.amount, particulars: t.name });
+    for (const t of reverseLines) entries.push({ ledger_id: t.ledger_id, debit_amount: rcmDr ? 0 : t.amount, credit_amount: rcmDr ? t.amount : 0, particulars: t.name });
 
     // Bill Allocation
     let billType = document.getElementById('bill-ref-type').value;
@@ -3033,7 +3046,7 @@ async function loadGSTReport() {
       <tr class="hover:bg-slate-50" data-drill="voucher:${Number(i.voucher_id)}">
         <td class="p-2 font-bold text-blue-700">${escapeHtml(i.voucher_no)}</td>
         <td class="p-2 text-center text-slate-500">${formatDateDisplay(i.date)}</td>
-        <td class="p-2 font-sans font-medium">${escapeHtml(i.party_name || '')}</td>
+        <td class="p-2 font-sans font-medium">${escapeHtml(i.party_name || '')}${[i.supply_category, i.reverse_charge ? 'Reverse charge' : ''].filter(Boolean).map((t) => ` <span class="px-1 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">${escapeHtml(t)}</span>`).join('')}</td>
         <td class="p-2 text-center font-mono">${escapeHtml(i.party_gstin || '')}</td>
         <td class="p-2 text-right">${formatCurrency(i.taxable_value)}</td>
         <td class="p-2 text-right">${formatCurrency(i.cgst)}</td>
@@ -3046,6 +3059,9 @@ async function loadGSTReport() {
     document.getElementById('gstr3b-outward').textContent = formatCurrency(g3.table_3_1_outward.cgst + g3.table_3_1_outward.sgst + g3.table_3_1_outward.igst);
     document.getElementById('gstr3b-itc').textContent = formatCurrency(g3.table_4_itc.total_itc);
     document.getElementById('gstr3b-net').textContent = formatCurrency(g3.net_payable.total_payable);
+    const rcm = (g3.table_3_1_d_reverse_charge || {}).total || 0, netEl = document.getElementById('gstr3b-net');
+    netEl.parentElement.querySelectorAll('.gstr3b-rcm').forEach((x) => x.remove());
+    if (rcm) netEl.insertAdjacentHTML('afterend', `<div class="gstr3b-rcm text-[10px] text-amber-700">includes reverse charge ${formatCurrency(rcm)}</div>`);
     ['gstr3b-outward', 'gstr3b-itc', 'gstr3b-net'].forEach((k) => { const el = document.getElementById(k); if (el) el.setAttribute('data-drill', 'group:Duties & Taxes'); });
   } catch (err) {
     console.error('Failed to load GST reports:', err);
@@ -3309,7 +3325,8 @@ function openModal(id) {
     refreshIcons(m);
     if (id === 'createGroupModal') setTimeout(() => { const n = document.getElementById('m-group-name'); if (n) n.focus(); }, 50);
   }
-  if (id === 'createLedgerModal' && window.RREGstin) window.RREGstin.reset(m); // no state from an earlier use of the form
+  if (id === 'createLedgerModal' && window.RREGstin) window.RREGstin.reset(m);
+  if (id === 'createLedgerModal' && window.RRELedgerGST) window.RRELedgerGST.apply(); // no state from an earlier use of the form
   if (id === 'createLedgerModal' && !appState.editingLedger) { const st = document.getElementById('m-ledger-state'); const o = st && [...st.options].find((x) => x.value.split('|')[1] === companyStateCode().padStart(2, '0')); if (o) st.value = o.value; } // a new ledger starts in the company's state
   if (id === 'createLedgerModal' || id === 'createGroupModal') {
     const sel = document.getElementById(id === 'createLedgerModal' ? 'm-ledger-group' : 'm-group-parent');
@@ -3335,12 +3352,13 @@ function closeModal(id) {
   if (m) m.classList.add('hidden');
   if (id === 'createStockModal') appState.stockTarget = null; // cancelled: nothing to put on a voucher
   if (id === 'createLedgerModal' && appState.editingLedger) setLedgerFormMode(null); // back to "create" for the next time
+  if (id === 'createLedgerModal' && appState.quickAlter) { const q = appState.quickAlter; appState.quickAlter = null; window.RREQuickAlter.closed(q); } // Alt + C from a voucher: back to it
   if (id === 'createLedgerModal' && appState.alterFromList) { appState.alterFromList = false; openAlterLedgers(); } // Esc / Cancel / Save: one screen back, to the (refreshed) Alter > Ledgers list
 }
 
 // Carried with the form but not shown: [element id, ledger column]. Other details already on a ledger are left as they are.
-const LEDGER_EXTRA_FIELDS = [['m-ledger-address', 'address']];
-const ledgerExtraValues = () => Object.fromEntries(LEDGER_EXTRA_FIELDS.map(([i, k]) => [k, (document.getElementById(i) || {}).value || '']));
+const LEDGER_EXTRA_FIELDS = [['m-ledger-address', 'address'], ['m-ledger-phone', 'phone'], ['m-ledger-email', 'email'], ['m-ledger-creditdays', 'credit_period']];
+const ledgerExtraValues = () => ({ ...Object.fromEntries(LEDGER_EXTRA_FIELDS.map(([i, k]) => [k, (document.getElementById(i) || {}).value || ''])), ...(window.RRELedgerGST ? window.RRELedgerGST.values() : {}) });
 
 // ---- Gateway > Alter > Ledgers: every ledger of the company, searchable; picking one opens it for ALTERATION (the editable form, saved with PUT)
 let alterLedgersSel = 0;
@@ -3389,6 +3407,7 @@ function setLedgerFormMode(ledger) {
   const del = document.getElementById('m-ledger-delete'); if (del) del.classList.toggle('hidden', !ledger);
   const imp = document.getElementById('btn-import-ledgers'); if (imp) imp.classList.toggle('hidden', !!ledger); // importing is for creating ledgers, not altering one
   if (!ledger) LEDGER_EXTRA_FIELDS.concat([['m-ledger-name'], ['m-ledger-opbal'], ['m-ledger-gstin'], ['m-ledger-desc']]).forEach(([i]) => { const el = document.getElementById(i); if (el) el.value = i === 'm-ledger-opbal' ? 0 : ''; });
+  if (!ledger && window.RRELedgerGST) window.RRELedgerGST.reset();
 }
 /** Delete the ledger being altered: the server allows it only for an unused ledger (no transactions, bills, opening balance ...) */
 async function deleteEditingLedger() {
@@ -3425,10 +3444,12 @@ async function openLedgerForAlter(id) {
     const st = document.getElementById('m-ledger-state');
     if (st && l.state_code) { const o = [...st.options].find((x) => x.value.split('|')[1] === String(l.state_code)); if (o) st.value = o.value; }
     setLedgerFormMode(l);
+    if (window.RRELedgerGST) window.RRELedgerGST.fill(l);
   } catch (err) { alert(`Cannot open the ledger: ${err.message}`); }
 }
 window.openLedgerForAlter = openLedgerForAlter;
 
+let savingLedger = false;
 async function handleSaveLedger(e) {
   e.preventDefault();
   const name = document.getElementById('m-ledger-name').value;
@@ -3440,9 +3461,13 @@ async function handleSaveLedger(e) {
   const stateVal = document.getElementById('m-ledger-state').value.split('|');
   const state = stateVal[0];
   const stateCode = stateVal[1];
+  const gstMissing = window.RRELedgerGST && window.RRELedgerGST.problem(gstin);
+  if (gstMissing) { alert(gstMissing); return; }
 
   const editing = appState.editingLedger;
   if (editing) {
+    if (savingLedger) return; // Ctrl + S twice, or a double click: saved once
+    savingLedger = true;
     try {
       const res = await fetch(`${API_BASE}/masters/ledgers/${editing.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -3450,12 +3475,15 @@ async function handleSaveLedger(e) {
       });
       const json = await res.json();
       if (!json.success) { alert(`Not saved: ${json.error}`); return; }
-      alert(`✔ ${json.message}`);
+      const quick = appState.quickAlter; // opened with Alt + C: no message box to dismiss on the way back to the voucher
+      if (!quick) alert(`✔ ${json.message}`);
       closeModal('createLedgerModal');
       await loadMasters();
+      if (quick) window.RREQuickAlter.saved(quick);
       if (appState.currentView === 'view-chart-accounts') loadChartOfAccountsTree();
       if (appState.currentView === 'view-daybook') loadDaybook();
     } catch (err) { alert(`Failed to save ledger: ${err.message}`); }
+    finally { savingLedger = false; }
     return;
   }
 

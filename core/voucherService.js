@@ -192,6 +192,25 @@ async function checkStock(voucher_type, inventory, extraItemIds = []) {
  * Writes a voucher's lines: ledger lines (+ bank reconciliation queue), stock lines, bill allocations. The ONE place this happens, for
  * new and for altered vouchers. `inventory` / `bill_allocations` undefined = not written (an alteration that keeps the existing ones).
  */
+/**
+ * A SEZ or overseas party is always inter-state: CGST / SGST (and their reverse-charge twins) are never right, whatever was typed.
+ * A SEZ supply taken as zero-rated (no tax, under LUT / bond) needs the SEZ party's valid GSTIN.
+ */
+async function checkZeroRatedParty(voucherType, entries, gst) {
+  if (!['SEZ', 'Overseas'].includes(gst.reg_type)) return;
+  const ids = [...new Set(entries.filter((e) => (Number(e.debit_amount) || 0) + (Number(e.credit_amount) || 0) > 0).map((e) => e.ledger_id))];
+  if (ids.length) {
+    const taxes = await all(`SELECT l.name FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.id IN (${ids.map(() => '?').join(', ')}) AND g.name = 'Duties & Taxes'`, ids);
+    const bad = taxes.find((t) => /\b(CGST|SGST|UTGST)\b/i.test(t.name));
+    if (bad) throw new VoucherValidationError(`${bad.name} cannot be used on a supply to or from a ${gst.reg_type === 'SEZ' ? 'SEZ party' : 'overseas party'}: it is an inter-state supply, so only IGST applies (or no tax under LUT / bond).`);
+  }
+  if (gst.reg_type === 'SEZ' && ['Sales', 'Credit Note'].includes(voucherType) && gst.treatment === 'none' && !gst.reverse_charge) {
+    const g = String(gst.gstin || '').trim().toUpperCase();
+    if (!g) throw new VoucherValidationError('A supply to a SEZ unit / developer without tax (under LUT / bond) needs the SEZ party\'s GSTIN.');
+    const check = require('./gstTools').validateGstin(g);
+    if (!check.valid) throw new VoucherValidationError(`The SEZ party's GSTIN ${g} is not valid (${(check.checks.find((c) => !c.ok) || {}).detail || 'check the number'}). A zero-rated supply needs a valid GSTIN.`);
+  }
+}
 const pct = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 || Number(v) > 400 ? null : Number(v));
 async function writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_no, validatedEntries, inventory, bill_allocations, gst }) {
     // 1. Double-Entry Ledger Lines
@@ -214,6 +233,7 @@ async function writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_
     }
 
     // the GST details typed on the invoice (undefined = keep what the voucher has)
+    if (gst) await checkZeroRatedParty(voucher_type, validatedEntries, gst);
     if (gst !== undefined) await require('./voucherGst').save(voucherId, gst);
 
     // 2. Inventory Movements

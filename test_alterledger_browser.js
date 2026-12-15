@@ -122,7 +122,7 @@ async function main() {
   await setF('#m-ledger-name', 'Alter Test Customer Renamed');
   await ev(`document.getElementById('m-ledger-group').value = String(${gSC.id}); true`);
   await setF('#m-ledger-opbal', '2500.50'); await ev("document.getElementById('m-ledger-optype').value = 'Cr'; true");
-  assert(!(await ev("!!document.querySelector('#m-ledger-pan, #m-ledger-creditperiod, #m-ledger-phone, #m-ledger-email, #m-ledger-country, #m-ledger-bankname, #m-ledger-bankacc, #m-ledger-ifsc')")), 'the form has no PAN, credit period, contact or bank boxes');
+  assert(!(await ev("!!document.querySelector('#m-ledger-bankname, #m-ledger-bankac, #m-ledger-bankacc, #m-ledger-ifsc')")), 'the form has no bank boxes');
   // details already on a ledger (imported, or saved earlier) must survive an alteration on the shorter form
   await api('PUT', '/api/masters/ledgers/' + seed.id, admin, { pan: 'ABCDE1234F', phone: '9876543210', email: 'accounts@example.test', bank_name: 'State Bank of India', bank_account_no: '123456789012', bank_ifsc: 'SBIN0001234', credit_period: 45, address: '12 Mill Road, Coimbatore 641001' });
   await esc(); await wait(300);

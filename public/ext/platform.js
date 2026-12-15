@@ -450,6 +450,7 @@
             <span id="ext-vd-status" class="text-[10px] text-slate-500"></span>
             <div class="space-x-2">
               <button type="button" data-delete class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-bold">Delete</button>
+              <button type="button" data-edit class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded font-bold">Edit</button>
               <button type="button" data-print class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold">${v.voucher_type === 'Sales' ? 'Print Invoice' : 'Print Voucher'} / Save as PDF</button>
               <button type="button" data-close class="px-3 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded font-bold">Close</button>
             </div>
@@ -459,6 +460,16 @@
       modal.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => modal.classList.add('hidden')));
       const pb = modal.querySelector('[data-print]');
       if (pb) pb.addEventListener('click', () => window.openVoucherPrint(id));
+      const ed = modal.querySelector('[data-edit]');
+      if (ed) {
+        // same rules as the Day Book's "Alter": needs the edit permission, and a reversal entry is never altered
+        if ((typeof window.daybookCanEdit === 'function' && !window.daybookCanEdit()) || /^Reversal of /.test(v.reference_no || '')) ed.remove();
+        else ed.addEventListener('click', () => {
+          const nav = window.RREVoucherNav;
+          if (nav && nav.dirty() && !confirm('Discard what is typed and open this voucher for editing?')) return;
+          modal.classList.add('hidden'); window.openVoucherForAlter(id);
+        });
+      }
       const del = modal.querySelector('[data-delete]');
       if (del) {
         if (typeof window.canDeleteVouchers === 'function' && !window.canDeleteVouchers()) del.remove();

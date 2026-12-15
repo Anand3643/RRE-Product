@@ -119,7 +119,8 @@
       const sec = $(id);
       if (sec && !sec.querySelector('.rre-new-ledger')) {
         const row = document.createElement('div'); row.className = 'rre-new-ledger text-right';
-        row.appendChild(linkButton('+ Alt+C: New Ledger', () => openModal('createLedgerModal')));
+        row.appendChild(linkButton('Alt+C: Alter Ledger', () => window.RREQuickAlter.alter()));
+        row.appendChild(linkButton('+ New Ledger', () => openModal('createLedgerModal'), 'text-blue-600 hover:underline font-normal text-[11px] ml-3'));
         sec.insertBefore(row, sec.firstChild);
       }
     }

@@ -4,7 +4,8 @@ const { col: own, JOIN } = require('./voucherGst');
 async function calculateGSTReports() {
   // 1. GSTR-1: Outward Supplies (Sales & Credit Notes)
   const salesVouchers = await all(`
-    SELECT v.*, ${own('party_name', 'p.name')} as party_name, ${own('gstin', 'p.gstin')} as party_gstin, ${own('state', 'p.state')} as party_state, ${own('state_code', 'p.state_code')} as party_state_code
+    SELECT v.*, ${own('party_name', 'p.name')} as party_name, ${own('gstin', 'p.gstin')} as party_gstin, ${own('state', 'p.state')} as party_state, ${own('state_code', 'p.state_code')} as party_state_code,
+      COALESCE(NULLIF(vg.reg_type, ''), p.gst_registration_type) as supply_category, vg.reverse_charge as reverse_charge
     FROM vouchers v
     JOIN ledgers p ON v.party_ledger_id = p.id
     ${JOIN}
@@ -18,6 +19,7 @@ async function calculateGSTReports() {
   let outwardCGST = 0;
   let outwardSGST = 0;
   let outwardIGST = 0;
+  const zero = { taxable: 0, igst: 0, without_payment_taxable: 0 }; // SEZ / export supplies (GSTR-3B 3.1(b)); already inside the totals above
 
   // the lines of ALL these vouchers in one query (one query per voucher took thousands of database round trips on a large book)
   const linesByVoucher = new Map();
@@ -65,6 +67,10 @@ async function calculateGSTReports() {
     outwardCGST += cgst;
     outwardSGST += sgst;
     outwardIGST += igst;
+    if (['SEZ', 'Overseas'].includes(v.supply_category) && !v.reverse_charge) {
+      zero.taxable += taxable; zero.igst += igst;
+      if (!igst) zero.without_payment_taxable += taxable; // under LUT / bond
+    }
 
     const record = {
       voucher_id: v.id,
@@ -73,6 +79,8 @@ async function calculateGSTReports() {
       date: v.date,
       party_name: v.party_name,
       party_gstin: v.party_gstin,
+      supply_category: ['SEZ', 'Overseas', 'Deemed Export'].includes(v.supply_category) ? v.supply_category : '',
+      reverse_charge: !!v.reverse_charge,
       state: v.party_state,
       taxable_value: taxable,
       cgst,
@@ -112,10 +120,23 @@ async function calculateGSTReports() {
     if (n.includes('IGST')) itcIGST += p.total_tax;
   });
 
+  // tax this business pays itself on inward supplies under reverse charge ("RCM ..." ledgers, credited on the purchase)
+  const rcm = { cgst: 0, sgst: 0, igst: 0, cess: 0 };
+  for (const p of await all(`
+    SELECT l.name AS particulars, SUM(e.credit_amount - e.debit_amount) as total_tax
+    FROM ledger_entries e JOIN vouchers v ON e.voucher_id = v.id JOIN ledgers l ON e.ledger_id = l.id JOIN account_groups g ON l.group_id = g.id
+    WHERE v.voucher_type IN ('Purchase', 'Debit Note') AND g.name = 'Duties & Taxes' AND LOWER(l.name) LIKE 'rcm %'
+    GROUP BY l.name
+  `)) {
+    const head = /\b(CGST|SGST|IGST|CESS)\b/i.exec(p.particulars || '');
+    if (head) rcm[head[1].toLowerCase()] += Number(p.total_tax) || 0;
+  }
+  const rcmTotal = rcm.cgst + rcm.sgst + rcm.igst + rcm.cess;
+
   const netCGST = outwardCGST - itcCGST;
   const netSGST = outwardSGST - itcSGST;
   const netIGST = outwardIGST - itcIGST;
-  const netPayable = (netCGST > 0 ? netCGST : 0) + (netSGST > 0 ? netSGST : 0) + (netIGST > 0 ? netIGST : 0);
+  const netPayable = (netCGST > 0 ? netCGST : 0) + (netSGST > 0 ? netSGST : 0) + (netIGST > 0 ? netIGST : 0) + rcmTotal; // reverse charge is paid in cash, not set off
 
   return {
     gstr1: {
@@ -125,7 +146,8 @@ async function calculateGSTReports() {
       total_cgst: outwardCGST,
       total_sgst: outwardSGST,
       total_igst: outwardIGST,
-      total_outward_tax: outwardCGST + outwardSGST + outwardIGST
+      total_outward_tax: outwardCGST + outwardSGST + outwardIGST,
+      zero_rated_sez_export: zero
     },
     gstr3b: {
       table_3_1_outward: {
@@ -134,6 +156,8 @@ async function calculateGSTReports() {
         sgst: outwardSGST,
         igst: outwardIGST
       },
+      table_3_1_b_zero_rated: zero,
+      table_3_1_d_reverse_charge: { ...rcm, total: rcmTotal },
       table_4_itc: {
         cgst: itcCGST,
         sgst: itcSGST,

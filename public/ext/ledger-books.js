@@ -35,7 +35,17 @@
     const d = f.contentWindow.document; d.open(); d.write(html); d.close();
     setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { /* no printer window */ } setTimeout(() => f.remove(), 2000); }, 200);
   }
-  window.RREBooksUtil = { csv, print };
+  /** The same table as a PDF file (desktop app); in a plain browser the print window offers "Save as PDF". */
+  async function pdf(title, subtitle, rows) {
+    try {
+      const res = await fetch(`${base()}/reports/table-pdf`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, subtitle, rows }) });
+      if (res.status === 501) return print(title, subtitle, rows);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Request failed (${res.status})`);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = `${title.replace(/[\\/:*?"<>|]+/g, '-')}.pdf`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000);
+    } catch (e) { alert(`The PDF could not be made: ${e.message}`); }
+  }
+  window.RREBooksUtil = { csv, print, pdf };
 
   async function getJson(path) {
     const res = await fetch(base() + path);
@@ -97,14 +107,16 @@
     const vg = e.target.closest('[data-vgid]'); if (vg) { e.stopPropagation(); return openGroup(parseInt(vg.dataset.vgid, 10), 'vouchers', true); }
     const g = e.target.closest('[data-gid]'); if (g) { const mode = TITLES[st.mode] ? st.mode : 'summary'; st.tab = mode === 'vouchers' ? 'vouchers' : 'summary'; return openGroup(g.dataset.gid === 'root' ? null : parseInt(g.dataset.gid, 10), mode, true); }
     const l = e.target.closest('[data-lid]');
+    if (l && st.mode === 'party') { const s = { ...st }; return window.openLedgerStatement(parseInt(l.dataset.lid, 10), { from: s.from, to: s.to, backFn: () => openParty(s.title, s.groupNames, s), backLabel: s.title }); }
     if (l) return st.mode === 'picker' ? pickLedger(parseInt(l.dataset.lid, 10)) : openLedger(parseInt(l.dataset.lid, 10));
     const v = e.target.closest('tr[data-vid]'); const open = window.viewVoucherInApp || window.viewVoucherDetail;
     if (v && typeof open === 'function') return open(parseInt(v.dataset.vid, 10));
     const t = e.target.closest('[data-tab]'); if (t) { st.tab = t.dataset.tab; return render(); }
     const m = e.target.closest('[data-month]'); if (m) { const [from, to] = m.dataset.month.split('|'); const lid = st.lid, mb = st.mback; return window.openLedgerStatement(lid, { from, to, backFn: () => openMonthly(lid, mb), backLabel: 'Monthly Summary' }); }
-    if (e.target.closest('#lb-show')) { st.from = $('#lb-from').value || null; st.to = $('#lb-to').value || null; return render(); }
+    if (e.target.closest('#lb-show')) { st.from = $('#lb-from').value || null; st.to = $('#lb-to').value || null; return st.mode === 'party' ? renderParty() : render(); }
     if (e.target.closest('#lb-csv')) return st.last && csv(st.last.name + '.csv', st.last.rows);
     if (e.target.closest('#lb-print')) return st.last && print(st.last.title, st.last.sub, st.last.rows);
+    if (e.target.closest('#lb-pdf')) return st.last && pdf(st.last.title, st.last.sub, st.last.rows);
     if (e.target.closest('#lb-bills')) return openReport('outstandings');
   }
   function filterRows(q) {
@@ -140,7 +152,7 @@
     const tabs = st.gid ? `<span class="flex gap-1"><button type="button" data-tab="summary" class="px-3 py-1.5 rounded font-bold ${st.tab === 'summary' ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700'}">Summary</button><button type="button" data-tab="vouchers" class="px-3 py-1.5 rounded font-bold ${st.tab === 'vouchers' ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700'}">Vouchers</button></span>` : '';
     const dates = withDates ? `<label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">From</span><input type="date" id="lb-from" value="${st.from || ''}" class="border border-slate-300 rounded p-1.5 bg-white"></label><label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">To</span><input type="date" id="lb-to" value="${st.to || ''}" class="border border-slate-300 rounded p-1.5 bg-white"></label><button type="button" id="lb-show" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Show</button>` : '';
     const bills = st.mode === 'outstanding' ? '<button type="button" id="lb-bills" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Bill-wise outstandings →</button>' : '';
-    $('#lb-bar').innerHTML = `${tabs}${dates}<input type="search" id="lb-search" placeholder="Search…" class="border border-slate-300 rounded p-1.5 bg-white min-w-[10rem]">${bills}<span class="ml-auto flex gap-1.5"><button type="button" id="lb-csv" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Export CSV</button><button type="button" id="lb-print" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Print</button></span>`;
+    $('#lb-bar').innerHTML = `${tabs}${dates}<input type="search" id="lb-search" placeholder="Search…" class="border border-slate-300 rounded p-1.5 bg-white min-w-[10rem]">${bills}<span class="ml-auto flex gap-1.5"><button type="button" id="lb-csv" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Export CSV</button><button type="button" id="lb-print" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Print</button><button type="button" id="lb-pdf" class="px-3 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">PDF</button></span>`;
   }
   async function renderSummary(grp) {
     bar(false); balMap = await balances();
@@ -218,7 +230,7 @@
     showView('view-ledger-books'); window.scrollTo(0, 0);
     $('#lb-title').textContent = kind === 'monthly' ? 'Ledger Monthly Summary' : kind === 'outstanding' ? 'Ledger Outstanding' : 'Ledger Vouchers';
     $('#lb-sub').textContent = 'Choose a ledger'; $('#lb-crumbs').innerHTML = '';
-    bar(false); $('#lb-bar').querySelector('#lb-csv').remove(); $('#lb-bar').querySelector('#lb-print').remove();
+    bar(false); $('#lb-bar').querySelector('#lb-csv').remove(); $('#lb-bar').querySelector('#lb-print').remove(); $('#lb-bar').querySelector('#lb-pdf').remove();
     $('#lb-body').innerHTML = '<div class="p-4 text-center text-slate-500">Loading…</div>';
     try {
       balMap = await balances();
@@ -271,6 +283,45 @@
       $('#lb-help').textContent = 'Click a month to see its vouchers.';
     } catch (e) { $('#lb-body').innerHTML = `<div class="p-4 text-center text-red-700">${esc(e.message)}</div>`; }
   }
+
+  // ---------- Sundry Debtors, Sundry Creditors, Cash / Bank Books: every ledger with opening, debit, credit and closing ----------
+  async function openParty(title, groupNames, keep) {
+    build(); await needMasters();
+    st = { mode: 'party', title, groupNames, gid: null, tab: 'summary', from: keep ? keep.from : period().from, to: keep ? keep.to : period().to, last: null };
+    showView('view-ledger-books'); window.scrollTo(0, 0);
+    await renderParty();
+  }
+  async function renderParty() {
+    $('#lb-title').textContent = st.title; $('#lb-crumbs').innerHTML = `<span class="text-slate-900">${esc(st.title)}</span>`;
+    const range = `${st.from ? day(st.from) : 'beginning'} to ${st.to ? day(st.to) : 'today'}`;
+    $('#lb-sub').textContent = range; bar(true);
+    $('#lb-body').innerHTML = '<div class="p-4 text-center text-slate-500">Loading…</div>';
+    try {
+      const qs = new URLSearchParams({ groups: st.groupNames.join(',') }); if (st.from) qs.set('from', st.from); if (st.to) qs.set('to', st.to);
+      const d = (await getJson(`/reports/group-balances?${qs}`)).data;
+      const bal = (n) => (side(n) || money(0));
+      const cells = (x) => `<td class="p-2 text-right font-mono">${bal(x.opening)}</td><td class="p-2 text-right font-mono">${x.debit ? money(x.debit) : ''}</td><td class="p-2 text-right font-mono">${x.credit ? money(x.credit) : ''}</td><td class="p-2 text-right font-mono">${bal(x.closing)}</td>`;
+      const plain = (n) => `${Math.abs(n).toFixed(2)}${Math.abs(n) < 0.005 ? '' : n > 0 ? ' Dr' : ' Cr'}`;
+      const rows = [['Name', 'Opening', 'Debit', 'Credit', 'Closing'], ...d.rows.map((x) => [x.name, plain(x.opening), x.debit.toFixed(2), x.credit.toFixed(2), plain(x.closing)]),
+        ['Total', plain(d.totals.opening), d.totals.debit.toFixed(2), d.totals.credit.toFixed(2), plain(d.totals.closing)]];
+      $('#lb-body').innerHTML = `<table class="w-full min-w-[720px]">${thead([['Ledger'], ['Opening', 1, 'w-36'], ['Debit', 1, 'w-32'], ['Credit', 1, 'w-32'], ['Closing', 1, 'w-36']])}<tbody>${d.rows.map((x) => `<tr data-name="${esc(x.name.toLowerCase())}" data-lid="${x.id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer"><td class="p-2 text-indigo-800 font-semibold">${esc(x.name)}</td>${cells(x)}</tr>`).join('') || '<tr><td colspan="5" class="p-4 text-center text-slate-500">No ledgers in this group yet.</td></tr>'}<tr class="border-t-2 border-slate-300 bg-slate-100 font-bold"><td class="p-2">Total (${d.rows.length})</td>${cells(d.totals)}</tr></tbody></table>`;
+      st.last = { name: st.title, title: st.title, sub: range, rows };
+      $('#lb-help').textContent = 'Click a ledger to see its vouchers, date by date, for the same period.';
+    } catch (e) { $('#lb-body').innerHTML = `<div class="p-4 text-center text-red-700">${esc(e.message)}</div>`; }
+  }
+  /** The main topics of Account Books, in order. */
+  const TOPICS = [
+    ['Cash/Bank Books', () => openParty('Cash/Bank Books', ['Cash-in-hand', 'Bank Accounts', 'Bank OD A/c'])],
+    ['Ledger Accounts', null], // the tree of groups and ledgers
+    ['Group Summary', () => openGroup(null, 'summary', true)],
+    ['Group Vouchers', () => openGroup(null, 'vouchers', true)],
+    ['Sundry Debtors', () => openParty('Sundry Debtors', ['Sundry Debtors'])],
+    ['Sundry Creditors', () => openParty('Sundry Creditors', ['Sundry Creditors'])],
+    ['Sales Register', () => openReportCenter('sales-register')],
+    ['Purchase Register', () => openReportCenter('purchase-register')],
+    ['Journal Register', () => dayBookFor('Journal')],
+    ['Day Book', () => openReport('daybook')]
+  ];
 
   // ---------- Day Book / voucher summaries ----------
   function dayBookFor(type) {
@@ -378,5 +429,5 @@
     window.showView.__books = true;
   };
   wrap();
-  window.RREBooks = { setBack, syncBack, openGroupByName: (name, mode) => { const g = groups().find((x) => String(x.name).toLowerCase() === String(name).toLowerCase()); if (g) openGroup(g.id, mode || 'summary', true); }, openLedger: (id, back) => openMonthly(id, back || { label: 'Chart of Accounts', fn: () => openReport('chart-accounts') }), openGroup: (gid, mode) => openGroup(gid || null, mode || 'summary', true), openPicker, openMonthly, voucherSummary, dayBookFor, buildMenu, CATS };
+  window.RREBooks = { setBack, syncBack, openGroupByName: (name, mode) => { const g = groups().find((x) => String(x.name).toLowerCase() === String(name).toLowerCase()); if (g) openGroup(g.id, mode || 'summary', true); }, openLedger: (id, back) => openMonthly(id, back || { label: 'Chart of Accounts', fn: () => openReport('chart-accounts') }), openGroup: (gid, mode) => openGroup(gid || null, mode || 'summary', true), openPicker, openMonthly, voucherSummary, dayBookFor, buildMenu, CATS, TOPICS, openParty };
 })();

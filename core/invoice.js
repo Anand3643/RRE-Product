@@ -39,7 +39,8 @@ const TITLES = { Sales: 'TAX INVOICE', Purchase: 'PURCHASE VOUCHER', 'Credit Not
 
 async function buildInvoiceHtml(voucherId) {
   const v = await get(`
-    SELECT v.*, ${own('party_name', 'p.name')} AS party_name, ${own('gstin', 'p.gstin')} AS party_gstin, ${own('billing_address', 'p.address')} AS party_address, ${own('state', 'p.state')} AS party_state
+    SELECT v.*, ${own('party_name', 'p.name')} AS party_name, ${own('gstin', 'p.gstin')} AS party_gstin, ${own('billing_address', 'p.address')} AS party_address, ${own('state', 'p.state')} AS party_state,
+      vg.reg_type AS gst_reg, vg.treatment AS gst_treatment, vg.supply_option AS gst_supply, vg.reverse_charge AS gst_rcm
     FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id ${JOIN} WHERE v.id = ?`, [voucherId]);
   if (!v) return null;
   const company = (await get('SELECT * FROM company_info LIMIT 1')) || {};
@@ -56,6 +57,8 @@ async function buildInvoiceHtml(voucherId) {
   const taxTotal = taxLines.reduce((s, e) => s + (e.debit_amount || e.credit_amount), 0);
   const itemTotal = items.reduce((s, i) => s + i.amount, 0);
   const grand = v.total_amount;
+  // supply to a SEZ unit / developer under LUT / bond: no tax, and the invoice says so
+  const sezLut = v.gst_reg === 'SEZ' && v.gst_treatment === 'none' && v.gst_supply !== 'PAY' && !v.gst_rcm && ['Sales', 'Credit Note'].includes(v.voucher_type) && !taxLines.length;
   const title = TITLES[v.voucher_type] || `${v.voucher_type.toUpperCase()} VOUCHER`;
 
   const itemRows = items.length
@@ -90,8 +93,10 @@ async function buildInvoiceHtml(voucherId) {
     <tbody>${itemRows}</tbody>
     ${items.length ? `<tr class="tot"><td colspan="6" class="r">Taxable value</td><td class="r">${money(itemTotal)}</td></tr>` : ''}
     ${taxLines.map((t) => `<tr><td colspan="6" class="r">${esc(t.ledger_name)}</td><td class="r">${money(t.debit_amount || t.credit_amount)}</td></tr>`).join('')}
+    ${sezLut ? `<tr><td colspan="6" class="r">IGST (0%)</td><td class="r">${money(0)}</td></tr><tr><td colspan="6" class="r">Total GST</td><td class="r">₹${money(0)}</td></tr>` : ''}
     <tr class="tot"><td colspan="6" class="r">Total${taxTotal ? ' (incl. tax)' : ''}</td><td class="r">${money(grand)}</td></tr>
   </table>
+  ${sezLut ? '<div class="box"><strong>SUPPLY TO SEZ UNIT/DEVELOPER FOR AUTHORISED OPERATIONS UNDER LUT/BOND WITHOUT PAYMENT OF INTEGRATED TAX</strong></div>' : ''}
   <div class="box"><strong>Amount in words:</strong> ${esc(amountInWords(grand))}</div>
   ${v.narration ? `<div class="box small">Narration: ${esc(v.narration)}</div>` : ''}
   <p class="small">Computer-generated document from RRE Tally.</p>

@@ -337,6 +337,63 @@ router.post('/bank-reconciliation/clear', async (req, res) => {
 
 // 10. Ledger Statement / Khata
 /**
+ * Every ledger of the named groups (and their sub-groups) with opening, debit, credit and closing for a period: Sundry Debtors,
+ * Sundry Creditors and the Cash / Bank books. ?groups=A,B&from=&to=
+ */
+router.get('/group-balances', async (req, res) => {
+  try {
+    const okd = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : null);
+    const from = okd(req.query.from), to = okd(req.query.to);
+    if ((req.query.from && !from) || (req.query.to && !to)) return res.status(400).json({ success: false, error: 'Dates must be YYYY-MM-DD.' });
+    if (from && to && from > to) return res.status(400).json({ success: false, error: 'The period starts after it ends.' });
+    const wanted = new Set(String(req.query.groups || '').split(',').map((n) => n.trim().toLowerCase()).filter(Boolean));
+    if (!wanted.size) return res.status(400).json({ success: false, error: 'Name at least one group.' });
+    const groups = await all('SELECT id, name, parent_id FROM account_groups');
+    const ids = new Set(groups.filter((g) => wanted.has(String(g.name).toLowerCase())).map((g) => g.id));
+    for (let grew = true; grew;) { grew = false; for (const g of groups) if (g.parent_id && ids.has(g.parent_id) && !ids.has(g.id)) { ids.add(g.id); grew = true; } }
+    const ledgers = (await all('SELECT id, name, group_id, opening_balance, opening_balance_type, gstin, state FROM ledgers ORDER BY name')).filter((l) => ids.has(l.group_id));
+    const params = [], sumIf = (cond, column) => `COALESCE(SUM(CASE WHEN ${cond} THEN e.${column} ELSE 0 END), 0)`;
+    const inPeriod = [from && 'v.date >= ?', to && 'v.date <= ?'].filter(Boolean).join(' AND ') || '1 = 1';
+    const bind = () => { if (from) params.push(from); if (to) params.push(to); };
+    let before = '0';
+    if (from) { before = 'COALESCE(SUM(CASE WHEN v.date < ? THEN e.debit_amount - e.credit_amount ELSE 0 END), 0)'; params.push(from); }
+    bind(); bind();
+    const moved = new Map((await all(`SELECT e.ledger_id, ${before} AS before_, ${sumIf(inPeriod, 'debit_amount')} AS dr, ${sumIf(inPeriod, 'credit_amount')} AS cr
+      FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id GROUP BY e.ledger_id`, params)).map((r) => [r.ledger_id, r]));
+    const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    const rows = ledgers.map((l) => {
+      const m = moved.get(l.id) || { before_: 0, dr: 0, cr: 0 };
+      const opening = (l.opening_balance_type === 'Cr' ? -1 : 1) * (Number(l.opening_balance) || 0) + (Number(m.before_) || 0);
+      return { id: l.id, name: l.name, gstin: l.gstin || '', state: l.state || '', opening: r2(opening), debit: r2(m.dr), credit: r2(m.cr), closing: r2(opening + Number(m.dr) - Number(m.cr)) };
+    });
+    const total = (k) => r2(rows.reduce((s, x) => s + x[k], 0));
+    res.json({ success: true, data: { period: { from, to }, rows, totals: { opening: total('opening'), debit: total('debit'), credit: total('credit'), closing: total('closing') } } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/** A table already on the screen (title, subtitle, rows with the headings first) as a PDF file. In a plain browser: 501, print instead. */
+router.post('/table-pdf', async (req, res) => {
+  try {
+    const { htmlToPdf, isPdfAvailable } = require('../../core/pdfEngine');
+    if (!isPdfAvailable()) return res.status(501).json({ success: false, error: 'PDF files are made by the desktop application.' });
+    const b = req.body || {};
+    const rows = Array.isArray(b.rows) ? b.rows.filter(Array.isArray).slice(0, 20001) : [];
+    if (!rows.length) return res.status(400).json({ success: false, error: 'Nothing to export.' });
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const num = rows[0].map((h) => /^(Debit|Credit|Balance|Amount|Count|Closing|Opening)/.test(h));
+    const row = (r, tag) => `<tr>${r.map((c, i) => `<${tag}${num[i] ? ' class="n"' : ''}>${esc(c)}</${tag}>`).join('')}</tr>`;
+    const company = (await get('SELECT name FROM company_info LIMIT 1')) || {};
+    const pdf = await htmlToPdf(`<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:12mm}body{font:11px Arial,sans-serif;color:#111;margin:0}h1{font-size:15px;margin:0}p{margin:2px 0 10px;color:#555}table{border-collapse:collapse;width:100%}thead{display:table-header-group}th,td{border:1px solid #bbb;padding:3px 5px;text-align:left}th{background:#eee}.n{text-align:right}</style></head><body><h1>${esc(company.name)}</h1><h1>${esc(b.title)}</h1><p>${esc(b.subtitle)}</p><table><thead>${row(rows[0], 'th')}</thead><tbody>${rows.slice(1).map((r) => row(r, 'td')).join('')}</tbody></table></body></html>`);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.send(pdf);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
  * Ledger Vouchers (a ledger's statement), optionally for a period (?from=&to=): the opening balance as on the period start (the ledger's
  * opening balance + everything before it), every entry in the period with the other ledgers of its voucher and the party, a running
  * balance, the period totals and the net for the period (for an income / expense ledger that is its Profit & Loss figure), and the closing.

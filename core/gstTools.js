@@ -148,7 +148,7 @@ async function validateTaxes({ from_date, to_date } = {}) {
   if (from_date) { where += ' AND v.date >= ?'; params.push(from_date); }
   if (to_date) { where += ' AND v.date <= ?'; params.push(to_date); }
   const vouchers = await all(`
-    SELECT v.id, v.voucher_no, v.voucher_type, v.date, v.total_amount, v.party_ledger_id, ${own('party_name', 'p.name')} AS party, ${own('state_code', 'p.state_code')} AS party_state, ${own('gstin', 'p.gstin')} AS party_gstin, vg.treatment AS treatment
+    SELECT v.id, v.voucher_no, v.voucher_type, v.date, v.total_amount, v.party_ledger_id, ${own('party_name', 'p.name')} AS party, ${own('state_code', 'p.state_code')} AS party_state, ${own('gstin', 'p.gstin')} AS party_gstin, vg.treatment AS treatment, vg.reg_type AS reg_type
     FROM vouchers v LEFT JOIN ledgers p ON v.party_ledger_id = p.id ${JOIN} WHERE ${where} ORDER BY v.date, v.id`, params);
 
   // Load every voucher's lines in two queries (not two per voucher) and group them in memory.
@@ -169,7 +169,7 @@ async function validateTaxes({ from_date, to_date } = {}) {
 
     const taxNet = { cgst: 0, sgst: 0, igst: 0, cess: 0 };
     for (const e of entries) {
-      if (e.group_name !== 'Duties & Taxes') continue;
+      if (e.group_name !== 'Duties & Taxes' || /^rcm\b/i.test(e.ledger_name)) continue;
       const k = taxKind(e.ledger_name);
       if (k) taxNet[k] += (v.voucher_type === 'Sales' || v.voucher_type === 'Debit Note') ? (e.credit_amount - e.debit_amount) : (e.debit_amount - e.credit_amount);
     }
@@ -193,6 +193,9 @@ async function validateTaxes({ from_date, to_date } = {}) {
       }
     }
 
+    if (['SEZ', 'Overseas'].includes(v.reg_type) && (tax.cgst > 0 || tax.sgst > 0)) {
+      flag('error', 'SEZ_CGST_SGST', `A supply ${['Sales', 'Credit Note'].includes(v.voucher_type) ? 'to' : 'from'} a ${v.reg_type === 'SEZ' ? 'SEZ' : 'overseas'} party is inter-state, but CGST ₹${round2(tax.cgst)} / SGST ₹${round2(tax.sgst)} is booked. Only IGST (or no tax under LUT / bond) applies.`);
+    }
     if (!inv.length && totalTax === 0) continue; // no tax data to validate (e.g. exempt/no-item vouchers)
     checked++;
 
@@ -205,14 +208,15 @@ async function validateTaxes({ from_date, to_date } = {}) {
       if (!intra && (tax.cgst > 0 || tax.sgst > 0)) flag('error', 'CGST_SGST_ON_INTERSTATE', `CGST/SGST charged but party state (${partyState}) differs from company state (${companyState}); IGST applies.`);
     }
 
-    if (inv.length) {
+    const reverseCharge = entries.some((e) => /^rcm\b/i.test(e.ledger_name));
+    if (inv.length && !(v.treatment === 'none' && !totalTax)) { // no tax on purpose: composition, export under LUT, exempt ...
       const taxable = inv.reduce((s, i) => s + i.amount, 0);
       const expected = inv.reduce((s, i) => s + (i.amount * ((Number(i.gst_rate) || 0) + (Number(i.line_cess_rate) || 0))) / 100, 0);
       if (Math.abs(expected - totalTax) > TOLERANCE) {
         flag('warning', 'TAX_AMOUNT_MISMATCH',
           `Tax booked ₹${round2(totalTax)} but item GST rates imply ₹${round2(expected)} on taxable value ₹${round2(taxable)} (difference ₹${round2(totalTax - expected)}).`);
       }
-      if (Math.abs(taxable + totalTax - v.total_amount) > TOLERANCE) {
+      if (!reverseCharge && Math.abs(taxable + totalTax - v.total_amount) > TOLERANCE) {
         flag('warning', 'TOTAL_MISMATCH', `Items ₹${round2(taxable)} + tax ₹${round2(totalTax)} = ₹${round2(taxable + totalTax)} but voucher total is ₹${round2(v.total_amount)}.`);
       }
     } else if (totalTax > 0) {
@@ -229,7 +233,7 @@ async function validateTaxes({ from_date, to_date } = {}) {
     assumptions: [
       'Expected tax = Σ(taxable value × the GST rate and cess of the invoice line, or the stock item\'s rate on older invoices).',
       `Differences up to ₹${TOLERANCE} are treated as rounding.`,
-      'Place of supply is approximated by the party\'s state (ledger state code, else GSTIN prefix). Special cases (SEZ, imports, bill-to/ship-to) are not modelled.'
+      'Place of supply is approximated by the party\'s state (ledger state code, else GSTIN prefix). A SEZ or overseas party is always inter-state; imports and bill-to/ship-to are not otherwise modelled.'
     ]
   };
 }

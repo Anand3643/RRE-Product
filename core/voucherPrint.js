@@ -181,7 +181,7 @@ async function loadVoucher(id) {
   // a sales invoice made from a quotation keeps the quotation's line descriptions
   const quote = await get('SELECT id FROM quotations WHERE converted_voucher_id = ?', [v.id]).catch(() => null);
   const quoteItems = quote ? await all('SELECT * FROM quotation_items WHERE quotation_id = ? ORDER BY sort_order, id', [quote.id]) : [];
-  return { ...v, party: billed, entries, inventory: inventory.map((i) => ({ ...i, gst_rate: i.rate_used })), bills, quoteItems };
+  return { ...v, gst, party: billed, entries, inventory: inventory.map((i) => ({ ...i, gst_rate: i.rate_used })), bills, quoteItems };
 }
 
 const isTax = (e) => /\b(CGST|SGST|UTGST|IGST|CESS)\b|GST|\bCess\b/i.test(e.ledger_name) && e.groups.includes('Duties & Taxes');
@@ -279,13 +279,17 @@ function itemsTable(c, f) {
   return `<table class="grid items"><thead><tr>${cols.map(([h, cls]) => `<th class="${cls}">${esc(h)}</th>`).join('')}</tr></thead>
 <tbody>${f.items.map((i, n) => `<tr>${cols.map(([, cls, cell]) => `<td class="${cls}">${cell(i, n)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
-function totalsTable(c, f) {
+/** Supply to a SEZ unit / developer for authorised operations under LUT / bond: no tax, and the invoice says so */
+const SEZ_LUT_TEXT = 'SUPPLY TO SEZ UNIT/DEVELOPER FOR AUTHORISED OPERATIONS UNDER LUT/BOND WITHOUT PAYMENT OF INTEGRATED TAX';
+const isSezLut = (v) => !!v.gst && v.gst.reg_type === 'SEZ' && v.gst.treatment === 'none' && v.gst.supply_option !== 'PAY' && !v.gst.reverse_charge && ['Sales', 'Credit Note'].includes(v.voucher_type);
+function totalsTable(c, f, zeroRated) {
   const rows = [['Sub Total', f.subtotal], ...f.charges.map((x) => [x.name, x.amount])];
-  if (c.show.taxBreakdown) {
+  if (zeroRated && !f.taxes.length) rows.push([c.labels.taxable, f.taxable], ['IGST (0%)', 0], ['Total GST', 0]); // shown on purpose: nothing is charged
+  else if (c.show.taxBreakdown) {
     if (f.taxes.length) rows.push([c.labels.taxable, f.taxable], ...f.taxes.map((t) => [t.name, t.amount]));
   } else if (f.taxes.length) rows.push(['Total Tax', round2(f.taxes.reduce((s, t) => s + t.amount, 0))]);
   if (Math.abs(f.round) >= 0.005) rows.push(['Round Off', f.round]);
-  return `<table class="totals">${rows.map(([k, val]) => `<tr><td>${esc(k)}</td><td class="r">${money(val)}</td></tr>`).join('')}
+  return `<table class="totals">${rows.map(([k, val]) => `<tr><td>${esc(k)}</td><td class="r">${k === 'Total GST' ? '₹' : ''}${money(val)}</td></tr>`).join('')}
 <tr class="grand"><td>${esc(c.labels.total)}</td><td class="r">₹${money(f.total)}</td></tr></table>`;
 }
 /** Taxable value per HSN/SAC and rate (the tax amounts printed are the ledger lines of the voucher, never recalculated here). */
@@ -309,7 +313,8 @@ ${c.show.shipTo ? partyBox(c.labels.shipTo, d.ship_name, d.ship_address, c.show.
 <div>${kv([[c.labels.invoiceNo, v.voucher_no], [c.labels.invoiceDate, fmtDate(v.date)], c.show.reference && [c.labels.reference, v.reference_no],
     c.show.dueDate && [c.labels.dueDate, due && fmtDate(due)], c.show.placeOfSupply && [c.labels.placeOfSupply, place]])}</div></div>
 ${itemsTable(c, f)}
-${totalsTable(c, f)}
+${totalsTable(c, f, isSezLut(v))}
+${isSezLut(v) ? `<div class="sec"><b>${esc(SEZ_LUT_TEXT)}</b></div>` : ''}
 ${c.show.amountWords ? sec(c.labels.amountWords, amountInWords(f.total)) : ''}
 ${c.show.hsnSummary ? hsnSummary(c, f) : ''}
 ${c.show.paymentTerms ? sec(c.labels.paymentTerms, c.paymentTerms) : ''}
@@ -349,7 +354,7 @@ function voucherBody(c, v, company) {
     v.voucher_type === 'Contra' && ['Transfer From', contraSide('credit_amount')], v.voucher_type === 'Contra' && ['Transfer To', contraSide('debit_amount')]];
   return `<h2 class="title">${esc(TITLES[v.voucher_type] || `${v.voucher_type} Voucher`)}</h2>
 <div class="cols">${PARTY_LABEL[v.voucher_type] && partyName ? partyBox(PARTY_LABEL[v.voucher_type], partyName, party && party.address, party && party.gstin) : ''}<div>${kv(rows)}</div></div>
-${f && f.items.length ? itemsTable(c, f) + totalsTable({ ...c, labels: { ...c.labels, total: 'Total' } }, f) + (c.show.hsnSummary ? hsnSummary(c, f) : '') : ''}
+${f && f.items.length ? itemsTable(c, f) + totalsTable({ ...c, labels: { ...c.labels, total: 'Total' } }, f, isSezLut(v)) + (isSezLut(v) ? `<div class="sec"><b>${esc(SEZ_LUT_TEXT)}</b></div>` : '') + (c.show.hsnSummary ? hsnSummary(c, f) : '') : ''}
 ${ledgerTable(v)}
 ${v.bills.length ? `<div class="sec"><b>Bill references</b>${v.bills.map((b) => esc(`${b.bill_type}: ${b.bill_ref} — ₹${money(b.amount)} (${b.ledger_name})`)).join('\n')}</div>` : ''}
 ${sec('Amount in words', amountInWords(amount))}
