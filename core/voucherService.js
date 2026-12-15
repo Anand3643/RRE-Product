@@ -163,6 +163,41 @@ async function checkContra(voucherType, payload, validatedEntries) {
 }
 
 /**
+ * Bill-wise allocation of a Payment voucher (Against Ref / Advance / On Account): a payment can settle at most what is outstanding on each
+ * bill of the party, and what it allocates cannot be more than the amount it pays to that party. Checked where every voucher is posted or
+ * altered (screen, API, imports, voice). `excludeId` = the voucher being altered: its own old allocations do not count as paid.
+ */
+async function checkPaymentBills(voucherType, bills, validatedEntries, excludeId = null) {
+  if (voucherType !== 'Payment' || !Array.isArray(bills) || !bills.length) return;
+  const { getPartyBills } = require('./analytics');
+  const rows = bills.filter((b) => b && b.ledger_id && b.amount);
+  const byLedger = new Map();
+  for (const b of rows) {
+    const amt = round2(b.amount), lid = parseInt(b.ledger_id, 10);
+    if (!(amt > 0)) throw new VoucherValidationError('A bill allocation must be more than zero.');
+    const type = b.bill_type || 'New Ref';
+    if (!['New Ref', 'Agst Ref', 'Advance', 'On Account'].includes(type)) throw new VoucherValidationError(`Unknown bill allocation type "${type}".`);
+    if (!byLedger.has(lid)) byLedger.set(lid, []);
+    byLedger.get(lid).push({ ...b, amount: amt, bill_type: type });
+  }
+  for (const [lid, list] of byLedger) {
+    const debit = round2(validatedEntries.filter((e) => e.ledger_id === lid).reduce((s, e) => s + e.debit_amount, 0));
+    const name = (await get('SELECT name FROM ledgers WHERE id = ?', [lid]) || {}).name || `#${lid}`;
+    if (!(debit > 0)) throw new VoucherValidationError(`${name} is not paid on this voucher, so bills cannot be allocated to it.`);
+    const total = round2(list.reduce((s, b) => s + b.amount, 0));
+    if (total > debit + 0.005) throw new VoucherValidationError(`Bill allocations of ${name} (₹${total.toFixed(2)}) are more than the payment to it (₹${debit.toFixed(2)}).`);
+    const open = new Map((await getPartyBills(lid, { excludeVoucherId: excludeId })).map((b) => [String(b.bill_ref), b]));
+    const asked = new Map();
+    for (const b of list.filter((x) => x.bill_type === 'Agst Ref')) asked.set(String(b.bill_ref), round2((asked.get(String(b.bill_ref)) || 0) + b.amount));
+    for (const [ref, amt] of asked) {
+      const bill = open.get(ref);
+      if (!bill) throw new VoucherValidationError(`${ref} is not an outstanding bill of ${name}. Use Advance or On Account for a payment that is not against a bill.`);
+      if (amt > bill.pending_amount + 0.005) throw new VoucherValidationError(`Bill ${ref} of ${name} has only ₹${bill.pending_amount.toFixed(2)} outstanding; ₹${amt.toFixed(2)} cannot be allocated to it.`);
+    }
+  }
+}
+
+/**
  * Company setting "negative stock": 'allow' (default, as Tally) or 'block'. Checked inside the posting transaction, with a lock per item,
  * so two sales at the same moment can never both take the last unit. (For an alteration it runs after the voucher's own old stock lines
  * were removed, so the voucher's previous quantity is available again.)
@@ -292,6 +327,7 @@ async function postVoucher(payload, options = {}) {
     await checkPeriod(vDate);
     await checkLedgers(validatedEntries);
     await checkContra(voucher_type, payload, validatedEntries);
+    await checkPaymentBills(voucher_type, bill_allocations, validatedEntries, null);
     inventory = await require('./units').normalizeLines(inventory); // lines typed in another unit become base quantities
     await checkStock(voucher_type, inventory);
 
@@ -383,6 +419,7 @@ async function alterVoucher(id, payload, { user = null, ip = null } = {}) {
     if (payload.date && payload.date !== v.date) await checkPeriod(payload.date, 'The new');
     await checkLedgers(validatedEntries);
     await checkContra(v.voucher_type, payload, validatedEntries);
+    if (bills !== undefined) await checkPaymentBills(v.voucher_type, bills, validatedEntries, id);
 
     const vNo = payload.voucher_no ? String(payload.voucher_no).trim() : v.voucher_no;
     if (vNo !== v.voucher_no && await get('SELECT id FROM vouchers WHERE voucher_no = ? AND id <> ?', [vNo, id])) throw new VoucherConflictError(`Voucher number ${vNo} is already used. Choose another number.`);
@@ -442,8 +479,12 @@ async function reverseVoucher(id, { date, narration, userId } = {}) {
     if (!REVERSE_TYPE[v.voucher_type] && (await get('SELECT COUNT(*) AS n FROM inventory_entries WHERE voucher_id = ?', [id])).n > 0) {
       throw new VoucherValidationError(`A ${v.voucher_type} voucher with stock lines cannot be reversed automatically. Post a correcting stock journal.`);
     }
+    // a cancelled Payment / Receipt gives back what it settled: its "Against Ref" amounts come off again (negative), so the bills are outstanding again
+    const unsettle = ['Payment', 'Receipt'].includes(v.voucher_type)
+      ? (await all("SELECT ledger_id, bill_ref, amount FROM bill_allocations WHERE voucher_id = ? AND bill_type = 'Agst Ref'", [id])).map((b) => ({ ledger_id: b.ledger_id, bill_type: 'Agst Ref', bill_ref: b.bill_ref, amount: -Number(b.amount) }))
+      : [];
     return postVoucher({ voucher_type: type, date: date || new Date().toISOString().slice(0, 10), reference_no: ref, narration: narration || `Reversal of ${v.voucher_type} ${v.voucher_no}`,
-      party_ledger_id: v.party_ledger_id, entries, inventory, gst: (await require('./voucherGst').load(id)) || undefined }, { inTransaction: true, userId });
+      party_ledger_id: v.party_ledger_id, entries, inventory, ...(unsettle.length ? { bill_allocations: unsettle } : {}), gst: (await require('./voucherGst').load(id)) || undefined }, { inTransaction: true, userId });
   });
 }
 

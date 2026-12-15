@@ -948,15 +948,32 @@ async function loadMasters() {
 }
 
 // Populate Modal Selects
+/** The groups as the tree they form: each group followed by its sub-groups, [{ g, depth }] (primary groups in their usual order). */
+function groupTreeOrder(groups) {
+  const kids = new Map();
+  for (const g of groups || []) { const k = g.parent_id || 0; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(g); }
+  const out = [], seen = new Set();
+  const walk = (pid, depth) => {
+    const list = (kids.get(pid) || []).slice().sort((a, b) => (pid ? String(a.name).localeCompare(String(b.name)) : a.id - b.id));
+    for (const g of list) { if (seen.has(g.id)) continue; seen.add(g.id); out.push({ g, depth }); walk(g.id, depth + 1); }
+  };
+  walk(0, 0);
+  for (const g of groups || []) if (!seen.has(g.id)) out.push({ g, depth: 0 }); // a group whose parent is missing is still offered
+  return out;
+}
+window.groupTreeOrder = groupTreeOrder;
+const groupOptionLabel = ({ g, depth }) => `${'\u00a0\u00a0\u00a0'.repeat(depth)}${depth ? '└ ' : ''}${escapeHtml(g.name)} (${escapeHtml(g.nature)})`;
 function populateLedgerDropdowns() {
   const modalGroupSelect = document.getElementById('m-ledger-group');
   if (modalGroupSelect && appState.groups) {
-    modalGroupSelect.innerHTML = appState.groups.map(g => `<option value="${g.id}">${escapeHtml(g.name)} (${escapeHtml(g.nature)})</option>`).join('');
+    const keep = modalGroupSelect.value;
+    modalGroupSelect.innerHTML = groupTreeOrder(appState.groups).map((n) => `<option value="${n.g.id}">${groupOptionLabel(n)}</option>`).join('');
+    if (keep && [...modalGroupSelect.options].some((o) => o.value === keep)) modalGroupSelect.value = keep;
   }
   const parentGroupSelect = document.getElementById('m-group-parent');
   if (parentGroupSelect && appState.groups) {
     parentGroupSelect.innerHTML = '<option value="">Primary (Top Level Group)</option>' +
-      appState.groups.map(g => `<option value="${g.id}">${escapeHtml(g.name)} (${escapeHtml(g.nature)})</option>`).join('');
+      groupTreeOrder(appState.groups).map((n) => `<option value="${n.g.id}">${groupOptionLabel(n)}</option>`).join('');
   }
 }
 
@@ -1295,6 +1312,7 @@ async function openVoucherForAlter(id) {
         appState.currentVoucherType = v.voucher_type;
         syncPaymentModeUI(v.voucher_type); // an older voucher (no mode saved) shows the mode its money ledger implies
         if (v.payment_mode) { set('v-paymode', v.payment_mode); updateRefLabel(v.payment_mode); }
+        if (v.voucher_type === 'Payment' && window.RREPayAssist) window.RREPayAssist.preload(v); // the bills this payment settled are shown selected
       }
     }
     appState.editingVoucher = { id: v.id, voucher_no: v.voucher_no, voucher_type: v.voucher_type, keep_stock: !!inv.length && appState.voucherMode !== 'invoice' };
@@ -1964,6 +1982,7 @@ async function saveVoucherNow(e) {
   const voucherNo = document.getElementById('v-no').value.trim();
   const autoNumber = !appState.editingVoucher && voucherNumbering.method === 'auto';
   if (!appState.editingVoucher && voucherNumbering.method === 'manual' && !voucherNo) { alert(`Enter the voucher number: ${voucherType} vouchers are numbered manually.`); document.getElementById('v-no').focus(); return; }
+  { const fkProblem = window.RREFeatures && window.RREFeatures.saveProblem(voucherType); if (fkProblem) { alert(fkProblem); return; } } // a "compulsory" setting of F12
   const voucherDate = document.getElementById('v-date').value;
   const isContra = voucherType === 'Contra' && contraPanelActive();
   const referenceNo = isContra ? document.getElementById('c-ref').value.trim() : document.getElementById('v-ref').value;
@@ -1973,6 +1992,7 @@ async function saveVoucherNow(e) {
   let entries = [];
   let inventory = [];
   let billAllocations = [];
+  let payAssistActive = false; // a Payment whose bills were allocated on the screen: an alteration then replaces its bills
   let invoiceGst; // the GST details of an item invoice (none on other vouchers)
 
   if (appState.voucherMode === 'invoice') {
@@ -2122,6 +2142,12 @@ async function saveVoucherNow(e) {
         particulars: ledger ? ledger.name : ''
       });
     });
+    // Payment voucher: bank balance / bill-wise allocation panel (ext/payment-assist.js)
+    if (voucherType === 'Payment' && window.RREPayAssist) {
+      const pa = window.RREPayAssist.collect(entries);
+      if (pa.error) { alert(pa.error); return; }
+      if (pa.active) { payAssistActive = true; billAllocations.push(...pa.allocations); }
+    }
   }
 
   // Double-Entry Verification check on client side
@@ -2155,7 +2181,7 @@ async function saveVoucherNow(e) {
     if (editing) {
       payload.voucher_type = editing.voucher_type;
       // Dr / Cr lines only: the voucher's existing stock lines and bills are kept (not wiped)
-      if (appState.voucherMode !== 'invoice') { delete payload.inventory; delete payload.bill_allocations; }
+      if (appState.voucherMode !== 'invoice') { delete payload.inventory; if (!payAssistActive) delete payload.bill_allocations; }
       const res = await fetch(`${API_BASE}/vouchers/${editing.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const json = await res.json();
       if (json.success && printAfter) {

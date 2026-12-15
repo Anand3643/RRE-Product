@@ -259,7 +259,7 @@ async function createWindow() {
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { type: 'separator' },
-        { role: 'togglefullscreen' }
+        { role: 'togglefullscreen', accelerator: 'Ctrl+Shift+F' } // F11 belongs to the application (Features), not to full screen
       ]
     },
     {

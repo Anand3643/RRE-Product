@@ -63,12 +63,28 @@ async function setMany(values = {}) {
       continue;
     }
     const val = typeof rawVal === 'string' ? rawVal : JSON.stringify(rawVal);
+    if (key.startsWith('fk:')) validateFeatureSettings(key, val); // F11 / F12 settings: a screen's features and configuration
     await db.run(
       'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
       [key, val.slice(0, 4000)]
     );
   }
   return await getAll();
+}
+
+/** F11 / F12 values ("fk:<screen>" or "fk:<screen>:u<user>"): {"f":{name:value},"c":{name:value}}; values are Yes/No, short text or a column list. */
+function validateFeatureSettings(key, val) {
+  if (!/^fk:[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)?(:u[A-Za-z0-9_-]*)?$/.test(key)) throw new Error('Not a valid F11 / F12 setting name.');
+  let o; try { o = JSON.parse(val); } catch (e) { throw new Error('F11 / F12 settings must be JSON.'); }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('F11 / F12 settings must be an object.');
+  for (const part of Object.keys(o)) {
+    if (part !== 'f' && part !== 'c') throw new Error('F11 / F12 settings have only features (f) and configuration (c).');
+    if (!o[part] || typeof o[part] !== 'object' || Array.isArray(o[part])) throw new Error('F11 / F12 settings are damaged.');
+    for (const [k, v] of Object.entries(o[part])) {
+      if (!/^[a-z_]{1,40}$/.test(k)) throw new Error(`"${k}" is not a setting name.`);
+      if (typeof v !== 'boolean' && !(typeof v === 'string' && v.length <= 400)) throw new Error(`The value of "${k}" is not allowed.`);
+    }
+  }
 }
 
 async function seedDefaults() {
