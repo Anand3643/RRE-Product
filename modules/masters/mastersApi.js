@@ -52,6 +52,56 @@ router.post('/groups', async (req, res) => {
   }
 });
 
+/** Alter a group of the person's own: name, the group it is under, nature, gross-profit flag. The standard groups cannot be changed. */
+router.put('/groups/:id', async (req, res) => {
+  const bad = (status, error) => res.status(status).json({ success: false, error });
+  try {
+    const id = parseInt(req.params.id, 10) || 0;
+    const cur = await get('SELECT * FROM account_groups WHERE id = ?', [id]);
+    if (!cur) return bad(404, 'Group not found');
+    if (require('../../core/db').isStandardGroup(cur.name)) return bad(409, `"${cur.name}" is a standard group: it cannot be renamed, moved or changed. You can create your own sub-groups under it.`);
+    const b = req.body || {};
+    const name = b.name != null ? String(b.name).trim() : cur.name;
+    if (!name) return bad(400, 'Group name is required');
+    if (name.length > 80) return bad(400, 'Group name must be 80 characters or fewer.');
+    if (await get('SELECT id FROM account_groups WHERE LOWER(name) = LOWER(?) AND id <> ?', [name, id])) return bad(409, `Account group '${name}' already exists`);
+    let parentId = b.parent_id !== undefined ? (b.parent_id ? parseInt(b.parent_id, 10) : null) : cur.parent_id;
+    let nature = b.nature || cur.nature, affects = b.affects_gross_profit !== undefined ? (b.affects_gross_profit ? 1 : 0) : cur.affects_gross_profit;
+    if (parentId) {
+      const all_ = await all('SELECT id, parent_id FROM account_groups');
+      const parent = all_.find((g) => g.id === parentId);
+      if (!parent) return bad(400, 'Choose a valid group (Under).');
+      for (let g = parent, n = 0; g && n < 50; g = all_.find((x) => x.id === g.parent_id), n++) if (g.id === id) return bad(400, 'A group cannot be placed under itself or under one of its own sub-groups.');
+      const p = await get('SELECT nature, affects_gross_profit FROM account_groups WHERE id = ?', [parentId]);
+      nature = p.nature; if (b.affects_gross_profit === undefined) affects = p.affects_gross_profit; // a sub-group follows the group it is under
+    }
+    await run('UPDATE account_groups SET name = ?, parent_id = ?, nature = ?, affects_gross_profit = ?, is_primary = ? WHERE id = ?', [name, parentId, nature, affects, parentId ? 0 : 1, id]);
+    // its own sub-groups follow a changed nature
+    if (nature !== cur.nature) {
+      const kids = async (pid) => { for (const k of await all('SELECT id FROM account_groups WHERE parent_id = ?', [pid])) { await run('UPDATE account_groups SET nature = ? WHERE id = ?', [nature, k.id]); await kids(k.id); } };
+      await kids(id);
+    }
+    res.json({ success: true, message: `Group '${name}' altered successfully` });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+/** Delete a group of the person's own: only an empty one (no sub-groups, no ledgers). The standard groups cannot be deleted. */
+router.delete('/groups/:id', async (req, res) => {
+  const bad = (status, error) => res.status(status).json({ success: false, error });
+  try {
+    const id = parseInt(req.params.id, 10) || 0;
+    const cur = await get('SELECT * FROM account_groups WHERE id = ?', [id]);
+    if (!cur) return bad(404, 'Group not found');
+    if (require('../../core/db').isStandardGroup(cur.name)) return bad(409, `"${cur.name}" is a standard group and cannot be deleted.`);
+    const kids = await get('SELECT COUNT(*) AS n FROM account_groups WHERE parent_id = ?', [id]);
+    if (Number(kids.n)) return bad(409, `"${cur.name}" has ${kids.n} sub-group(s). Move or delete them first.`);
+    const leds = await get('SELECT COUNT(*) AS n FROM ledgers WHERE group_id = ?', [id]);
+    if (Number(leds.n)) return bad(409, `"${cur.name}" has ${leds.n} ledger(s). Move them to another group first.`);
+    await run('DELETE FROM account_groups WHERE id = ?', [id]);
+    res.json({ success: true, message: `Group '${cur.name}' deleted` });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
 // Ledgers Master
 router.get('/ledgers', async (req, res) => {
   try {

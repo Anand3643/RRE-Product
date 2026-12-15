@@ -77,6 +77,7 @@
     "test:contra-browser": "node test_contra_browser.js",
     "test:fixedcompany": "node test_fixedcompany.js",
     "test:paymentmode-browser": "node test_paymentmode_browser.js",
+    "test:paymentbills-browser": "node test_payment_bills_browser.js",
     "test:workflow-live": "node -e \"process.env.RRE_WORKFLOW_LIVE='1';require('./test_workflow.js')\"",
     "build:installer": "node scripts/prebuild-info.js && electron-builder --win nsis --x64"
   },

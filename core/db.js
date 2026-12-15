@@ -871,6 +871,29 @@ async function ensureDefaultGroups() {
   return added;
 }
 
+/**
+ * Further standard sub-groups, given to every NEW company (a fresh installation, Create Company, Reset to clean books) - never added
+ * to books that already exist. [name, nature, parent group].
+ */
+const EXTRA_GROUPS = [
+  ["Owner's Capital", 'Liabilities', 'Capital Account'],
+  ['Tangible Assets', 'Assets', 'Fixed Assets'], ['Intangible Assets', 'Assets', 'Fixed Assets'],
+  ['Long-term Investments', 'Assets', 'Investments'], ['Other Investments', 'Assets', 'Investments'],
+  ['Other Current Assets', 'Assets', 'Current Assets'], ['Other Current Liabilities', 'Liabilities', 'Current Liabilities']
+];
+async function ensureExtraGroups() {
+  const byName = new Map((await all('SELECT id, name FROM account_groups')).map((g) => [String(g.name).trim().toLowerCase(), Number(g.id)]));
+  for (const [name, nature, parent] of EXTRA_GROUPS) {
+    const parentId = byName.get(parent.toLowerCase());
+    if (byName.has(name.toLowerCase()) || !parentId) continue;
+    const r = await run('INSERT INTO account_groups (name, nature, parent_id, affects_gross_profit, is_primary) VALUES (?, ?, ?, 0, 0)', [name, nature, parentId]);
+    byName.set(name.toLowerCase(), Number(r.lastID || r.id));
+  }
+}
+/** The standard groups cannot be renamed, moved or deleted (the reports and invoices rely on them). */
+const STANDARD_GROUP_NAMES = new Set([...DEFAULT_GROUPS.map((g) => g[1]), ...EXTRA_GROUPS.map((g) => g[0])].map((n) => n.toLowerCase()));
+const isStandardGroup = (name) => STANDARD_GROUP_NAMES.has(String(name || '').trim().toLowerCase());
+
 async function seedTallyMasters(force = false) {
   const comp = await get('SELECT COUNT(*) as count FROM company_info');
   if (comp.count > 0 && !force) return;
@@ -1581,6 +1604,7 @@ async function resetCleanCompany(opts = {}) {
   }
 
   await markCleanMasters(); // the clean set stays clean: no standard groups / ledgers are added when it is reopened
+  await ensureExtraGroups(); // a new company starts with the full set of standard sub-groups
   console.log('[Tally Core DB] Clean Production Slate active (0 vouchers, 0 stock items, ₹0 Dr/Cr)!');
   return { success: true, message: 'Company reset to clean production state successfully.' };
 }
@@ -1718,6 +1742,8 @@ module.exports = {
   getRolePermissions,
   seedStandardTallyLedgers,
   markCleanMasters,
+  ensureExtraGroups,
+  isStandardGroup,
   STANDARD_TALLY_LEDGERS
 };
 

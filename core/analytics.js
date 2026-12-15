@@ -103,6 +103,43 @@ async function getOpenBills({ withOnAccount = false } = {}) {
   return { receivables, payables, totals };
 }
 
+/**
+ * One party's bills with what has been paid against each (the same bill_allocations rows the Outstandings report reads).
+ * excludeVoucherId: leave one voucher's own allocations out (the payment being altered sees the bills as they stood before it).
+ * Returns every bill with original > 0; `pending_amount` > 0 = outstanding; status Unpaid / Partially Paid / Fully Paid.
+ */
+async function getPartyBills(ledgerId, { excludeVoucherId = null } = {}) {
+  const ex = excludeVoucherId ? Number(excludeVoucherId) : null;
+  const rows = await all(`
+    SELECT b.bill_ref,
+      SUM(CASE WHEN b.bill_type = 'New Ref' THEN b.amount ELSE 0 END) AS original_amount,
+      SUM(CASE WHEN b.bill_type = 'Agst Ref' THEN b.amount ELSE 0 END) AS paid_amount,
+      MAX(CASE WHEN b.bill_type = 'New Ref' THEN v.date END) AS bill_date,
+      MAX(CASE WHEN b.bill_type = 'New Ref' THEN b.due_date END) AS due_date,
+      MAX(CASE WHEN b.bill_type = 'New Ref' THEN v.voucher_no END) AS voucher_no
+    FROM bill_allocations b JOIN vouchers v ON v.id = b.voucher_id
+    WHERE b.ledger_id = ? AND (? IS NULL OR b.voucher_id <> ?)
+    GROUP BY b.bill_ref`, [Number(ledgerId), ex, ex]);
+  return rows.filter((r) => Number(r.original_amount) > 0.005).map((r) => {
+    const original = round2(r.original_amount), paid = round2(r.paid_amount), pending = round2(original - paid);
+    return { bill_ref: r.bill_ref, bill_date: r.bill_date, due_date: r.due_date || r.bill_date, voucher_no: r.voucher_no, original_amount: original, paid_amount: paid, pending_amount: pending,
+      status: pending <= 0.005 ? 'Fully Paid' : paid > 0.005 ? 'Partially Paid' : 'Unpaid' };
+  }).sort((a, b) => String(a.bill_date || '').localeCompare(String(b.bill_date || '')) || String(a.bill_ref).localeCompare(String(b.bill_ref), undefined, { numeric: true }));
+}
+
+/** A ledger's balance as at a date (opening balance + every entry dated on or before it). Signed: + = debit balance. */
+async function getLedgerBalanceAsOf(ledgerId, date, { excludeVoucherId = null } = {}) {
+  const ex = excludeVoucherId ? Number(excludeVoucherId) : null;
+  const l = await get(`SELECT l.id, l.name, g.name AS group_name,
+      (CASE WHEN l.opening_balance_type = 'Cr' THEN -COALESCE(l.opening_balance, 0) ELSE COALESCE(l.opening_balance, 0) END) AS opening
+    FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.id = ?`, [Number(ledgerId)]);
+  if (!l) return null;
+  const mv = await get(`SELECT COALESCE(SUM(e.debit_amount - e.credit_amount), 0) AS net FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id
+    WHERE e.ledger_id = ? AND (? IS NULL OR v.date <= ?) AND (? IS NULL OR v.id <> ?)`, [Number(ledgerId), date || null, date || null, ex, ex]);
+  const balance = round2(Number(l.opening) + Number(mv.net));
+  return { ledger_id: l.id, name: l.name, group_name: l.group_name, as_of: date || null, opening: round2(l.opening), balance, amount: Math.abs(balance), side: balance < 0 ? 'Cr' : 'Dr' };
+}
+
 function daysBetween(fromIso, toIso) {
   const a = Date.parse(fromIso + 'T00:00:00Z');
   const b = Date.parse(toIso + 'T00:00:00Z');
@@ -119,4 +156,4 @@ async function getUnbalancedVouchers() {
   `);
 }
 
-module.exports = { round2, getStockPositions, getOpenBills, daysBetween, getUnbalancedVouchers, get, all };
+module.exports = { round2, getStockPositions, getOpenBills, getPartyBills, getLedgerBalanceAsOf, daysBetween, getUnbalancedVouchers, get, all };

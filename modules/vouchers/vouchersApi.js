@@ -62,6 +62,42 @@ router.get('/navigation', async (req, res) => {
   }
 });
 
+// Payment voucher helpers --------------------------------------------------------------------------------------------------------
+// Bank / cash balance of one ledger as at the voucher date (this company only: every company has its own database).
+// ?ledger_id=&date=YYYY-MM-DD&exclude_voucher_id= (the voucher being altered is left out, so its old amount is not counted twice)
+router.get('/bank-balance', async (req, res) => {
+  try {
+    const analytics = require('../../core/analytics');
+    const b = await analytics.getLedgerBalanceAsOf(parseInt(req.query.ledger_id, 10), /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : null, { excludeVoucherId: req.query.exclude_voucher_id });
+    if (!b) return res.status(404).json({ success: false, error: 'Ledger not found' });
+    res.json({ success: true, data: b });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Outstanding bills of one party (supplier) with the amount paid so far; fully paid bills are not listed.
+// ?ledger_id=&exclude_voucher_id=&q=(invoice no)&from=&to=(invoice date)
+router.get('/party-bills', async (req, res) => {
+  try {
+    const analytics = require('../../core/analytics');
+    const ledgerId = parseInt(req.query.ledger_id, 10);
+    const ex = req.query.exclude_voucher_id || null;
+    const ledger = await get('SELECT l.id, l.name, g.name AS group_name FROM ledgers l JOIN account_groups g ON g.id = l.group_id WHERE l.id = ?', [ledgerId]);
+    if (!ledger) return res.status(404).json({ success: false, error: 'Ledger not found' });
+    const bills = (await analytics.getPartyBills(ledgerId, { excludeVoucherId: ex })).filter((b) => b.pending_amount > 0.005);
+    const q = String(req.query.q || '').trim().toLowerCase(), from = req.query.from || '', to = req.query.to || '';
+    const shown = bills.filter((b) => (!q || String(b.bill_ref).toLowerCase().includes(q)) && (!from || String(b.bill_date || '') >= from) && (!to || String(b.bill_date || '') <= to));
+    const bal = await analytics.getLedgerBalanceAsOf(ledgerId, null, { excludeVoucherId: ex });
+    const owed = analytics.round2(-bal.balance); // what we owe this party (+) or what it owes us / an advance paid (-)
+    const billed = analytics.round2(bills.reduce((s, b) => s + b.pending_amount, 0));
+    res.json({ success: true, data: { ledger_id: ledger.id, name: ledger.name, bills: shown, total_outstanding: analytics.round2(shown.reduce((s, b) => s + b.pending_amount, 0)),
+      party_total_outstanding: billed, ledger_balance_owed: owed, on_account: analytics.round2(owed - billed) } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Single voucher detail
 router.get('/:id', async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next(); // /settings/... is another route (it was answered here as "voucher not found")
