@@ -91,8 +91,8 @@ async function main() {
   await home();
   await run('showDisplayMoreMenu()', 600);
   await run("openReport('trial-balance')");
-  const led = await ev("(() => { const e = document.querySelector('#tb-tbody tr[data-drill^=\"ledger:\"]'); return e ? e.getAttribute('data-drill') : null; })()");
-  await ev(`rreDrill(${JSON.stringify(led)}), true`);
+  await until("!!document.querySelector('#tb-tbody tr.fr-ledger button')");
+  await ev("document.querySelector('#tb-tbody tr.fr-ledger td:first-child button').click(), true");
   await until("appState.currentView === 'view-ledger-vouchers' && !/Loading/.test(document.getElementById('lv-body').innerText)");
   assert((await view()) === 'view-ledger-vouchers', 'Gateway → Display More → Trial Balance → a ledger', await ev('JSON.stringify(RRENav.trail())'));
   await key(); assert((await view()) === 'view-trial-balance', '1st Esc: the ledger → Trial Balance', await view());
@@ -157,7 +157,7 @@ async function main() {
 
   console.log('\n--- Group windows inside each other ---');
   await run("openReport('balance-sheet')");
-  await ev("document.querySelector('[data-drill=\"group:Current Liabilities\"]').click(), true");
+  await ev("rreDrill('group:Current Liabilities'), true");
   await until("/Group: Current Liabilities/.test((document.querySelector('#ddModal #dd-head') || {}).innerText || '') && !!document.querySelector('#ddModal tfoot')");
   const sub = await ev("(() => { const e = document.querySelector('#ddModal [data-drill^=\"group:\"]'); return e ? e.getAttribute('data-drill') : null; })()");
   if (sub) {

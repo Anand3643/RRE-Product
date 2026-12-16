@@ -22,6 +22,7 @@
     "test:insights": "node test_insights.js",
     "test:ocr": "node test_ocr.js",
     "test:companies": "node test_companies.js",
+    "test:trial-balance": "node test_trialbalance_browser.js",
     "test:backup": "node test_company_backup.js",
     "test:backup-browser": "node test_company_backup_browser.js",
     "test:org": "node test_org.js",

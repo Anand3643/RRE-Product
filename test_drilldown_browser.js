@@ -80,36 +80,25 @@ async function main() {
 
   console.log('\n--- Balance Sheet ---');
   await open("openReport('balance-sheet')");
-  const ledEl = await ev("(() => { const e = document.querySelector('#bs-liabilities-content [data-drill^=\"ledger:\"], #bs-assets-content [data-drill^=\"ledger:\"]'); return e ? e.getAttribute('data-drill') + '|' + e.previousElementSibling.innerText : null; })()");
-  assert(!!ledEl, 'Ledger lines on the Balance Sheet are clickable', ledEl);
-  await click('#bs-liabilities-content [data-drill^="ledger:"], #bs-assets-content [data-drill^="ledger:"]');
-  const bsName = ledEl.slice(ledEl.indexOf('|') + 1).trim();
+  const bsSel = '#view-balance-sheet .fr-ledger[data-ledger]:not([data-ledger=""]) .fr-label';
+  const bsName = String(await ev(`(document.querySelector(${JSON.stringify(bsSel)}) || {}).innerText || ''`)).trim();
+  assert(!!bsName, 'Ledger lines on the Balance Sheet are clickable', bsName);
+  await click(bsSel);
   await until(`!document.getElementById('view-ledger-vouchers').classList.contains('hidden') && document.getElementById('lv-title').textContent.toLowerCase().includes(${JSON.stringify(bsName.toLowerCase())})`);
-  const bsTitle = await ev("document.getElementById('lv-title').textContent");
-  assert((await view()) === 'view-ledger-vouchers' && bsTitle.toLowerCase().includes(bsName.toLowerCase()), 'Clicking it opens that ledger’s vouchers', `${JSON.stringify(bsName)} vs ${JSON.stringify(bsTitle)}`);
+  assert((await view()) === 'view-ledger-vouchers', 'Clicking one opens that ledger’s vouchers', bsName);
   assert(/Back to Balance Sheet/.test(await ev("document.getElementById('lv-back').innerText")), '"Back to Balance Sheet" is offered');
   await click('#lv-back'); await wait(1500);
   assert((await view()) === 'view-balance-sheet', 'Back returns to the Balance Sheet');
-  const clTotal = await ev("(() => { const e = document.querySelector('[data-drill=\"group:Current Liabilities\"]'); return e ? e.innerText : null; })()");
-  await click('[data-drill="group:Current Liabilities"]');
-  await until("!!document.getElementById('ddModal') && !document.getElementById('ddModal').classList.contains('hidden') && !!document.querySelector('#ddModal tfoot')");
-  assert(/Group: Current Liabilities/.test(await ddTitle()), 'A group total opens the group');
-  assert(Math.abs(num(await ddTotal()) - num(clTotal)) < 0.01, `The group window shows the same total as the Balance Sheet (${clTotal})`, await ddTotal());
-  const subRow = await ev("(() => { const r = document.querySelector('#ddModal tbody tr[data-drill^=\"group:\"]'); return r ? r.getAttribute('data-drill') : null; })()");
-  if (subRow) {
-    await click(`#ddModal tbody tr[data-drill="${subRow}"]`); await until(`/Group: ${subRow.slice(6).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/.test((document.querySelector('#ddModal #dd-head') || {}).innerText || '')`);
-    assert((await ddTitle()).includes(subRow.slice(6)), `A sub-group opens in turn (${subRow.slice(6)})`);
-  }
-  const ledgerInGroup = await ev("(() => { const r = document.querySelector('#ddModal tbody tr[data-drill^=\"ledger:\"]'); return r ? r.cells[0].innerText : null; })()");
-  if (ledgerInGroup) {
-    await click('#ddModal tbody tr[data-drill^="ledger:"]');
-    // the screen is shown before its title is filled in, so wait for the title of this ledger and for the group window to close
-    await until(`!document.getElementById('view-ledger-vouchers').classList.contains('hidden') && document.getElementById('lv-title').textContent.includes(${JSON.stringify(ledgerInGroup.trim())}) && document.getElementById('ddModal').classList.contains('hidden')`).catch(() => {});
-    assert((await ev("document.getElementById('lv-title').textContent")).includes(ledgerInGroup.trim()) && !(await modalOpen('ddModal')), `A ledger in the group opens its vouchers (${ledgerInGroup.trim()})`);
-    assert(/Back to Group/.test(await ev("document.getElementById('lv-back').innerText")), 'Back is offered to the group');
-    await click('#lv-back'); await wait(2200);
-    assert((await view()) === 'view-balance-sheet' && (await modalOpen('ddModal')), 'Back returns to the Balance Sheet with the group open again');
-  }
+  const clId = (await get("SELECT id FROM account_groups WHERE name = 'Current Liabilities'")).id;
+  const clTotal = await ev(`document.querySelector('#view-balance-sheet .fr-group[data-group="${clId}"] .fr-amt').innerText`);
+  await click(`#view-balance-sheet .fr-group[data-group="${clId}"] .fr-label`);
+  await until("!!document.getElementById('frModal') && !document.getElementById('frModal').classList.contains('hidden')");
+  assert(/Group: Current Liabilities/.test(await ev("document.getElementById('frm-title').textContent")), 'A group name opens the group');
+  assert(Math.abs(num(await ev("document.querySelector('#frModal tfoot td:last-child').innerText")) - num(clTotal)) < 0.01, `The group window shows the same total as the Balance Sheet (${clTotal})`);
+  await click('#frModal tbody tr.fr-ledger[data-ledger]:not([data-ledger=""]) td:first-child button');
+  assert(await until("!document.getElementById('view-ledger-vouchers').classList.contains('hidden') && document.getElementById('frModal').classList.contains('hidden')"), 'A ledger in the group opens its vouchers');
+  await click('#lv-back'); await wait(1500);
+  assert((await view()) === 'view-balance-sheet', 'and Back returns to the Balance Sheet');
   await closeAll();
 
   console.log('\n--- Profit & Loss ---');
@@ -125,13 +114,13 @@ async function main() {
 
   console.log('\n--- Trial Balance ---');
   await open("openReport('trial-balance')");
-  const tbName = await ev("(() => { const r = document.querySelector('#tb-tbody tr[data-drill]'); return r ? r.cells[0].innerText : null; })()");
-  await click('#tb-tbody tr[data-drill] td:nth-child(3)');
-  await until(`!document.getElementById('view-ledger-vouchers').classList.contains('hidden') && document.getElementById('lv-title').textContent.includes(${JSON.stringify(tbName.trim())})`);
-  assert((await ev("document.getElementById('lv-title').textContent")).includes(tbName.trim()), `A Trial Balance amount opens the ledger (${tbName.trim()})`);
+  const tbName = await ev("(() => { const b = document.querySelector('#tb-tbody tr.fr-ledger [data-fr-act^=\"account:\"]'); return b ? b.innerText : null; })()");
+  await click('#tb-tbody tr.fr-ledger [data-fr-act^="account:"]');
+  await until(`!document.getElementById('view-ledger-vouchers').classList.contains('hidden') && document.getElementById('lv-title').textContent.includes(${JSON.stringify(String(tbName).trim())})`);
+  assert(tbName && (await ev("document.getElementById('lv-title').textContent")).includes(tbName.trim()), `A Trial Balance ledger opens its account (${tbName && tbName.trim()})`);
   await open("openReport('trial-balance')");
-  await click('#tb-tbody tr[data-drill] [data-drill^="group:"]');
-  assert(await until("!!document.getElementById('ddModal') && !document.getElementById('ddModal').classList.contains('hidden')"), 'The group column opens the group');
+  await click('#tb-tbody tr.fr-group td:first-child [data-fr-act^="group:"]');
+  assert(await until("!!document.getElementById('frModal') && !document.getElementById('frModal').classList.contains('hidden')"), 'A Trial Balance group opens its ledgers');
   await closeAll();
 
   console.log('\n--- Stock Summary ---');

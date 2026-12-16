@@ -40,6 +40,7 @@
     return best;
   }
   function exportCurrent() {
+    if (window.RREFinReports && window.RREFinReports.current()) return window.RREFinReports.run('xlsx'); // the whole report, not the rows that happen to be open
     const t = currentTable(); if (!t) return;
     const cell = (c) => {
       let v = c.innerText.replace(/\s+/g, ' ').trim();
@@ -49,6 +50,9 @@
     const csv = [...t.rows].filter((r) => r.getClientRects().length).map((r) => [...r.cells].map(cell).join(',')).join('\r\n');
     const view = (typeof appState !== 'undefined' && appState.currentView || 'screen').replace(/^view-/, ''); // eslint-disable-line no-undef
     save(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${view}.csv`);
+  }
+  function printCurrent() {
+    if (window.RREFinReports && window.RREFinReports.current()) window.RREFinReports.run('print'); else window.print();
   }
   function split() {
     window.openDataMenuModal();
@@ -116,12 +120,12 @@
     { key: 'M', name: 'Share', items: [
       { h: 'Share' },
       { t: 'Current screen as a file (CSV)', k: 'c', do: exportCurrent, off: () => !currentTable() },
-      { t: 'Current screen as PDF / print', k: 'p', do: () => window.print() },
+      { t: 'Current screen as PDF / print', k: 'p', do: printCurrent },
       { t: 'Company as a backup file', k: 'b', do: backupScreen },
     ] },
     { key: 'P', name: 'Print', items: [
       { h: 'Print' },
-      { t: 'Current', k: 'c', do: () => window.print() },
+      { t: 'Current', k: 'c', do: printCurrent },
       { t: 'Others (reports)', k: 'o', do: run('openReportCenter') },
       { t: 'Configuration', k: 'n', note: 'F12', do: features('config') },
     ] },
