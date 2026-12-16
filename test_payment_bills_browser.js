@@ -253,6 +253,7 @@ async function main() {
   assert(!errors.length, 'No script errors so far', errors.join(' | '));
 
   // one voucher, several bills: the amount follows the ticks
+  await setVal('#v-date', '2026-12-15', 'change'); // a saved form goes back to today's date
   await pickLedger('Cr', hdfc); await pickLedger('Dr', scr);
   await until("document.querySelectorAll('#pa-bills tbody tr').length === 3", 5000);
   await tick('S-001'); await tick('S-002');

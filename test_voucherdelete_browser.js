@@ -178,7 +178,7 @@ async function main() {
 
   console.log('\n--- reports ---');
   await ev("openReport('trial-balance')"); await wait(1500);
-  assert(!(await ev("document.getElementById('view-trial-balance').textContent.includes('UI Del Expense')")) || /UI Del Expense[^\n]*-/.test(await ev("document.getElementById('view-trial-balance').textContent")), 'the Trial Balance carries no amount for the deleted journals');
+  assert(await ev("(() => { const r = [...document.querySelectorAll('#tb-tbody tr.fr-ledger')].find((x) => x.cells[0].textContent.includes('UI Del Expense')); return !r || [...r.cells].slice(1).every((c) => !c.textContent.trim()); })()"), 'the Trial Balance carries no amount for the deleted journals');
   const stmt = await api('GET', '/api/reports/ledger-statement/' + exp, admin);
   assert(stmt.data.statement.length === 0, 'the expense ledger has no entries left');
   assert(!errors.length, 'no script errors', errors.join(' | '));

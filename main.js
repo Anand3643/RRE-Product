@@ -92,6 +92,45 @@ process.on('unhandledRejection', (reason) => {
   logDesktop('[UNHANDLED REJECTION]', reason);
 });
 
+/**
+ * A company whose books are missing or damaged, and which has a backup: the newest backup is offered BEFORE anything opens the file
+ * (opening a missing database would create an empty one in its place). false = the person closed the program.
+ */
+async function offerBackupRecovery() {
+  const backup = require('./core/companyBackup');
+  let broken = [];
+  try { broken = backup.findBrokenBooks(); } catch (e) { logDesktop('[Electron] Could not check the books: ' + e.message); return true; }
+  for (const company of broken) {
+    let found = [];
+    try { found = backup.backupsFor(company); } catch (e) { logDesktop('[Electron] Could not list backups: ' + e.message); }
+    if (!found.length) continue; // no backup: the older "set it aside" question below
+    const name = company.name || 'Company ' + company.number;
+    logDesktop(`[Electron] Books of "${name}" are ${company.problem}: ${company.file}`);
+    for (;;) {
+      const missing = company.problem === 'missing';
+      const { response } = await dialog.showMessageBox({ type: 'error', title: 'RRE Tally',
+        message: missing ? `The books of "${name}" are missing.` : `The books of "${name}" are damaged and cannot be opened.`,
+        detail: company.file + '\n\nThe latest backup of this company is from ' + new Date(found[0].created_at).toLocaleString() + '.\nRRE Tally can check that backup and restore it. Entries saved after that date are not in it.'
+          + (missing ? '' : '\n\nThe damaged file is kept, renamed to end in ".damaged-<date>". Nothing is deleted.'),
+        buttons: ['Restore the latest backup', 'Show the folder', 'Close'], defaultId: 0, cancelId: 2, noLink: true });
+      if (response === 1) { shell.openPath(path.dirname(company.file)); continue; }
+      if (response !== 0) return false;
+      try {
+        const r = await backup.recoverBooks(company);
+        logDesktop(`[Electron] Restored "${name}" from ${r.from.file}` + (r.kept ? `; the damaged file is kept as ${r.kept}` : ''));
+        await dialog.showMessageBox({ type: 'info', title: 'RRE Tally', message: `"${name}" has been restored.`, buttons: ['Continue'],
+          detail: 'From the backup of ' + new Date(r.from.created_at).toLocaleString() + '. Please check the Day Book for anything entered after that.' + (r.kept ? '\n\nThe damaged file was kept:\n' + r.kept : '') });
+        break;
+      } catch (e) {
+        logDesktop('[Electron] Recovery failed: ' + e.message);
+        dialog.showErrorBox('RRE Tally', 'The backup could not be restored: ' + e.message + '\n\nNothing has been deleted.');
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 /** a damaged books file is offered to be set aside (renamed, never deleted) before the server opens anything. false = the person closed. */
 function checkDamagedBooks() {
   const damaged = require('./desktop/damaged');
@@ -429,6 +468,7 @@ if (!gotTheLock) {
         app.quit(); return;
       }
     }
+    if (!remoteUrl && !(await offerBackupRecovery())) return app.exit(0);
     if (!remoteUrl && !checkDamagedBooks()) return app.exit(0);
     if (!remoteUrl) await startBackendServer();
     if (serverProblem) return reportServerProblem();
@@ -439,8 +479,17 @@ if (!gotTheLock) {
     });
   });
 
-  app.on('before-quit', () => {
+  // closing normally: the open company is backed up if anything changed, and the "running" marker is removed
+  let closing = false;
+  app.on('before-quit', (event) => {
     logDesktop('[Electron] before-quit event fired.');
+    if (closing || remoteUrl || serverProblem) return;
+    closing = true;
+    event.preventDefault();
+    const work = Promise.resolve().then(() => require('./core/companyBackup').endSession());
+    Promise.race([work, new Promise((r) => setTimeout(r, 30000))])
+      .catch((e) => logDesktop('[Electron] Backup on close: ' + e.message))
+      .finally(() => app.quit());
   });
 
   app.on('window-all-closed', () => {

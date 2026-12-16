@@ -1201,54 +1201,41 @@
       <!-- VIEW 3: BALANCE SHEET                          -->
       <!-- ============================================== -->
       <section id="view-balance-sheet"
-        class="w-full max-w-5xl bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden hidden fade-in">
-        <div class="bg-[#1f3a52] text-white px-5 py-2.5 flex justify-between items-center">
+        class="w-full max-w-7xl bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden hidden">
+        <div class="bg-[#1f3a52] text-white px-5 py-2.5 flex flex-wrap gap-2 justify-between items-center">
           <div>
             <h2 class="text-sm font-bold uppercase tracking-wider" id="bs-company-title">Balance Sheet</h2>
-            <p class="text-[10px] text-slate-300">As on 31-Mar-2027 (Schedule III Double-Entry Format)</p>
+            <p class="text-[10px] text-slate-300"></p>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="bs-expand-toggle" onclick="toggleBalanceSheetExpandAll()"
-              class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 rounded text-xs font-semibold" title="Expand or collapse all groups (Alt+F1)">Expand All (Alt+F1)</button>
-            <button type="button" onclick="window.print()"
-              class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Print (Alt+P)</button>
-            <button type="button" onclick="showGateway()"
-              class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Esc</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-fr="bs:expand" class="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-600 hover:bg-indigo-500" title="Show every group and ledger (Alt+F1)">Expand All</button>
+            <button type="button" data-fr="bs:collapse" class="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-600 hover:bg-indigo-500" title="Show the main groups only (Alt+F1)">Collapse All</button>
+            <button type="button" data-fr="bs:print" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 hover:bg-slate-600" title="Print the complete report (Alt+P)">Print</button>
+            <button type="button" data-fr="bs:pdf" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 hover:bg-slate-600" title="Save the complete report as a PDF">PDF</button>
+            <button type="button" data-fr="bs:xlsx" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 hover:bg-slate-600" title="Save the complete report as an Excel file">Excel</button>
+            <button type="button" onclick="showGateway()" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 hover:bg-slate-600">Esc</button>
           </div>
         </div>
 
-        <div class="p-6 overflow-x-auto">
-          <div class="grid grid-cols-1 md:grid-cols-2 border border-slate-300 rounded-lg text-xs overflow-hidden">
-            <div class="border-b md:border-b-0 md:border-r border-slate-300">
-              <div class="bg-slate-800 text-white font-bold p-2.5 flex justify-between">
-                <span>Liabilities</span>
-                <span>Amount (₹)</span>
-              </div>
-              <div class="p-4 space-y-4" id="bs-liabilities-content"></div>
-              <div class="p-3 bg-slate-100 font-bold border-t border-slate-300 flex justify-between text-sm">
-                <span>Total Liabilities:</span>
-                <span class="font-mono text-blue-700" id="bs-total-liabilities">₹0.00</span>
-              </div>
+        <div class="p-4">
+          <div id="bs-filters" class="flex flex-wrap items-end gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5 mb-3 text-xs">
+            <label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">Financial year</span><select id="bs-fy" class="border border-slate-300 rounded p-1.5 bg-white"></select></label>
+            <label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">As on</span><input type="date" id="bs-to" class="border border-slate-300 rounded p-1.5 bg-white"></label>
+            <button type="button" data-fr="bs:apply" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Show</button>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 border border-slate-300 rounded-lg text-xs overflow-hidden">
+            <div class="border-b lg:border-b-0 lg:border-r border-slate-300 flex flex-col">
+              <div class="bg-slate-800 text-white font-bold p-2.5 flex justify-between"><span>Liabilities</span><span>Amount (₹)</span></div>
+              <div class="flex-1" id="bs-liabilities-content"></div>
+              <div class="p-3 font-bold border-t-2 border-slate-300 flex justify-between text-sm fr-grand"><span>Total Liabilities</span><span class="font-mono" id="bs-total-liabilities"></span></div>
             </div>
-
-            <div>
-              <div class="bg-slate-800 text-white font-bold p-2.5 flex justify-between">
-                <span>Assets</span>
-                <span>Amount (₹)</span>
-              </div>
-              <div class="p-4 space-y-4" id="bs-assets-content"></div>
-              <div class="p-3 bg-slate-100 font-bold border-t border-slate-300 flex justify-between text-sm">
-                <span>Total Assets:</span>
-                <span class="font-mono text-blue-700" id="bs-total-assets">₹0.00</span>
-              </div>
+            <div class="flex flex-col">
+              <div class="bg-slate-800 text-white font-bold p-2.5 flex justify-between"><span>Assets</span><span>Amount (₹)</span></div>
+              <div class="flex-1" id="bs-assets-content"></div>
+              <div class="p-3 font-bold border-t-2 border-slate-300 flex justify-between text-sm fr-grand"><span>Total Assets</span><span class="font-mono" id="bs-total-assets"></span></div>
             </div>
           </div>
-
-          <div id="bs-balance-status"
-            class="mt-4 p-3 rounded-lg text-xs font-bold flex justify-between items-center bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <span>Dual Balance Invariant: Assets = Liabilities + Capital + Net Profit</span>
-            <span id="bs-diff-val">Difference: ₹0.00 (Balanced)</span>
-          </div>
+          <div id="bs-balance-status" class="mt-3 p-2.5 rounded-lg text-xs font-bold text-center"><span id="bs-diff-val"></span></div>
         </div>
       </section>
 
@@ -1310,47 +1297,47 @@
       <!-- VIEW 5: TRIAL BALANCE                          -->
       <!-- ============================================== -->
       <section id="view-trial-balance"
-        class="w-full max-w-5xl bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden hidden fade-in">
-        <div class="bg-[#1f3a52] text-white px-5 py-2.5 flex justify-between items-center">
+        class="w-full max-w-7xl bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden hidden">
+        <div class="bg-[#1f3a52] text-white px-5 py-2.5 flex flex-wrap gap-2 justify-between items-center">
           <div>
             <h2 class="text-sm font-bold uppercase tracking-wider" id="tb-company-title">Trial Balance</h2>
-            <p class="text-[10px] text-slate-300">As on 31-Mar-2027 (Strict Mathematical Double-Entry Proof)</p>
+            <p class="text-[10px] text-slate-300"></p>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="tb-expand-toggle" onclick="toggleTrialBalanceExpandAll()"
-              class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 rounded text-xs font-semibold" title="Expand or collapse all groups (Alt+F1)">Expand All (Alt+F1)</button>
-            <button type="button" onclick="window.print()"
-              class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Print</button>
-            <button type="button" onclick="showGateway()"
-              class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold">Esc</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-fr="tb:expand" class="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-600 hover:bg-indigo-500" title="Show every group and ledger (Alt+F1)">Expand All</button>
+            <button type="button" data-fr="tb:collapse" class="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-600 hover:bg-indigo-500" title="Show the main groups only (Alt+F1)">Collapse All</button>
+            <button type="button" data-fr="tb:print" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 hover:bg-slate-600" title="Print the complete report (Alt+P)">Print</button>
+            <button type="button" data-fr="tb:pdf" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 hover:bg-slate-600" title="Save the complete report as a PDF">PDF</button>
+            <button type="button" data-fr="tb:xlsx" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 hover:bg-slate-600" title="Save the complete report as an Excel file">Excel</button>
+            <button type="button" onclick="showGateway()" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 hover:bg-slate-600">Esc</button>
           </div>
         </div>
 
-        <div class="p-6">
-          <div class="border border-slate-300 rounded-lg overflow-hidden text-xs">
-            <table class="w-full">
+        <div class="p-4">
+          <div id="tb-filters" class="flex flex-wrap items-end gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5 mb-3 text-xs">
+            <label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">Financial year</span><select id="tb-fy" class="border border-slate-300 rounded p-1.5 bg-white"></select></label>
+            <label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">From</span><input type="date" id="tb-from" class="border border-slate-300 rounded p-1.5 bg-white"></label>
+            <label class="flex flex-col gap-0.5"><span class="font-bold text-slate-700">To</span><input type="date" id="tb-to" class="border border-slate-300 rounded p-1.5 bg-white"></label>
+            <button type="button" data-fr="tb:apply" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Show</button>
+          </div>
+          <div class="border border-slate-300 rounded-lg overflow-x-auto text-xs">
+            <table class="w-full min-w-[980px]" id="tb-table">
               <thead class="bg-slate-800 text-white font-semibold">
                 <tr>
-                  <th class="p-2.5 text-left">Particulars (Group / Ledger)</th>
-                  <th class="p-2.5 text-left w-48">Parent Group</th>
-                  <th class="p-2.5 text-right w-36">Debit (₹)</th>
-                  <th class="p-2.5 text-right w-36">Credit (₹)</th>
+                  <th class="p-2.5 text-left">Particulars</th>
+                  <th class="p-2.5 text-right">Opening Debit</th>
+                  <th class="p-2.5 text-right">Opening Credit</th>
+                  <th class="p-2.5 text-right">Period Debit</th>
+                  <th class="p-2.5 text-right">Period Credit</th>
+                  <th class="p-2.5 text-right">Closing Debit</th>
+                  <th class="p-2.5 text-right">Closing Credit</th>
                 </tr>
               </thead>
-              <tbody id="tb-tbody" class="divide-y divide-slate-200 bg-white font-mono"></tbody>
-              <tfoot class="bg-slate-100 font-bold border-t-2 border-slate-300">
-                <tr>
-                  <td colspan="2" class="p-3 text-right uppercase text-slate-700 font-sans">Total:</td>
-                  <td class="p-3 text-right font-mono text-sm text-blue-700" id="tb-total-dr">₹0.00</td>
-                  <td class="p-3 text-right font-mono text-sm text-blue-700" id="tb-total-cr">₹0.00</td>
-                </tr>
-              </tfoot>
+              <tbody id="tb-tbody" class="bg-white"></tbody>
+              <tfoot id="tb-tfoot" class="bg-slate-100 font-bold border-t-2 border-slate-300"></tfoot>
             </table>
           </div>
-          <div id="tb-status-badge"
-            class="mt-4 p-3 rounded-lg text-xs font-bold text-center bg-emerald-100 text-emerald-800">
-            Trial Balance In Equilibrium: Total Debit matches Total Credit exactly!
-          </div>
+          <div id="tb-status-badge" class="mt-3 p-2.5 rounded-lg text-xs font-bold text-center"></div>
         </div>
       </section>
 
@@ -4129,6 +4116,8 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/voucher-setup.js"></script><!-- voucher numbering settings, list search, new-ledger links -->
   <script src="ext/group-alter.js"></script><!-- Alter > Groups: rename, move or delete your own groups -->
   <script src="ext/payment-assist.js"></script>
+  <script src="ext/fin-reports.js"></script><!-- Trial Balance and Balance Sheet: screens, drill-down, print / PDF / Excel -->
+  <script src="ext/topmenu.js"></script><!-- the top menu bar: Company, Data, Import, Export, Print, Help -->
   <script src="ext/fkeys.js"></script>
   <script src="ext/quick-alter.js"></script><!-- Alt+C on a voucher: alter the selected ledger -->
   <script src="ext/voucher-print.js"></script><!-- print every voucher; invoice templates and customization -->
@@ -4146,6 +4135,7 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/insights.js"></script>
   <script src="ext/ocr.js"></script>
   <script src="ext/companies.js"></script>
+  <script src="ext/company-backup.js"></script><!-- company-wise backup, restore and recovery -->
   <script src="ext/org.js"></script>
   <script src="ext/approvals.js"></script>
   <script src="ext/yearend.js"></script>

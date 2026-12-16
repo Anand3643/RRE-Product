@@ -121,6 +121,13 @@ async function main() {
   const postB = await req('POST', '/api/vouchers', { token: ownerB, body: { voucher_type: 'Payment', voucher_no: 'B/1', date: '2026-06-03', party_ledger_id: rentB, entries: [{ ledger_id: rentB, debit_amount: 500 }, { ledger_id: cashB, credit_amount: 500 }] } });
   assert(postB.json.success, 'Company B: its own ledger and voucher posted');
   assert((await req('GET', '/api/reports/trial-balance', { token: ownerB })).json.success, 'Reports work in company B');
+  const Q = 'from=2026-04-01&date=2027-03-31';
+  const tbB = await req('GET', `/api/reports/trial-balance/tree?${Q}`, { token: ownerB });
+  assert(tbB.status === 200 && tbB.raw.includes('B-Only Rent') && !tbB.raw.includes('A-Only Ledger') && tbB.json.data.totals.d === 500 && tbB.json.data.totals.c === 500, "Company B's Trial Balance has its own ledgers and its own figures, none of A's", tbB.raw.slice(0, 300));
+  const bsB = await req('GET', '/api/reports/balance-sheet/tree?date=2027-03-31', { token: ownerB });
+  assert(bsB.status === 200 && bsB.raw.includes('"Cash"') && !/HDFC/.test(bsB.raw), "Company B's Balance Sheet has none of company A's ledgers", bsB.raw.slice(0, 300));
+  const printB = await req('GET', `/api/reports/trial-balance/export?${Q}&format=print`, { token: ownerB });
+  assert(printB.status === 200 && printB.raw.includes('Second Traders') && printB.raw.includes('B-Only Rent') && !printB.raw.includes('A-Only Ledger'), "Company B's printed Trial Balance carries its own name and ledgers");
   const note = await req('GET', '/api/platform/notifications', { token: ownerB });
   assert(note.status === 200 && !note.json.data.some((n) => /Chennai|Southern|Elgi/.test(n.title)), 'Alerts in company B contain nothing from company A');
   await createBackup({ notes: 'B backup' });
@@ -137,6 +144,10 @@ async function main() {
   assert((await req('GET', '/api/masters/ledgers', { token: ownerB })).status === 401, 'B\'s token is rejected in company A');
   const adminA2 = await login('admin', ADMIN_PW);
   assert(!!adminA2, 'The original admin signs in to company A again');
+  const tbA = await req('GET', '/api/reports/trial-balance/tree?from=2026-04-01&date=2027-03-31', { token: adminA2 });
+  assert(tbA.status === 200 && tbA.raw.includes('A-Only Ledger') && !tbA.raw.includes('B-Only Rent'), "Back in company A, the Trial Balance is A's again, with nothing of B's");
+  const bsA = await req('GET', '/api/reports/balance-sheet/tree?date=2027-03-31', { token: adminA2 });
+  assert(bsA.status === 200 && /HDFC/.test(bsA.raw), "and so is the Balance Sheet");
   const ledA = (await req('GET', '/api/masters/ledgers', { token: adminA2 })).json.data;
   assert(ledA.some((x) => x.name === 'A-Only Ledger') && !ledA.some((x) => x.name === 'B-Only Rent'), 'A has its own ledger and none of B\'s');
   assert((await get('SELECT COUNT(*) c FROM vouchers')).c === aVouchers && (await get("SELECT COUNT(*) c FROM vouchers WHERE voucher_no = 'B/1'")).c === 0, 'A\'s vouchers are unchanged and B\'s voucher is not here');

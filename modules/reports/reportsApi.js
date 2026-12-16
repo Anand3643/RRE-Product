@@ -12,7 +12,7 @@ const { calculateGSTReports } = require('../../core/gstEngine');
 const { renderProfitLoss } = require('../../core/plPrint');
 const { htmlToPdf, isPdfAvailable } = require('../../core/pdfEngine');
 
-// 1. Trial Balance
+// 1. Trial Balance: every ledger's closing balance as on ?date=
 router.get('/trial-balance', async (req, res) => {
   try {
     const date = req.query.date || null;
@@ -54,6 +54,66 @@ router.get('/trial-balance', async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+// The Trial Balance and Balance Sheet screens, their Print / PDF / Excel, and the entries behind their figures (core/finReports.js).
+const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d));
+const finReports = require('../../core/finReports');
+const periodOf = (req, needFrom) => {
+  const from = req.query.from, to = req.query.date;
+  if (!isDate(to) || (needFrom && !isDate(from))) throw Object.assign(new Error('Dates must be YYYY-MM-DD.'), { status: 400 });
+  if (needFrom && from > to) throw Object.assign(new Error('The period starts after it ends.'), { status: 400 });
+  return { from, to };
+};
+const finRoute = (fn) => async (req, res) => {
+  try { await fn(req, res); } catch (err) { res.status(err.status || 500).json({ success: false, error: err.message }); }
+};
+router.get('/trial-balance/tree', finRoute(async (req, res) => {
+  const { from, to } = periodOf(req, true);
+  res.json({ success: true, data: await finReports.trialBalance(from, to) });
+}));
+router.get('/balance-sheet/tree', finRoute(async (req, res) => {
+  res.json({ success: true, data: await finReports.balanceSheet(periodOf(req, false).to) });
+}));
+for (const kind of ['trial-balance', 'balance-sheet']) {
+  router.get(`/${kind}/export`, finRoute(async (req, res) => {
+    const { from, to } = periodOf(req, kind === 'trial-balance');
+    const [doc, head] = await Promise.all([finReports.document(kind, from, to), finReports.letterhead()]);
+    const name = `${doc.title.replace(/ /g, '-')}_${kind === 'trial-balance' ? `${from}_to_` : ''}${to}`;
+    if (req.query.format === 'xlsx') {
+      return res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').set('Content-Disposition', `attachment; filename="${name}.xlsx"`).send(finReports.xlsx(doc, head));
+    }
+    const page = finReports.html(doc, head);
+    if (req.query.format === 'pdf' && isPdfAvailable()) {
+      return res.type('application/pdf').set('Content-Disposition', `attachment; filename="${name}.pdf"`).send(await htmlToPdf(page, { landscape: doc.landscape }));
+    }
+    return res.type('html').send(page);
+  }));
+}
+
+// The entries behind a figure: ?from=&date=&side=dr|cr|all, for one ?ledger=, a ?group= with its sub-groups, or (neither) the whole company.
+// Without ?from= it is everything up to the date. Read only; ?offset= pages through them.
+router.get('/trial-balance/entries', finRoute(async (req, res) => {
+  const { side } = req.query;
+  const from = req.query.from || '0000-01-01', to = req.query.date;
+  if (!['dr', 'cr', 'all'].includes(side) || !isDate(to) || (req.query.from && !isDate(from))) return res.status(400).json({ success: false, error: 'side (dr, cr or all) and valid dates are required.' });
+  const col = { dr: 'e.debit_amount', cr: 'e.credit_amount', all: '(COALESCE(e.debit_amount, 0) - COALESCE(e.credit_amount, 0))' }[side];
+  const ledger = parseInt(req.query.ledger, 10) || null, group = parseInt(req.query.group, 10) || null;
+  let cte = '', scope = '';
+  const params = [];
+  if (group) {
+    cte = 'WITH RECURSIVE grp(id) AS (SELECT id FROM account_groups WHERE id = ? UNION SELECT g.id FROM account_groups g JOIN grp ON g.parent_id = grp.id) ';
+    scope = ' AND l.group_id IN (SELECT id FROM grp)'; params.push(group);
+  }
+  params.push(from, to);
+  if (ledger) { scope += ' AND e.ledger_id = ?'; params.push(ledger); }
+  const where = `FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id JOIN ledgers l ON l.id = e.ledger_id
+    WHERE v.date >= ? AND v.date <= ? AND ${col} <> 0${scope}`;
+  const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+  const sum = await get(`${cte}SELECT COUNT(*) AS n, COALESCE(SUM(${col}), 0) AS total ${where}`, params);
+  const rows = await all(`${cte}SELECT v.id AS voucher_id, v.date, v.voucher_no, v.voucher_type, v.narration, l.name AS ledger, ${col} AS amount
+    ${where} ORDER BY v.date, v.id, e.id LIMIT 500 OFFSET ${offset}`, params);
+  return res.json({ success: true, data: { count: Number(sum.n), total: Math.round((Number(sum.total) || 0) * 100) / 100, offset, rows } });
+}));
 
 // 2. Profit & Loss Account
 router.get('/profit-loss', async (req, res) => {
