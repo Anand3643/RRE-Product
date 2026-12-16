@@ -179,8 +179,22 @@ async function switchTo(number, user) {
   } finally {
     switching = false;
   }
+  const companyBackup = require('./companyBackup'); // the company that was open has just been closed
+  if (companyBackup.enabled()) setImmediate(() => companyBackup.onCompanyClose(original).catch(() => {}));
   return { active: String(number), name: await liveName(), changed: true, note: 'Everyone is signed out and must sign in to this company.' };
 }
 
+/** Runs fn with API requests held off and queued postings finished (used while a company's database files are replaced by a restore). */
+async function exclusive(fn) {
+  if (switching) throw bad('Another company operation is in progress. Try again in a moment.', 409);
+  switching = true;
+  try {
+    await withTransaction(async () => {});
+    return await fn();
+  } finally {
+    switching = false;
+  }
+}
+
 module.exports = {
-  createForUser, list, create, switchTo, gate, isSwitching };
+  createForUser, list, create, switchTo, gate, isSwitching, exclusive };

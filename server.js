@@ -83,6 +83,7 @@ const invAppRouter = require('./modules/invapp/invApi');
 const approvals = require('./core/approvals');
 const orgTools = require('./core/orgTools');
 const companies = require('./core/companies');
+const companyBackup = require('./core/companyBackup');
 const { forLegacyParser } = require('./core/invoiceExtract');
 const assistant = require('./core/assistant');
 const { getRolePermissions: rolePerms } = require('./core/db');
@@ -397,6 +398,7 @@ app.get('/api/gateway/info', async (req, res) => {
 
 // Company Management & Clean Slate Routes
 app.post('/api/company/clean-slate', async (req, res) => {
+  await companyBackup.beforeRepair(require('./core/db').getCompanyNumber());
   try {
     const result = await resetCleanCompany();
     res.json(result);
@@ -406,6 +408,7 @@ app.post('/api/company/clean-slate', async (req, res) => {
 });
 
 app.post('/api/company/load-demo', async (req, res) => {
+  await companyBackup.beforeRepair(require('./core/db').getCompanyNumber());
   try {
     const result = await loadDemoCompany();
     res.json(result);
@@ -613,6 +616,7 @@ app.use('/api/support', require('./modules/support/supportApi')); // new: Suppor
 app.use('/api/yearend', yearEndRouter); // new: read-only year-end readiness, snapshot and opening-balance pack
 app.use('/api/approvals', approvalsRouter); // new: approval rules and held vouchers
 app.use('/api/org', orgRouter); // new: branches, departments, budgets, credit limits, supplier performance
+app.use('/api/backup/company', require('./modules/backup/companyBackupApi')); // company-wise backup, restore and recovery
 app.use('/api/companies', companiesRouter); // new: list / create / switch companies
 app.use('/api/ocr', ocrRouter); // new: offline invoice scanning (OCR) -> reviewed draft
 app.use('/api/insights', insightsRouter); // new: assistant, forecasts, trends, health score, daily summary
@@ -842,6 +846,7 @@ app.get('/api/system/update-status', async (req, res) => {
 });
 
 app.post('/api/system/perform-update', async (req, res) => {
+  await companyBackup.beforeUpdate();
   const isGitRepo = fs.existsSync(path.join(__dirname, '.git')) || fs.existsSync(path.join(process.cwd(), '.git'));
 
   if (isGitRepo) {
@@ -965,9 +970,12 @@ function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1', opti
     let dbError = null; // the desktop program tells the person instead of showing empty screens
     const resolve = (r) => done(dbError ? { ...r, dbError } : r);
     try {
+      // before the books are opened or changed: undo an interrupted restore, notice a crash, back up before a new version touches them
+      await companyBackup.beforeStartup().catch((e) => console.warn('[Backup] start-up checks:', e.message));
       await initDb();
       await runMigrations();
       await settings.seedDefaults();
+      companyBackup.startSession();
       await require('./core/identity').preload();
       startScheduler();
     } catch (err) {

@@ -41,6 +41,8 @@ const RULES = [
   { re: /^\/api\/company\/(clean-slate|load-demo)/, perm: 'canCleanSlate' },
   { re: /^\/api\/company\/update/, perm: 'canAlterCompany' },
   { m: 'POST', re: /^\/api\/backup\/restore/, perm: 'canAlterCompany' },
+  { m: 'POST', re: /^\/api\/backup\/company\//, perm: 'canAlterCompany' },
+  { m: 'PUT', re: /^\/api\/backup\/company\//, perm: 'canAlterCompany' },
   { re: /^\/api\/backup\//, perm: 'canViewAuditTrail' },
   { re: /^\/api\/export\/tally-xml/, perm: 'canViewFinancials' },
   { re: /^\/api\/reports\/(trial-balance|profit-loss|balance-sheet|ratio-analysis)/, perm: 'canViewFinancials' },
