@@ -1,11 +1,23 @@
-process.env.NODE_ENV = process.env.NODE_ENV || 'production';
+﻿process.env.NODE_ENV = process.env.NODE_ENV || 'production';
 const { app, BrowserWindow, Menu, dialog, shell, globalShortcut, ipcMain, protocol, net } = require('electron');
 const path = require('path');
+// "Trial demo" edition (edition.json is added only when that separate installer is built): its own data folder and profile, so it never shares books
+// with the regular RRE Tally, and sign-in is always on (the 48-hour free trial needs it). The regular program has no edition.json and is unchanged.
+let EDITION = null;
+try { EDITION = require('./edition.json'); } catch (e) { /* the regular program */ }
+const EDITION_ROOT = EDITION && EDITION.dataFolder ? path.join(process.env.APPDATA || path.join(process.env.USERPROFILE || '.', 'AppData', 'Roaming'), EDITION.dataFolder) : null;
+if (EDITION_ROOT) {
+  if (!process.env.RRE_DATA_ROOT) process.env.RRE_DATA_ROOT = path.join(EDITION_ROOT, 'data');
+  app.setPath('userData', path.join(EDITION_ROOT, 'profile'));
+  // the demo runs 48 hours WITHOUT sign-in, then locks (core/demoTrial.js); a license key from the administrator unlocks it
+  if (EDITION.demoTrial) { process.env.RRE_DEMO_TRIAL = '1'; if (EDITION.trialMinutes && !process.env.RRE_DEMO_TRIAL_MINUTES) process.env.RRE_DEMO_TRIAL_MINUTES = String(EDITION.trialMinutes); if (EDITION.contactEmail && !process.env.RRE_ADMIN_EMAIL) process.env.RRE_ADMIN_EMAIL = EDITION.contactEmail; }
+  else if (process.env.RRE_ENFORCE_AUTH === undefined) process.env.RRE_ENFORCE_AUTH = '1';
+}
 const fs = require('fs');
 
 // Ensure Windows taskbar grouping uses official App ID
 try {
-  app.setAppUserModelId('com.rre.tally');
+  app.setAppUserModelId(EDITION && EDITION.appUserModelId ? EDITION.appUserModelId : 'com.rre.tally');
 } catch (e) {}
 
 // Hardware acceleration fallback - prevents blank screen on PCs without modern GPU/DirectX drivers
@@ -37,7 +49,7 @@ if (portableId) {
   if (portableId !== portable.INSTALLED) app.setPath('userData', path.join(home, 'profile'));
 }
 if (isPortableCopy) process.env.RRE_PORTABLE = '1';
-const logDir = isPortableCopy ? (portableId ? portable.homeFor(appDataRoot, portableId) : portable.portableRoot(appDataRoot)) : path.join(appDataRoot, 'TallyPrimeGold');
+const logDir = isPortableCopy ? (portableId ? portable.homeFor(appDataRoot, portableId) : portable.portableRoot(appDataRoot)) : (EDITION_ROOT || path.join(appDataRoot, 'TallyPrimeGold'));
 try { if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true }); } catch (e) {}
 const logFilePath = path.join(logDir, 'desktop_runtime.log');
 
@@ -66,7 +78,7 @@ function checkServer(info) {
       let body = '';
       res.on('data', (c) => (body += c));
       res.on('end', () => {
-        try { const j = JSON.parse(body); resolve(j.success && j.data.length ? null : j.error || 'The account groups are empty.'); } catch (e) { resolve(`Unexpected answer (${res.statusCode}) from the local server.`); }
+        try { const j = JSON.parse(body); if (j && (j.code === 'AUTH_REQUIRED' || j.code === 'TRIAL_EXPIRED')) return resolve(null); /* the server answered (sign-in is enforced, or the trial demo is over): the screen itself shows the sign-in / the 'free trial is over' popup */ /* sign-in is enforced: the server answered, the books are read after sign-in */ resolve(j.success && j.data.length ? null : j.error || 'The account groups are empty.'); } catch (e) { resolve(`Unexpected answer (${res.statusCode}) from the local server.`); }
       });
     });
     req.on('timeout', () => req.destroy(new Error('No answer within 20 seconds.')));
@@ -224,7 +236,7 @@ async function createWindow() {
           click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openUserManagement && window.openUserManagement()')
         }] : []),
         {
-          label: 'Start Clean Slate (₹0 Books)',
+          label: 'Start Clean Slate (â‚¹0 Books)',
           click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.startCleanSlate && window.startCleanSlate()')
         },
         { type: 'separator' },
@@ -270,7 +282,7 @@ async function createWindow() {
         { type: 'separator' },
         { label: 'Quotations & Follow-ups (E)', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openQuotations && window.openQuotations()') },
         { label: 'New Quotation (Alt+N)', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openQuotationEditor && window.openQuotationEditor()') },
-        { label: 'Report Center — PDF / CSV (G)', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openReportCenter && window.openReportCenter()') }
+        { label: 'Report Center â€” PDF / CSV (G)', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openReportCenter && window.openReportCenter()') }
       ]
     },
     {
@@ -306,7 +318,7 @@ async function createWindow() {
       submenu: [
         { label: remoteUrl ? 'Connected to ' + remoteUrl : localFallback ? 'This computer only (server not reachable)' : 'Books on this computer only', enabled: false },
         { type: 'separator' },
-        { label: 'Connect to a server…', click: () => openConnectWindow(false) },
+        { label: 'Connect to a serverâ€¦', click: () => openConnectWindow(false) },
         { label: 'Use this computer only', enabled: !!(remoteUrl || connection.readServerUrl(logDir)), click: async () => {
           const { response } = await dialog.showMessageBox(mainWindow, { type: 'question', buttons: ['Use this computer', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
             message: 'Stop using the server and open the books kept on this computer?', detail: 'Nothing on the server is changed. RRE restarts.' });
@@ -330,7 +342,7 @@ async function createWindow() {
             dialog.showMessageBox(mainWindow, {
               type: 'info',
               title: 'About RRE Entries',
-              message: 'RRE Entries (V5 Edition) — Enterprise Suite',
+              message: 'RRE Entries (V5 Edition) â€” Enterprise Suite',
               detail: 'RRE Entries (V5 Edition)\n' + (remoteUrl ? 'Mode: connected to ' + remoteUrl + '\nData Storage: the server\'s central database' : 'Mode: this computer (works offline)\nData Storage: Local PC SQLite (company.db)') + '\nCompany No: 100000 | Tamil Nadu (33)\nXML Data Sync Port: 9000 (Open Interoperability)\nFull double-entry integrity & Indian GST statutory compliance.\n\nLegal Notice: Tally, TallyPrime, and Tally.ERP 9 are registered trademarks of Tally Solutions Pvt. Ltd. RRE Entries is an independent product developed by RRE and is not affiliated with or endorsed by Tally Solutions Pvt. Ltd.'
             });
           }
@@ -356,7 +368,7 @@ async function createWindow() {
   Menu.setApplicationMenu(menu);
 
   const targetUrl = remoteUrl || (serverInfo.pipe ? require('./desktop/pipeBridge').ORIGIN : `http://${serverInfo.host}:${serverInfo.port}`);
-  mainWindow.setTitle(remoteUrl ? `RRE Entries — ${new URL(remoteUrl).host}` : localFallback ? 'RRE Entries — this computer only (server not reachable)' : 'RRE Entries');
+  mainWindow.setTitle(remoteUrl ? `RRE Entries â€” ${new URL(remoteUrl).host}` : localFallback ? 'RRE Entries â€” this computer only (server not reachable)' : 'RRE Entries');
   const sameOrigin = (u) => { try { return new URL(u).origin === new URL(targetUrl).origin; } catch (e) { return false; } };
   mainWindow.webContents.on('will-navigate', (e, u) => { if (!sameOrigin(u) && !u.startsWith('file:')) { e.preventDefault(); shell.openExternal(u); } });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => { if (sameOrigin(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
@@ -461,7 +473,7 @@ if (!gotTheLock) {
         logDesktop('[Electron] Server not reachable: ' + r.error);
         const { response } = await dialog.showMessageBox({ type: 'warning', title: 'Server not reachable', message: 'RRE cannot reach your server.',
           detail: r.error + '\n\nRetry, choose another server, or open the books kept on THIS computer for now (they are separate from the server\'s).',
-          buttons: ['Retry', 'Change server…', 'Use this computer for now', 'Quit'], defaultId: 0, cancelId: 3, noLink: true });
+          buttons: ['Retry', 'Change serverâ€¦', 'Use this computer for now', 'Quit'], defaultId: 0, cancelId: 3, noLink: true });
         if (response === 0) continue;
         if (response === 1) { await openConnectWindow(true); return; }
         if (response === 2) { localFallback = true; break; }

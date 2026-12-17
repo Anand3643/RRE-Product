@@ -150,7 +150,7 @@ async function createForUser(u) {
     for (const n of ['Input CGST 9%', 'Input SGST 9%', 'Input IGST 18%', 'Output CGST 9%', 'Output SGST 9%', 'Output IGST 18%']) await db.run('INSERT OR IGNORE INTO ledgers (name, group_id, opening_balance, opening_balance_type) VALUES (?, 20, 0, ?)', [n, n.startsWith('Output') ? 'Cr' : 'Dr']);
     const fy = `${new Date().getFullYear() - (new Date().getMonth() < 3 ? 1 : 0)}-04-01`;
     await db.run('UPDATE ledgers SET state = ?, state_code = ?', ['Tamil Nadu', '33']);
-    await db.run("UPDATE company_info SET company_number = ?, name = ?, formal_name = ?, financial_year_from = ?, books_beginning_from = ?, state = 'Tamil Nadu', state_code = '33' WHERE id = (SELECT MIN(id) FROM company_info)", [number, `${u.full_name}'s Company`, `${u.full_name}'s Company`, fy, fy]);
+    await db.run("UPDATE company_info SET company_number = ?, name = ?, formal_name = ?, financial_year_from = ?, books_beginning_from = ?, state = 'Tamil Nadu', state_code = '33' WHERE id = (SELECT MIN(id) FROM company_info)", [number, u.company_name || `${u.full_name}'s Company`, u.company_name || `${u.full_name}'s Company`, fy, fy]);
     await db.run('DELETE FROM user_logins'); await db.run('DELETE FROM users');
     await db.run("INSERT INTO users (id, username, password, full_name, role, email, status, allow_backdated_entries) VALUES (?, ?, '!no-sign-in-here!', ?, 'Owner', ?, 'Active', 1)", [u.id, u.username, u.full_name, u.email || '']);
   });

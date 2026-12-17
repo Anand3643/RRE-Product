@@ -482,6 +482,7 @@ function showLoginView() {
 }
 
 function startWithFreshLogin() {
+  if (window.__RRE_TRIAL_EXPIRED) return; // the free trial ended: ext/trial.js is opening the "trial expired" page
   try { localStorage.removeItem('tally_user_session'); sessionStorage.removeItem('rre_alive'); } catch (e) { /* ignore */ }
   if (window.__RRE_AUTH_ENABLED !== true) { showGateway(); return; }
   window.__RRE_REDIRECTING = true;

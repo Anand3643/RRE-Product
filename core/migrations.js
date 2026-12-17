@@ -796,6 +796,29 @@ const MIGRATIONS = [
     description: 'GST treatment of a ledger (place of supply, GST applicable, default rate, reverse charge, LUT / IGST option, SEZ class) and of an invoice. Additive only. PostgreSQL: 023_ledger_gst_treatment.sql.',
     sqliteOnly: true,
     statements: ['ALTER TABLE ledgers ADD COLUMN place_of_supply TEXT', 'ALTER TABLE ledgers ADD COLUMN gst_applicable TEXT', 'ALTER TABLE ledgers ADD COLUMN default_tax_rate REAL', 'ALTER TABLE ledgers ADD COLUMN reverse_charge INTEGER DEFAULT 0', 'ALTER TABLE ledgers ADD COLUMN gst_supply_option TEXT', 'ALTER TABLE ledgers ADD COLUMN sez_type TEXT', 'ALTER TABLE voucher_gst ADD COLUMN supply_option TEXT', 'ALTER TABLE voucher_gst ADD COLUMN reverse_charge INTEGER DEFAULT 0']
+  },
+  {
+    id: '040_free_trials',
+    description: 'RRE Tally 48-hour free trial and license keys: one trial per e-mail / company, server-side start and expiry, license keys stored as hashes, a persisted trusted clock. Additive only (new tables); lives in the main (owner) database beside the users table.',
+    sqliteOnly: true,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS trial_accounts (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         user_id INTEGER NOT NULL UNIQUE,
+         email TEXT, email_key TEXT UNIQUE, company_key TEXT UNIQUE, company_name TEXT,
+         status TEXT NOT NULL DEFAULT 'pending',
+         trial_start TEXT, trial_expiry TEXT, extended_hours INTEGER DEFAULT 0,
+         expired_at TEXT, converted_at TEXT, revoked_at TEXT, license_key_id INTEGER, note TEXT,
+         created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT
+       )`,
+      `CREATE TABLE IF NOT EXISTS license_keys (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         key_hash TEXT NOT NULL UNIQUE, key_hint TEXT, label TEXT,
+         status TEXT NOT NULL DEFAULT 'unused',
+         created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, used_by INTEGER, used_at TEXT
+       )`,
+      'CREATE TABLE IF NOT EXISTS trial_clock (id INTEGER PRIMARY KEY, trusted_ms INTEGER NOT NULL)'
+    ]
   }
 ];
 

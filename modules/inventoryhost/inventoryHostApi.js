@@ -42,6 +42,7 @@ router.post('/launch', async (req, res) => {
       }
       return fail(res, 401, 'Please sign in.');
     }
+    if (user.trialBlock) return fail(res, 403, 'Your Free Trial Has Expired! Contact the administrator to activate your license.');
     if (user.role === 'Customer' && !user.companyId) return fail(res, 403, 'Customer accounts linked to a customer record use the customer dashboard.');
     if (Array.isArray(user.modules) && !['Owner', 'Administrator'].includes(user.role) && !user.modules.includes('inventory')) return fail(res, 403, 'Your account does not have access to Inventory. Ask your administrator.');
     const row = await db.sys.get('SELECT id, username, full_name, email, role FROM users WHERE id = ? AND status = ?', [user.userId, 'Active']);

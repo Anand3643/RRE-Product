@@ -5,6 +5,9 @@ const { get, all } = require('../../core/db');
 const { xmlEsc } = require('../../core/xml');
 const { calculateBalanceSheet, calculateProfitLoss, calculateAllLedgerBalances, calculateClosingStockValuation } = require('../../core/accountingEngine');
 
+// Trial Demo edition: closed once the 48 hours are over
+router.use((req, res, next) => (require('../../core/demoTrial').locked() ? res.status(403).type('text/plain').send('RRE Tally trial demo has expired. Contact the administrator to activate your license.') : next()));
+
 // Handle Tally XML Protocol (Standard Tally 9000 Port Request)
 router.post(['/', '/tally-xml'], async (req, res) => {
   try {

@@ -27,7 +27,7 @@ router.get('/mode.js', async (req, res) => {
   let uiSettings = {};
   try { uiSettings = await settings.getUiPrefs(); } catch (e) { uiSettings = {}; }
   res.type('application/javascript').set('Cache-Control', 'no-store').send(
-    `window.__RRE_AUTH_ENABLED=${on};window.__RRE_LOGINS_HIDDEN=${!on};window.__RRE_SETTINGS=${JSON.stringify(uiSettings)};try{document.documentElement.classList.toggle('rre-logins-hidden',${!on});}catch(e){}`
+    `window.__RRE_DEMO_TRIAL=${require('../../core/demoTrial').enabled};window.__RRE_AUTH_ENABLED=${on};window.__RRE_LOGINS_HIDDEN=${!on};window.__RRE_SETTINGS=${JSON.stringify(uiSettings)};try{document.documentElement.classList.toggle('rre-logins-hidden',${!on});}catch(e){}`
   );
 });
 
@@ -95,10 +95,32 @@ router.get('/me', async (req, res) => {
   try { res.json({ success: true, data: await identity.me(req.user.userId) }); } catch (e) { fail(res, e); }
 });
 router.put('/me', async (req, res) => { if (!needUser(req, res)) return; try { res.json({ success: true, data: await identity.updateOwnProfile(req.user.userId, req.body || {}) }); } catch (e) { fail(res, e); } });
+// ---- free trial (RRE Tally customers): the customer's own state, the public contact + license activation for the "trial expired" page
+router.get('/trial', (req, res) => { if (!needUser(req, res)) return; res.json({ success: true, data: require('../../core/trial').statusOf(req.user.userId) }); });
+router.get('/trial-contact', async (req, res) => { try { res.json({ success: true, data: await require('../../core/trial').contact() }); } catch (e) { fail(res, e, 500); } });
+router.post('/license/activate', rateLimitLoginMiddleware, async (req, res) => {
+  const m = meta(req), b = req.body || {};
+  try {
+    const r = await identity.activateLicense(String(b.identifier || b.email || ''), String(b.password || ''), String(b.key || ''), m);
+    if (!r.success) { loginRateLimiter.recordFailure(m.ip); return res.status(401).json(r); }
+    loginRateLimiter.recordSuccess(m.ip); res.json(r);
+  } catch (e) { loginRateLimiter.recordFailure(m.ip); fail(res, e); }
+});
 router.post('/logout', async (req, res) => { try { res.json(await identity.logout(req.user, meta(req))); } catch (e) { fail(res, e, 500); } });
 
 // ---- administrators
 router.get('/modules', (req, res) => { if (!needAdmin(req, res)) return; res.json({ success: true, data: identity.MODULES, extras: identity.EXTRAS }); });
+// ---- administrators: trial users and license keys (the guard already limits /api/auth/users* and the router checks again)
+const trialOf = () => require('../../core/trial');
+router.get('/users/trials', async (req, res) => { if (!needAdmin(req, res)) return; try { res.json({ success: true, data: await trialOf().list(), server_time: new Date(trialOf().now()).toISOString() }); } catch (e) { fail(res, e, 500); } });
+router.post('/users/:id/trial/extend', async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  try { const b = req.body || {}, hours = b.hours != null ? Number(b.hours) : Number(b.days) * 24; res.json({ success: true, data: await trialOf().extend(parseInt(req.params.id, 10), hours, req.user), message: 'Trial extended.' }); } catch (e) { fail(res, e); }
+});
+router.post('/users/:id/trial/convert', async (req, res) => { if (!needAdmin(req, res)) return; try { res.json({ success: true, data: await trialOf().convert(parseInt(req.params.id, 10), req.user), message: 'Converted to a paid license.' }); } catch (e) { fail(res, e); } });
+router.post('/users/:id/trial/revoke', async (req, res) => { if (!needAdmin(req, res)) return; try { res.json({ success: true, data: await trialOf().revoke(parseInt(req.params.id, 10), req.user), message: 'Trial revoked. The customer was signed out; their data is kept.' }); } catch (e) { fail(res, e); } });
+router.get('/users/licenses', async (req, res) => { if (!needAdmin(req, res)) return; try { res.json({ success: true, data: await trialOf().listKeys() }); } catch (e) { fail(res, e, 500); } });
+router.post('/users/licenses', async (req, res) => { if (!needAdmin(req, res)) return; try { const b = req.body || {}; res.json({ success: true, data: { keys: await trialOf().generateKeys(b.count, b.label, req.user) }, message: 'License keys created. Copy them now: they cannot be shown again.' }); } catch (e) { fail(res, e); } });
 router.get('/users', async (req, res) => { if (!needAdmin(req, res)) return; try { res.json({ success: true, data: await identity.listUsers(req.query) }); } catch (e) { fail(res, e, 500); } });
 router.post('/users', async (req, res) => {
   if (!needAdmin(req, res)) return;

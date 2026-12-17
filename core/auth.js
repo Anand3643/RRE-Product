@@ -33,7 +33,8 @@ function identify(req) {
 
   const live = require('./identity').liveSession(r.user.sid, r.user.userId);
   if (!live) return null;
-  return { ...r.user, role: live.role, modules: live.modules, extras: live.extras || [], partyId: live.party_id, companyId: live.company_id || null };
+  // trialBlock: the free trial of this account is over (or was revoked). Every guard refuses it with TRIAL_EXPIRED; the data is untouched.
+  return { ...r.user, role: live.role, modules: live.modules, extras: live.extras || [], partyId: live.party_id, companyId: live.company_id || null, trialBlock: require('./trial').gate(r.user.userId) };
 }
 
 /**
@@ -51,6 +52,7 @@ function requireAuth(permissionKey, opts = {}) {
       return res.status(401).json({ success: false, error: 'Authentication required. Please log in again.' });
     }
     // A customer-portal login may only use the portal. Every other route (reads included) refuses it unless it opts in.
+    if (user.trialBlock) return res.status(403).json(trialRefusal(user.trialBlock));
     if (user.role === 'Customer' && !user.companyId && !opts.allowCustomer) {
       return res.status(403).json({ success: false, error: 'Customer portal accounts can only use the customer portal.', code: 'PORTAL_ONLY' });
     }
@@ -70,6 +72,8 @@ function requireAuth(permissionKey, opts = {}) {
     next();
   };
 }
+
+const trialRefusal = (b) => ({ success: false, error: 'Your Free Trial Has Expired! Contact the administrator to activate your license. Your data is safe.', code: b.code, trial: { state: b.state, expiry: b.expiry } });
 
 /** Writes an audit row. Never throws — auditing must not break the operation. */
 async function logActivity({ user, ip, action, entity, entityId, details }) {
@@ -136,4 +140,4 @@ function summariseBody(body) {
   return Object.keys(out).length ? out : null; // never store passwords / full payloads
 }
 
-module.exports = { requireAuth, identify, logActivity, activityCaptureMiddleware, DEFAULT_OWNER, isAuthEnforced };
+module.exports = { requireAuth, trialRefusal, identify, logActivity, activityCaptureMiddleware, DEFAULT_OWNER, isAuthEnforced };

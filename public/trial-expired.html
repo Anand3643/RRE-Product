@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Free trial expired · RRE Tally</title>
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <script>try{var t=localStorage.getItem('rre_login_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+  <style>
+    :root{--bg:#080f1d;--ink:#eef3ff;--ink2:#a9b6d3;--card:rgba(24,36,68,.78);--line:rgba(150,175,255,.22);--field:rgba(8,14,30,.55);--err:#fecdd3;--errbg:rgba(244,63,94,.13)}
+    [data-theme=light]{--bg:#eef2fb;--ink:#0f1a30;--ink2:#475675;--card:#fff;--line:rgba(26,42,68,.16);--field:#fff;--err:#9f1239;--errbg:#fff1f2}
+    [hidden]{display:none!important}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px;background:var(--bg);color:var(--ink);font-family:Manrope,Inter,"Segoe UI",system-ui,sans-serif}
+    main{width:min(520px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:34px 30px;text-align:center;box-shadow:0 40px 90px -30px rgba(0,0,0,.6)}
+    .ring{width:64px;height:64px;border-radius:50%;margin:0 auto 14px;display:grid;place-items:center;background:rgba(245,158,11,.16);color:#f59e0b}
+    .ring svg{width:32px;height:32px;fill:currentColor}
+    h1{margin:0 0 10px;font-size:25px;line-height:1.25}p{margin:0 0 6px;color:var(--ink2);line-height:1.55;font-size:15px}
+    .safe{margin-top:12px;font-size:13px}
+    .btns{display:grid;gap:10px;margin-top:22px}
+    .btn{display:block;width:100%;padding:13px 16px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:700 14.5px inherit;font-family:inherit;cursor:pointer;text-decoration:none}
+    .btn:hover{border-color:#f59e0b}.btn.pri{background:linear-gradient(135deg,#f59e0b,#fbbf24);color:#1a1305;border-color:transparent}
+    form{display:grid;gap:10px;margin-top:18px;text-align:left}form[hidden]{display:none}
+    label{display:grid;gap:5px;font-size:12.5px;font-weight:700;color:var(--ink2)}
+    input{font:500 14.5px inherit;font-family:inherit;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink)}input:focus{outline:2px solid #f59e0b;outline-offset:0}
+    .msg{display:none;padding:10px 12px;border-radius:10px;background:var(--errbg);color:var(--err);font-size:13.5px}.msg.show{display:block}.msg.ok{background:rgba(16,185,129,.14);color:#10b981}
+    .contact{margin-top:14px;font-size:13.5px;color:var(--ink2)}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="ring" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 5v5.4l4 2.4-1 1.700-5-3V7h2Z"/></svg></div>
+    <h1>Your Free Trial Has Expired!</h1>
+    <p>Your 2-day RRE Tally free trial has ended. To continue using all accounting features, please contact the administrator to activate your license.</p>
+    <p class="safe">Your company, ledgers and vouchers are safe. Everything you entered is kept and will be waiting for you once your license is active.</p>
+    <div class="btns">
+      <a class="btn pri" id="contact" href="#">Contact Administrator</a>
+      <button class="btn" type="button" id="show-key">Enter License Key</button>
+      <a class="btn" id="login-again" href="login.html?switch=1">Login Again</a>
+    </div>
+    <div class="contact" id="contact-info" hidden></div>
+    <form id="key-form" hidden novalidate autocomplete="off">
+      <div class="msg" id="msg" role="alert"></div>
+      <label id="w-id">Registered e-mail<input id="k-id" type="email" autocomplete="username"></label>
+      <label id="w-pw">Password<input id="k-pw" type="password" autocomplete="current-password"></label>
+      <label>License key<input id="k-key" type="text" placeholder="RRE-XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" spellcheck="false" required></label>
+      <button class="btn pri" type="submit" id="k-go">Activate license</button>
+    </form>
+  </main>
+  <script>
+  (function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    try { localStorage.removeItem('tally_user_session'); sessionStorage.removeItem('rre_alive'); } catch (e) { /* signed out */ }
+    var contactEmail = null, DEMO = false;
+    function DEMO_CONTACT() { return DEMO ? '/api/demo/contact' : '/api/auth/trial-contact'; }
+    fetch('/api/demo/status', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (j && j.success) { DEMO = true; $('w-id').hidden = true; $('w-pw').hidden = true; $('login-again').textContent = 'Check Again'; $('login-again').href = 'index.html'; if (j.data.state !== 'expired') location.replace('index.html'); if (DEMO) { document.querySelector('h1').textContent = 'Free Trial Is Over'; $('contact').textContent = 'Purchase for Access'; if (/[?&]key=1/.test(location.search)) { $('key-form').hidden = false; $('k-key').focus(); } } if (j.data.minutes) { var m = j.data.minutes, w = m >= 1440 ? (m / 1440) + '-day' : m >= 60 ? (m / 60) + '-hour' : m + '-minute'; document.querySelector('main p').textContent = 'Your ' + w + ' RRE Tally free trial is over. Purchase a license to get access to all accounting features.'; } }
+    }).catch(function () { /* the regular (account) edition */ }).then(loadContact);
+    function loadContact() {
+      fetch(DEMO_CONTACT(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+        var d = (j && j.data) || {}; contactEmail = d.email || null;
+        if (d.email || d.phone) { var c = $('contact-info'); c.hidden = false; c.textContent = 'Administrator: ' + [d.email, d.phone].filter(Boolean).join(' · '); }
+      }).catch(function () { /* the button still explains what to do */ });
+    }
+    $('contact').addEventListener('click', function (e) {
+      e.preventDefault();
+      if (contactEmail) location.href = 'mailto:' + contactEmail + '?subject=' + encodeURIComponent('Activate my RRE Tally license') + '&body=' + encodeURIComponent('My RRE Tally free trial has ended. Please activate my license.');
+      else { var c = $('contact-info'); c.hidden = false; c.textContent = 'Please contact your RRE Tally administrator to activate your license.'; }
+    });
+    $('show-key').addEventListener('click', function () { var f = $('key-form'); f.hidden = !f.hidden; if (!f.hidden) $('k-id').focus(); });
+    function msg(t, ok) { var m = $('msg'); m.textContent = t || ''; m.className = 'msg' + (t ? ' show' : '') + (ok ? ' ok' : ''); }
+    $('key-form').addEventListener('submit', function (e) {
+      e.preventDefault(); msg('');
+      var body = { identifier: $('k-id').value.trim(), password: $('k-pw').value, key: $('k-key').value.trim() };
+      if (DEMO ? !body.key : (!body.identifier || !body.password || !body.key)) return msg(DEMO ? 'Enter your license key.' : 'Enter your e-mail, password and license key.');
+      $('k-go').disabled = true;
+      fetch(DEMO ? '/api/demo/activate' : '/api/auth/license/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok && j.success !== false, j: j }; }); })
+        .then(function (x) {
+          if (!x.ok) return msg(x.j.error || 'Could not activate the license.');
+          var d = x.j.data; msg('License activated. Opening RRE Tally…', true);
+          if (DEMO) return setTimeout(function () { location.replace('index.html'); }, 700);
+          localStorage.setItem('tally_user_session', JSON.stringify({ user: d.user, permissions: d.permissions, token: d.token, remember: false, login_type: d.login_type, home: d.home, modules: d.user && d.user.modules }));
+          try { sessionStorage.setItem('rre_alive', '1'); } catch (er) { /* ignore */ }
+          setTimeout(function () { location.replace('index.html'); }, 700);
+        }).catch(function () { msg('Cannot reach the RRE Tally server. Please try again.'); })
+        .then(function () { $('k-go').disabled = false; });
+    });
+  })();
+  </script>
+</body>
+</html>

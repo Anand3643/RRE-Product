@@ -134,6 +134,8 @@ app.use((req, res, next) => {
 const compression = require('compression');
 app.use(compression({ threshold: 1024, filter: (req, res) => req.path !== '/api/events' && compression.filter(req, res) })); // the live-update stream must not be buffered
 app.use(express.json({ limit: '10mb' })); // GSTR-2B / bank statement uploads exceed the 100kb default
+// Trial Demo edition only (RRE_DEMO_TRIAL=1): 48-hour demo without sign-in, then every API route is closed until a license key is entered
+if (require('./core/demoTrial').enabled) { const demo = require('./core/demoTrial'); demo.start(); app.use('/api/demo', demo.router()); app.use(demo.gate); }
 app.use(express.urlencoded({ extended: true }));
 app.get('/login.html', (req, res, next) => (process.env.RRE_ENFORCE_AUTH === '1' ? next() : res.redirect('/')));
 app.use(express.static(path.join(__dirname, 'public')));

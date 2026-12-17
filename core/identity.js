@@ -109,6 +109,7 @@ async function preload() {
     for (const id of ids) await refreshUser(id);
   } catch (e) { /* tables are created by the migration; before it runs there is nothing to load */ }
   await upgradeSelfRegistered();
+  await require('./trial').load().catch((e) => console.warn('[Trial] could not load:', e.message));
 }
 /** Re-reads every cached account (called after any write to the users table made outside this module). */
 let refreshing = null, refreshAgain = false;
@@ -210,6 +211,8 @@ async function authenticate(identifier, password, meta = {}, { loginType = null,
   }
   if (user.status === 'Pending') { await audit('AUTH_LOGIN_BLOCKED', { user, ip: meta.ip, details: { reason: 'unverified' } }); return { success: false, code: 'EMAIL_NOT_VERIFIED', error: 'Please confirm your e-mail address first. Open the link we sent you, or request a new one below.' }; }
   if (user.status !== 'Active') { await audit('AUTH_LOGIN_BLOCKED', { user, ip: meta.ip, details: { reason: 'inactive' } }); return { success: false, error: 'This account is deactivated. Contact your administrator.' }; }
+  const tb = require('./trial').gate(user.id); // free trial over (or revoked): nothing opens until a license is activated; the data is kept
+  if (tb) { await audit('AUTH_LOGIN_BLOCKED', { user, ip: meta.ip, details: { reason: tb.code.toLowerCase() } }); return { success: false, code: tb.code, error: 'Your Free Trial Has Expired!', trial: { state: tb.state, expiry: tb.expiry } }; }
   if (loginType != null && TYPE_OF[user.role] !== lc(loginType)) { await audit('AUTH_LOGIN_TYPE_MISMATCH', { user, ip: meta.ip, details: { chosen: String(loginType).slice(0, 20) } }); return generic; }
   if (v.needsMigration || needsRehash(user.password)) { try { await run('UPDATE users SET password = ? WHERE id = ?', [hashPassword(p), user.id]); } catch (e) { /* the old hash keeps working */ } }
   return issueLogin(user, meta, { remember });
@@ -226,6 +229,18 @@ async function autoLogin(meta = {}) {
   const r = await issueLogin({ ...owner, must_change_password: 0 }, { ...meta, agent: 'RRE (login skipped) ' + (meta.agent || '') }, { remember: true });
   r.data.must_change_password = false; r.data.auto = true;
   return r;
+}
+
+/** From the "trial expired" page: e-mail + password prove who it is, the license key makes the account a paid one, and the customer is signed in. */
+async function activateLicense(identifier, password, key, meta = {}) {
+  await ready();
+  const user = await findAccount(identifier), p = String(password || '').trim();
+  if (!user) { verifyPassword(p || 'x', DUMMY()); return { success: false, error: GENERIC_FAIL }; }
+  const v = p ? await verifyPasswordAsync(p, user.password) : { valid: false };
+  if (!v.valid || user.status !== 'Active' || user.role !== 'Customer') return { success: false, error: GENERIC_FAIL };
+  await require('./trial').activateLicense(user.id, key); // throws a clear message for an invalid / used key
+  await audit('AUTH_LICENSE_ACTIVATED', { user, ip: meta.ip });
+  return issueLogin(user, meta);
 }
 
 async function logout(user, meta = {}) {
@@ -331,6 +346,8 @@ async function signup(b = {}, meta = {}) {
   if (!PHONE.test(phone)) throw bad('Enter a valid mobile number (digits, optionally with + and a country code).', 422);
   if (b.confirm !== undefined && b.confirm !== b.password) throw bad('The two passwords do not match.', 422);
   const pw = String(b.password || '').trim(), weak = checkPassword(pw, { username: email.split('@')[0] }); if (weak) throw bad(weak, 422, 'WEAK_PASSWORD');
+  const plan = b.plan === 'license' ? 'license' : 'trial', licenseKey = String(b.license_key || '').trim(), companyName = String(b.company_name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  if (plan === 'license' && !licenseKey) throw bad('Enter your license key, or choose the 2-day free trial.', 422, 'LICENSE_REQUIRED');
   const generic = { success: true, message: 'Almost done: we sent a message to that e-mail address. Open the link in it to activate your account.' };
   const existing = await all('SELECT * FROM users WHERE email = ? COLLATE NOCASE', [email]);
   if (existing.length && noMail) throw bad('An account with this e-mail address already exists. Sign in, or ask the business to help you.', 409);
@@ -342,15 +359,20 @@ async function signup(b = {}, meta = {}) {
     await audit('AUTH_SIGNUP_DUPLICATE', { username: email.slice(0, 80), ip: meta.ip });
     return generic;
   }
+  const trial = require('./trial');
+  if (plan === 'trial') await trial.assertEligible({ email, companyName }); else await trial.peekKey(licenseKey); // refused before anything is created
   const username = await uniqueUsername(email.split('@')[0]);
   const r = await run(`INSERT INTO users (username, password, full_name, role, email, phone, status, allow_backdated_entries, must_change_password, party_id, email_verified) VALUES (?, ?, ?, 'Customer', ?, ?, ?, 1, 0, NULL, 0)`, [username, hashPassword(pw), name, email, phone, noMail ? 'Active' : 'Pending']);
   // the customer's private books: a company of their own, created beside the owner's without touching it
-  const companyNo = await require('./companies').createForUser({ id: r.lastID, username, full_name: name, email });
+  try { if (plan === 'trial') await trial.createPending(r.lastID, { email, companyName }); else await trial.redeemKey(licenseKey, r.lastID); }
+  catch (e) { await run('DELETE FROM users WHERE id = ?', [r.lastID]); throw e; } // lost a race for the same trial / key: nothing is left behind
+  const companyNo = await require('./companies').createForUser({ id: r.lastID, username, full_name: name, email, company_name: companyName || null });
   await run('UPDATE users SET company_id = ? WHERE id = ?', [companyNo, r.lastID]);
   const created = await get('SELECT * FROM users WHERE id = ?', [r.lastID]);
   await audit('AUTH_SIGNUP', { user: created, ip: meta.ip, details: { activated_without_email: noMail } });
   if (noMail) { // no confirmation step: the new customer is signed straight in and lands in the application
     await refreshUser(created.id);
+    if (plan === 'trial') await trial.activate(created.id); // the 48 hours start now
     const session = await issueLogin(created, meta);
     return { success: true, activated: true, message: 'Your account is ready.', data: session.data };
   }
@@ -369,6 +391,7 @@ async function verifyEmail(token, meta = {}, claim = null) {
   if (!claimed.changes) throw bad('This confirmation link is no longer valid. Request a new one.', 400, 'VERIFY_INVALID');
   await run("UPDATE users SET status = 'Active', email_verified = 1, email_verified_at = ? WHERE id = ?", [iso(), user.id]);
   await refreshUser(user.id);
+  await require('./trial').activate(user.id).catch(() => {}); // registration is complete: the 48-hour trial starts (once)
   await audit('AUTH_EMAIL_VERIFIED', { user, ip: meta.ip });
   if (claim && t.claim_hash && typeof claim === 'string' && sha256(claim) === t.claim_hash) {
     const fresh = await get('SELECT * FROM users WHERE id = ?', [user.id]);
@@ -507,7 +530,7 @@ async function updateOwnProfile(userId, b = {}) {
 module.exports = {
   TYPE_OF, EMPLOYEE_ROLES, LOGIN_TYPES, MODULES, EXTRAS, MODULE_PATHS, moduleOf, parseModules, GENERIC_FAIL,
   autoLogin, preload, upgradeSelfRegistered, refreshAll, liveSession, refreshUser, onRevoke, onChange, createSession, revokeSession, revokeUserSessions,
-  authenticate, issueLogin, logout, me, findAccount,
+  authenticate, issueLogin, activateLicense, logout, me, findAccount,
   requestReset, validateResetToken, resetPassword, signup, verifyEmail, resendVerification,
   listUsers, createUser, updateUser, sendResetFor, loginActivity, updateOwnProfile, ownerCount, audit,
   _resetLimits: () => buckets.clear(),

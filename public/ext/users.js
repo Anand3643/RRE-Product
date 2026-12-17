@@ -99,12 +99,13 @@
     const people = list.filter((u) => u.role !== 'Guest'), c = (t) => people.filter((u) => u.login_type === t).length;
     box.innerHTML = `<header><h2>User management<small>${people.length} accounts · one list for administrators, employees and customers</small></h2>
         <button class="btn pri" id="um-new">+ Add user</button><button class="btn" id="um-x">Close</button></header>
-      <div class="tabs"><button data-t="people" class="${tab === 'people' ? 'on' : ''}">People</button><button data-t="activity" class="${tab === 'activity' ? 'on' : ''}">Sign-in activity</button><button data-t="settings" class="${tab === 'settings' ? 'on' : ''}">Access settings</button></div>
+      <div class="tabs"><button data-t="people" class="${tab === 'people' ? 'on' : ''}">People</button><button data-t="trials" class="${tab === 'trials' ? 'on' : ''}">Trial users</button><button data-t="activity" class="${tab === 'activity' ? 'on' : ''}">Sign-in activity</button><button data-t="settings" class="${tab === 'settings' ? 'on' : ''}">Access settings</button></div>
       ${message ? `<div class="${kind === 'err' ? 'err' : 'ok'}" style="margin-top:12px" role="status">${esc(message)}</div>` : ''}
       <div id="um-main" style="display:flex;flex-direction:column;min-height:0;flex:1"></div>`;
     box.querySelector('#um-x').onclick = close; box.querySelector('#um-new').onclick = () => form(null);
     box.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { tab = b.dataset.t; draw(); }; });
     const main = box.querySelector('#um-main');
+    if (tab === 'trials') return trials(main);
     if (tab === 'activity') return activity(main);
     if (tab === 'settings') return settings(main);
     if (!meta.mail) main.insertAdjacentHTML('beforebegin', '<div class="note">E-mail is not set up on this computer, so password links cannot be sent. You can still create accounts with a temporary password. To set up e-mail, follow the Gmail steps in <b>.env.example</b>.</div>');
@@ -199,6 +200,40 @@
       } catch (x) { er.textContent = x.message; er.hidden = false; }
     };
     setTimeout(() => $('f-name').focus(), 40);
+  }
+
+  // ---------------------------------------------------------------- free-trial users and license keys (RRE Tally customers)
+  const left = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m}m`; };
+  async function trials(main) {
+    main.innerHTML = '<div class="empty">Loading…</div>';
+    try {
+      const [t, k] = await Promise.all([api('GET', '/auth/users/trials'), api('GET', '/auth/users/licenses')]);
+      const cls = { Active: 'on', Paid: 'customer', Expired: 'off', Revoked: 'off', 'Not started': 'warn' };
+      main.innerHTML = `<div class="body" style="padding-top:14px">
+        <h4 style="margin:0 0 8px">Trial users <span style="font-weight:500;color:var(--u-ink2)">· ${t.data.length} · times are the server's</span></h4>
+        <table><thead><tr><th>Company / person</th><th>Registered e-mail</th><th>Trial start</th><th>Trial expiry</th><th>Remaining</th><th>Status</th><th></th></tr></thead><tbody>${t.data.map((r) => `<tr data-id="${r.user_id}">
+          <td class="nm"><b>${esc(r.company_name || '—')}</b><span>${esc(r.full_name || '')}</span></td><td>${esc(r.email || '')}</td>
+          <td>${esc(when(r.trial_start))}</td><td>${esc(when(r.trial_expiry))}${r.extended_hours ? `<br><span style="color:var(--u-ink2);font-size:12px">extended ${r.extended_hours}h</span>` : ''}</td>
+          <td>${r.state === 'active' ? esc(left(r.remaining_ms)) : '—'}</td><td><span class="tag ${cls[r.trial_status] || ''}">${esc(r.trial_status)}</span></td>
+          <td><div class="acts"><button class="btn sm" data-a="extend">Extend Trial</button>${r.state === 'paid' ? '' : '<button class="btn sm pri" data-a="convert">Convert Trial to Paid</button>'}${r.state === 'paid' || r.state === 'revoked' ? '' : '<button class="btn sm dng" data-a="revoke">Revoke Trial</button>'}</div></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No trial users yet.</td></tr>'}</tbody></table>
+        <h4 style="margin:22px 0 8px">License keys</h4>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input id="lk-label" placeholder="Label (customer / note)" maxlength="80" style="min-width:220px"><input id="lk-n" type="number" min="1" max="50" value="1" style="width:80px" title="How many keys"><button class="btn pri" id="lk-new">Generate license key(s)</button></div>
+        <div id="lk-out"></div>
+        <table><thead><tr><th>Key</th><th>Label</th><th>Status</th><th>Created</th><th>Used by</th></tr></thead><tbody>${k.data.map((x) => `<tr><td>RRE-…-${esc(x.key_hint || '')}</td><td>${esc(x.label || '')}</td><td><span class="tag ${x.status === 'unused' ? 'warn' : 'on'}">${esc(x.status)}</span></td><td>${esc(day(x.created_at))}</td><td>${esc(x.used_by_email || '')}${x.used_at ? ' · ' + esc(day(x.used_at)) : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No keys yet.</td></tr>'}</tbody></table></div>`;
+      main.querySelectorAll('button[data-a]').forEach((b) => { b.onclick = async () => {
+        const id = +b.closest('tr').dataset.id, r = t.data.find((x) => x.user_id === id), a = b.dataset.a, who = r.company_name || r.email;
+        try {
+          if (a === 'extend') { const d = prompt(`Extend the trial of ${who} by how many days? (e.g. 2, or 0.5 for 12 hours)`, '2'); if (d === null) return; const days = Number(d); if (!(days > 0)) return alert('Enter a number of days greater than 0.'); await api('POST', `/auth/users/${id}/trial/extend`, { days }); }
+          else if (a === 'convert') { if (!confirm(`Approve a paid license for ${who}? The trial limit is removed.`)) return; await api('POST', `/auth/users/${id}/trial/convert`, {}); }
+          else if (a === 'revoke') { if (!confirm(`Revoke the trial of ${who}? They are signed out at once. Their data is kept.`)) return; await api('POST', `/auth/users/${id}/trial/revoke`, {}); }
+          trials(main);
+        } catch (e) { alert(e.message); }
+      }; });
+      main.querySelector('#lk-new').onclick = async () => {
+        try { const j = await api('POST', '/auth/users/licenses', { count: +main.querySelector('#lk-n').value || 1, label: main.querySelector('#lk-label').value.trim() }); await trials(main);
+          const out = document.getElementById('lk-out'); if (out) out.innerHTML = `<div class="ok" style="margin:0 0 10px">${esc(j.message)}<pre style="margin:8px 0 0;user-select:all;font:600 13px ui-monospace,Consolas,monospace">${j.data.keys.map(esc).join('\n')}</pre></div>`; } catch (e) { alert(e.message); }
+      };
+    } catch (e) { main.innerHTML = `<div class="err" style="margin-top:14px">${esc(e.message)}</div>`; }
   }
 
   // ---------------------------------------------------------------- activity + settings

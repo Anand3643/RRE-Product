@@ -99,7 +99,7 @@
       const d = j.data, remember = $('si-rem').checked;
       if (d.must_change_password) { pending = { d, remember, temp: pw }; $('ch-cur').value = pw; $('ch-pw').value = ''; $('ch-pw2').value = ''; show('change', 'ch-pw'); return; }
       saveSession(d, remember); $('si-pw').value = ''; enter(d);
-    } catch (x) { err('m-signin', x.message); $('si-resend').classList.toggle('hidden', x.code !== 'EMAIL_NOT_VERIFIED'); if (x.code !== 'EMAIL_NOT_VERIFIED') $('si-pw').select(); }
+    } catch (x) { if (x.code === 'TRIAL_EXPIRED' || x.code === 'TRIAL_REVOKED') { location.replace('trial-expired.html'); return; } err('m-signin', x.message); $('si-resend').classList.toggle('hidden', x.code !== 'EMAIL_NOT_VERIFIED'); if (x.code !== 'EMAIL_NOT_VERIFIED') $('si-pw').select(); }
     finally { busy('si-go', false); }
   });
   $('si-resend').addEventListener('click', async () => {
@@ -110,11 +110,15 @@
     const body = { full_name: $('sg-name').value.trim(), email: $('sg-email').value.trim(), phone: $('sg-phone').value.trim(), password: $('sg-pw').value, confirm: $('sg-pw2').value };
     if (!body.full_name || !body.email || !body.phone) return err('m-signup', 'Please fill in your name, e-mail address and mobile number.');
     if (body.password !== body.confirm) return err('m-signup', 'The two passwords are not the same.');
+    body.plan = (document.querySelector('input[name=sg-plan]:checked') || {}).value === 'license' ? 'license' : 'trial';
+    body.company_name = $('sg-company').value.trim();
+    if (body.plan === 'license') { body.license_key = $('sg-key').value.trim(); if (!body.license_key) return err('m-signup', 'Enter your license key, or choose the 2-day free trial.'); }
     busy('sg-go', true);
     try { const r = await api('POST', '/auth/signup', body); $('sg-pw').value = ''; $('sg-pw2').value = ''; if (r.claim) store.set('rre_signup_claim', r.claim); if (r.activated && r.data) { saveSession(r.data, false); enter(r.data); return; } if (r.activated) { $('si-id').value = body.email; show('verified'); $('v-verified').querySelector('h2').textContent = 'Account created'; $('v-verified').querySelector('p').textContent = 'Your account is ready. Sign in to open your customer dashboard.'; } else { $('signup-sent-text').textContent = r.message; show('signup-sent'); } }
     catch (x) { err('m-signup', x.message); }
     finally { busy('sg-go', false); }
   });
+  document.querySelectorAll('input[name=sg-plan]').forEach((r) => r.addEventListener('change', () => { const lic = r.value === 'license' && r.checked; if (r.checked) { $('sg-key-w').hidden = !lic; if (lic) $('sg-key').focus(); } }));
   $('si-guest').addEventListener('click', async () => {
     err('m-signin', '');
     try { const j = await api('POST', '/auth/guest', {}); saveSession(j.data, false); enter(j.data); } catch (x) { err('m-signin', x.message); }
@@ -206,7 +210,7 @@
           const me = await api('GET', '/auth/me', null, s.token);
           if (me.data && !me.data.must_change_password) return enter(me.data);
         }
-      } catch (e) { store.del(SESSION); }
+      } catch (e) { store.del(SESSION); if (e.code === 'TRIAL_EXPIRED' || e.code === 'TRIAL_REVOKED') { location.replace('trial-expired.html'); return; } }
     } else if (raw) { try { const s = JSON.parse(raw); api('POST', '/auth/logout', {}, s.token).catch(() => {}); } catch (e) { /* ignore */ } store.del(SESSION); }
     try { const c = await api('GET', '/auth/config'); cfg = c.data; } catch (e) { err('m-signin', e.message); }
     setType(loginType, true);

@@ -8,7 +8,7 @@
  * Emergency switch: set RRE_ENFORCE_AUTH=0 to disable (logged loudly at startup).
  * /api/platform/* routes carry their own requireAuth() and are skipped here.
  */
-const { identify, DEFAULT_OWNER } = require('./auth');
+const { identify, DEFAULT_OWNER, trialRefusal } = require('./auth');
 const { getRolePermissions } = require('./db');
 const { moduleOf } = require('./identity');
 
@@ -19,7 +19,8 @@ const ENFORCE = process.env.RRE_ENFORCE_AUTH === '1';
 const PUBLIC = [
   ['GET', /^\/api\/auth\/mode\.js\/?$/],
   ['POST', /^\/api\/auth\/(login|register|google|forgot|reset|signup|verify-email|resend-verification)\/?$/],
-  ['GET', /^\/api\/auth\/(config|reset\/validate)\/?$/],
+  ['GET', /^\/api\/auth\/(config|reset\/validate|trial-contact)\/?$/],
+  ['POST', /^\/api\/auth\/license\/activate\/?$/], // from the "trial expired" page: proves the account with its password
   ['GET', /^\/api\/auth\/permissions\/?$/],
   ['GET', /^\/api\/auth\/setup-status\/?$/],
   ['POST', /^\/api\/auth\/setup\/?$/],
@@ -82,6 +83,11 @@ function routeGuard(req, res, next) {
 
   if (!user) {
     return res.status(401).json({ success: false, error: 'Authentication required. Please log in again.', code: 'AUTH_REQUIRED' });
+  }
+
+  // Free trial over (or revoked): the whole application is closed for this account, every route and API. Only learning the state and signing out stay open.
+  if (user.trialBlock && !(req.method === 'POST' && /^\/api\/auth\/logout\/?$/.test(url)) && !(req.method === 'GET' && /^\/api\/auth\/trial\/?$/.test(url))) {
+    return res.status(403).json(trialRefusal(user.trialBlock));
   }
 
   const OWN = (req.method === 'POST' && /^\/api\/auth\/(change-password|logout)\/?$/.test(url)) || (req.method === 'GET' && /^\/api\/auth\/me\/?$/.test(url));

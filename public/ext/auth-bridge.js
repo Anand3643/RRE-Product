@@ -57,7 +57,7 @@
     return nativeFetch(input, nextInit).then((res) => {
       if (res.status === 401 && token && !AUTH_PATH.test(path)) onExpired();
       if (res.status === 403 && token) {
-        res.clone().json().then((j) => { if (j && j.code === 'PASSWORD_CHANGE_REQUIRED' && window.RREAccounts) window.RREAccounts.promptPasswordChange(); }).catch(() => {});
+        res.clone().json().then((j) => { if (j && j.code === 'PASSWORD_CHANGE_REQUIRED' && window.RREAccounts) window.RREAccounts.promptPasswordChange(); if (j && (j.code === 'TRIAL_EXPIRED' || j.code === 'TRIAL_REVOKED') && window.RRETrial) window.RRETrial.expired(); }).catch(() => {});
       }
       if (res.ok && AUTH_PATH.test(path)) {
         // Masters were requested once at page load (before login); reload them now that we are authorised.
