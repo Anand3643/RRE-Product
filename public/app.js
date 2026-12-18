@@ -2393,7 +2393,8 @@ function renderDaybook() {
   if (!tbody) return;
   const detailed = !(document.getElementById('daybook-detailed') && !document.getElementById('daybook-detailed').checked);
   const s = daybookState.summary, vrows = daybookState.rows, canEdit = daybookCanEdit();
-  const rows = daybookMerged(vrows, daybookState.openings, vrows.length >= daybookState.total);
+  const dbx = window.RREDayBook, merged = daybookMerged(vrows, daybookState.openings, vrows.length >= daybookState.total);
+  const rows = dbx ? dbx.apply(merged) : merged;
   const ob = s && s.openings;
   const sumEl = document.getElementById('daybook-summary');
   if (sumEl) sumEl.innerHTML = s ? `<span><b>${s.vouchers}</b> voucher(s)</span><span>Total Dr <b class="font-mono">${formatCurrency(s.total_debit)}</b></span><span>Total Cr <b class="font-mono">${formatCurrency(s.total_credit)}</b></span>`
@@ -2404,6 +2405,7 @@ function renderDaybook() {
   let html = '';
   if (s && s.ledger) html += `<tr class="bg-amber-50 font-bold"><td colspan="5" class="p-2 text-right text-slate-700">Opening balance of ${escapeHtml(s.ledger.name)}</td><td class="p-2 text-right font-mono">${s.ledger.opening > 0 ? formatCurrency(s.ledger.opening) : ''}</td><td class="p-2 text-right font-mono">${s.ledger.opening < 0 ? formatCurrency(-s.ledger.opening) : ''}</td><td colspan="2"></td></tr>`;
   let day = null, dayDr = 0, dayCr = 0;
+  if (dbx && dbx.columnar(rows, tbody)) { dbx.after(rows); return; }
   const dayTotal = () => (day === null ? '' : `<tr class="bg-slate-50 text-slate-700 font-bold db-daytotal"><td colspan="5" class="p-2 text-right">Total for ${formatDateDisplay(day)}</td><td class="p-2 text-right font-mono">${formatCurrency(dayDr)}</td><td class="p-2 text-right font-mono">${formatCurrency(dayCr)}</td><td colspan="2"></td></tr>`);
   for (const v of rows) {
     if (v.date !== day) { html += dayTotal(); day = v.date; dayDr = 0; dayCr = 0; }
@@ -2432,7 +2434,7 @@ function renderDaybook() {
     const deleteButton = daybookCanDelete() ? ` <button type="button" class="db-delete px-1.5 py-0.5 rounded border border-red-300 text-[10px] font-bold text-white bg-red-600 hover:bg-red-700" title="Delete this voucher (Delete key on the selected row)" onclick="event.stopPropagation(); confirmDeleteVoucher(${Number(v.id)})">Delete</button>` : '';
     html += `<tr data-vid="${v.id}" data-drill="voucher:${Number(v.id)}" class="hover:bg-slate-50 cursor-pointer">
         <td class="p-2 text-center font-mono text-slate-600">${formatDateDisplay(v.date)}</td>
-        <td class="p-2 font-mono font-bold text-blue-700">${escapeHtml(v.voucher_no)}</td>
+        <td class="p-2 font-mono font-bold text-blue-700">${escapeHtml(v.voucher_no)}${Number(v.altered) ? ' <span class="db-altered px-1 rounded bg-amber-100 text-amber-800 text-[9px]">Altered</span>' : ''}</td>
         <td class="p-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${getVoucherBadgeColor(v.voucher_type)}">${escapeHtml(v.voucher_type)}</span>${v.payment_mode ? `<div class="text-[9px] text-slate-500 mt-0.5">${escapeHtml(v.payment_mode)}</div>` : ''}</td>
         <td class="p-2 text-slate-800 font-medium">${escapeHtml(v.party_name || (lines[0] && lines[0].ledger_name) || '-')}</td>
         <td class="p-2 text-slate-500">${detailed ? '' : lines.map((e) => escapeHtml(e.ledger_name)).join(', ')}</td>
@@ -2451,6 +2453,7 @@ function renderDaybook() {
   if (s && s.ledger && vrows.length >= daybookState.total) html +=`<tr class="bg-amber-50 font-bold"><td colspan="5" class="p-2 text-right text-slate-700">Closing balance of ${escapeHtml(s.ledger.name)}</td><td class="p-2 text-right font-mono">${s.ledger.closing > 0 ? formatCurrency(s.ledger.closing) : ''}</td><td class="p-2 text-right font-mono">${s.ledger.closing < 0 ? formatCurrency(-s.ledger.closing) : ''}</td><td colspan="2"></td></tr>`;
   if (vrows.length < daybookState.total) html += `<tr class="daybook-more"><td colspan="9" class="p-2.5 text-center"><button type="button" class="px-3 py-1.5 rounded border border-slate-300 font-bold text-slate-700 hover:bg-slate-100" onclick="loadDaybook(true)">Load more (${daybookState.total - vrows.length} older)</button></td></tr>`;
   tbody.innerHTML = html;
+  if (dbx) dbx.after(rows);
 }
 // every voucher of the current filter (not only the loaded page), for export / print
 async function daybookAll() {
@@ -3122,107 +3125,7 @@ const GOTO_REGISTRY = [
   { title: 'Calculator', category: 'Utilities', action: () => toggleCalculator(), hotkey: 'Ctrl+N' }
 ];
 
-let goToSelectedIndex = 0;
-let filteredGoToList = [];
-
-function openGoToModal() {
-  openModal('goToModal');
-  const input = document.getElementById('goto-search-input');
-  if (input) {
-    input.value = '';
-    setTimeout(() => input.focus(), 60);
-  }
-  handleGoToSearch();
-}
-
-function handleGoToSearch() {
-  const query = (document.getElementById('goto-search-input')?.value || '').trim().toLowerCase();
-  if (!query) {
-    filteredGoToList = [...GOTO_REGISTRY];
-  } else {
-    filteredGoToList = GOTO_REGISTRY.filter(item =>
-      item.title.toLowerCase().includes(query) ||
-      item.category.toLowerCase().includes(query) ||
-      (item.hotkey && item.hotkey.toLowerCase().includes(query))
-    );
-  }
-  goToSelectedIndex = 0;
-  renderGoToResults();
-}
-
-function renderGoToResults() {
-  const listEl = document.getElementById('goto-results-list');
-  const countEl = document.getElementById('goto-results-count');
-  if (!listEl) return;
-
-  if (countEl) countEl.textContent = `${filteredGoToList.length} item${filteredGoToList.length === 1 ? '' : 's'}`;
-
-  if (filteredGoToList.length === 0) {
-    listEl.innerHTML = `
-      <div class="p-6 text-center text-slate-400">
-        <i data-lucide="search-x" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
-        <div class="font-bold">No matching reports or vouchers found</div>
-        <div class="text-[11px] mt-1">Try searching "Balance Sheet", "Sales", "GST", or "Ledger"</div>
-      </div>
-    `;
-    if (window.lucide) window.lucide.createIcons();
-    return;
-  }
-
-  listEl.innerHTML = filteredGoToList.map((item, idx) => `
-    <div onclick="handleGoToSelect(${idx})"
-         class="goto-item ${idx === goToSelectedIndex ? 'active' : ''}">
-      <div class="flex items-center space-x-2">
-        <span class="w-2 h-2 rounded-full ${idx === goToSelectedIndex ? 'bg-amber-300' : 'bg-slate-300'}"></span>
-        <span class="font-bold">${item.title}</span>
-        <span class="goto-category text-[10px] px-1.5 py-0.2 rounded font-mono bg-slate-100 text-slate-600 border border-slate-200">${item.category}</span>
-      </div>
-      <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100/80 text-slate-700 font-bold border border-slate-300/80">${item.hotkey || 'Enter'}</span>
-    </div>
-  `).join('');
-}
-
-function handleGoToKey(e) {
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    if (filteredGoToList.length > 0) {
-      goToSelectedIndex = (goToSelectedIndex + 1) % filteredGoToList.length;
-      renderGoToResults();
-      scrollActiveGoToIntoView();
-    }
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    if (filteredGoToList.length > 0) {
-      goToSelectedIndex = (goToSelectedIndex - 1 + filteredGoToList.length) % filteredGoToList.length;
-      renderGoToResults();
-      scrollActiveGoToIntoView();
-    }
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    if (filteredGoToList[goToSelectedIndex]) {
-      handleGoToSelect(goToSelectedIndex);
-    }
-  } else if (e.key === 'Escape') {
-    e.preventDefault();
-    closeModal('goToModal');
-  }
-}
-
-function scrollActiveGoToIntoView() {
-  const activeEl = document.querySelector('.goto-item.active');
-  if (activeEl) {
-    activeEl.scrollIntoView({ block: 'nearest' });
-  }
-}
-
-function handleGoToSelect(index) {
-  const item = filteredGoToList[index];
-  closeModal('goToModal');
-  if (item && typeof item.action === 'function') {
-    item.action();
-  }
-}
-
+// Go To (Alt+G): the list and its search are in ext/goto.js
 function openMasterCreateModal() { openModal('masterCreateModal'); }
 function openMasterAlterModal() { openModal('masterAlterModal'); }
 function openBankingUtilitiesModal() { openModal('bankingUtilitiesModal'); }

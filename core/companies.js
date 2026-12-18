@@ -87,6 +87,21 @@ function nextNumber(reg) {
   return String(max + 1);
 }
 
+/** The Company Features chosen right after creating a company (which is not the open one). */
+async function setFeatures(number, features) {
+  const reg = await registry();
+  if (!reg.companies.some((c) => c.number === number)) throw bad('No company with that number.', 404);
+  const f = {};
+  for (const [k, v] of Object.entries(features || {})) if (/^[a-z_]{1,40}$/.test(k) && typeof v === 'boolean') f[k] = v;
+  await db.withCompany(number, async () => {
+    const settings = require('./settings');
+    let cur = {};
+    try { cur = JSON.parse((await settings.get('fk:company')) || '{}'); } catch (e) { /* a damaged value is replaced */ }
+    await settings.setMany({ 'fk:company': JSON.stringify({ f: { ...(cur.f || {}), ...f }, c: cur.c || {} }) });
+  });
+  return { number };
+}
+
 async function reopen(number) { await db.switchDatabase(number); await db.initDb(); await runMigrations(); await require('./identity').preload(); }
 
 async function create(body, user) {
@@ -197,4 +212,4 @@ async function exclusive(fn) {
 }
 
 module.exports = {
-  createForUser, list, create, switchTo, gate, isSwitching, exclusive };
+  createForUser, list, create, switchTo, gate, isSwitching, exclusive, setFeatures };

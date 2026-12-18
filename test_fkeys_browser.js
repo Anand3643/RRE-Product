@@ -136,8 +136,10 @@ async function main() {
   }
   await run("openReport('daybook')", 800);
   await run('showGateway()', 600);
-  await F11(); ti = await title(); r = await rows(); await ESC();
-  assert(ti.includes('Company') && r.includes('Narration (default for vouchers)'), 'On the Gateway, F11 shows the Company defaults', `${ti} ${r}`);
+  await F11();
+  const cfOpen = await ev("(() => { const m = document.getElementById('companyFeaturesModal'); return !!m && !m.classList.contains('hidden') && /Narration in vouchers/.test(m.textContent); })()");
+  await ESC();
+  assert(cfOpen, 'On the Gateway, F11 shows Company Features');
 
   console.log('\n--- 3. A setting acts on its screen, only on that screen ---');
   await run("openVoucherScreen('Sales')", 1300);
