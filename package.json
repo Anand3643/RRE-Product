@@ -26,6 +26,7 @@
     "test:backup": "node test_company_backup.js",
     "test:backup-browser": "node test_company_backup_browser.js",
     "test:menus": "node test_tallymenus_browser.js",
+    "test:company-users": "node test_companyusers_browser.js",
     "test:popups": "node test_startup_popups_browser.js",
     "test:buttons": "node test_buttons_audit_browser.js",
     "test:shortcuts": "node test_shortcuts_browser.js",

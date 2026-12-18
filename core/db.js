@@ -1320,7 +1320,10 @@ async function handleLoginSuccess(user, clientMeta = {}) {
   return require('./identity').issueLogin(user, clientMeta);
 }
 
+let customRoles = {}; // the open company's own roles (core/companyLogin.js)
+const setCustomRoles = (map) => { customRoles = map || {}; };
 function getRolePermissions(role) {
+  if (Object.prototype.hasOwnProperty.call(customRoles, role)) return customRoles[role];
   switch (role) {
     case 'Owner':
     case 'Administrator':
@@ -1703,6 +1706,7 @@ module.exports = {
   getDataDir,
   getCompanyNumber,
   getActiveCompanyNumber,
+  setCustomRoles,
   withCompany,
   withRequestUser,
   withTxContext,

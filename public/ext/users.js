@@ -9,6 +9,9 @@
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const EMP_ROLES = ['Accountant', 'Data Entry', 'Auditor', 'Viewer'];
+  const LABEL = { Owner: 'Company Admin', 'Data Entry': 'Data Entry Operator' };
+  const label = (r) => LABEL[r] || r;
+  let custom = []; // this company's own roles
   const ROLE_NOTE = { Accountant: 'Posts and edits vouchers, sees reports', 'Data Entry': 'Enters vouchers, limited reports', Auditor: 'Read-only, sees the audit trail', Viewer: 'Read-only' };
   let list = [], filter = 'all', query = '', tab = 'people', meta = { mail: true, modules: [], extras: [] };
 
@@ -78,6 +81,7 @@
     tab = 'people'; filter = 'all'; query = '';
     try { const c = await api('GET', '/auth/config'); meta.mail = !!c.data.mail_configured; meta.guest = !!c.data.guest_access; } catch (e) { /* shown below */ }
     try { const mj = await api('GET', '/auth/modules'); meta.modules = mj.data; meta.extras = mj.extras || []; } catch (e) { meta.modules = []; }
+    try { custom = Object.keys((await api('GET', '/company-admin/roles')).data.custom); } catch (e) { custom = []; }
     await refresh();
   }
 
@@ -124,12 +128,12 @@
     tb.innerHTML = items.map((u) => {
       const self = me && me.id === u.id;
       const mods = u.login_type === 'employee' && u.modules ? ` <span class="tag warn" title="Limited to: ${esc(u.modules.join(', '))}">${u.modules.length} module${u.modules.length === 1 ? '' : 's'}</span>` : '';
-      return `<tr data-id="${u.id}"><td class="nm"><b>${esc(u.full_name)}${self ? ' (you)' : ''}</b><span>${esc(u.email || u.username)}${u.customer ? ' · ' + esc(u.customer) : ''}</span></td>
-        <td><span class="tag ${u.login_type}">${u.login_type === 'admin' ? 'Admin' : u.login_type === 'customer' ? 'Customer' : 'Employee'}</span> <span style="color:var(--u-ink2);font-size:12px">${esc(u.role)}</span>${mods}${u.needs_review ? ' <span class="tag warn" title="Imported: check the role">review</span>' : ''}</td>
+      return `<tr data-id="${u.id}"><td class="nm"><b>${esc(u.full_name)}${self ? ' (you)' : ''}</b><span>${esc(u.email ? u.username + ' · ' + u.email : u.username)}${u.customer ? ' · ' + esc(u.customer) : ''}</span></td>
+        <td><span class="tag ${u.login_type}">${u.login_type === 'admin' ? 'Admin' : u.login_type === 'customer' ? 'Customer' : 'Employee'}</span> <span style="color:var(--u-ink2);font-size:12px">${esc(label(u.role))}</span>${mods}${u.needs_review ? ' <span class="tag warn" title="Imported: check the role">review</span>' : ''}</td>
         <td><span class="tag ${u.status === 'Active' ? 'on' : (u.status === 'Pending' || u.status === 'Invited') ? 'warn' : 'off'}">${esc(u.status === 'Pending' ? 'Awaiting e-mail confirmation' : u.status === 'Invited' ? 'Invited' : u.status)}</span>${u.locked ? ' <span class="tag off">locked</span>' : ''}${u.must_change_password || u.reset_pending ? ' <span class="tag warn">password pending</span>' : ''}</td>
         <td>${esc(when(u.last_login))}<br><span style="color:var(--u-ink2);font-size:12px">${u.login_count} sign-in${u.login_count === 1 ? '' : 's'}${u.open_sessions ? ' · ' + u.open_sessions + ' open' : ''}</span></td>
         <td>${esc(day(u.created_at))}</td>
-        <td><div class="acts"><button class="btn sm" data-a="edit">Edit</button>${u.email && u.status === 'Active' ? '<button class="btn sm" data-a="reset" title="E-mail a link to choose a new password">Send reset link</button>' : ''}${u.email && u.status === 'Invited' ? '<button class="btn sm" data-a="reset" title="E-mail the invitation again">Resend invitation</button>' : ''}${u.locked ? '<button class="btn sm" data-a="unlock">Unlock</button>' : ''}${u.open_sessions ? '<button class="btn sm" data-a="signout">Sign out</button>' : ''}${self || u.status === 'Pending' || u.status === 'Invited' ? (self ? '' : '<button class="btn sm dng" data-a="toggle">Deactivate</button>') : `<button class="btn sm ${u.status === 'Active' ? 'dng' : ''}" data-a="toggle">${u.status === 'Active' ? 'Deactivate' : 'Activate'}</button>`}</div></td></tr>`;
+        <td><div class="acts"><button class="btn sm" data-a="edit">Edit</button>${u.email && u.status === 'Active' ? '<button class="btn sm" data-a="reset" title="E-mail a link to choose a new password">Send reset link</button>' : ''}${u.email && u.status === 'Invited' ? '<button class="btn sm" data-a="reset" title="E-mail the invitation again">Resend invitation</button>' : ''}${u.locked ? '<button class="btn sm" data-a="unlock">Unlock</button>' : ''}${u.open_sessions ? '<button class="btn sm" data-a="signout">Sign out</button>' : ''}${self || u.status === 'Pending' || u.status === 'Invited' ? (self ? '' : '<button class="btn sm dng" data-a="toggle">Deactivate</button>') : `<button class="btn sm ${u.status === 'Active' ? 'dng' : ''}" data-a="toggle">${u.status === 'Active' ? 'Deactivate' : 'Activate'}</button>`}${self ? '' : '<button class="btn sm" data-a="password">Reset password</button><button class="btn sm dng" data-a="delete">Delete</button>'}</div></td></tr>`;
     }).join('');
     tb.querySelectorAll('button[data-a]').forEach((b) => { b.onclick = () => act(+b.closest('tr').dataset.id, b.dataset.a); });
   }
@@ -138,6 +142,11 @@
     const u = list.find((x) => x.id === id); if (!u) return;
     try {
       if (a === 'edit') return form(u);
+      if (a === 'password') return passwordForm(u);
+      if (a === 'delete') {
+        if (!confirm(`Delete the account of ${u.full_name} (${u.username})? They are signed out and can no longer sign in. The entries they made stay in the books.`)) return;
+        const j = await api('DELETE', `/auth/users/${id}`); return refresh(j.message);
+      }
       if (a === 'reset') { if (!meta.mail) return refresh('E-mail is not set up on this computer (see .env.example).', 'err'); const j = await api('POST', `/auth/users/${id}/send-reset`); return refresh(j.message); }
       if (a === 'unlock') { await api('POST', `/auth/users/${id}/unlock`); return refresh('Account unlocked.'); }
       if (a === 'signout') { await api('POST', `/auth/users/${id}/sign-out`); return refresh('All sessions of this person were ended.'); }
@@ -149,22 +158,44 @@
     } catch (e) { refresh(e.message, 'err'); }
   }
 
+  // ---------------------------------------------------------------- reset a password
+  function passwordForm(u) {
+    const d = document.createElement('div'); d.id = 'um-dlg';
+    d.innerHTML = `<form autocomplete="off"><h3>Reset the password of ${esc(u.full_name)}</h3>
+      <label>New temporary password<input id="p-new" type="password" autocomplete="new-password" required></label>
+      <label>Confirm password<input id="p-new2" type="password" autocomplete="new-password" required></label>
+      <div class="hint">At least 10 characters with a letter and a number. They must change it at their next sign-in.</div>
+      <div class="err" id="p-err" hidden style="margin:0"></div>
+      <div class="row"><button type="button" class="btn" id="p-cancel">Cancel</button><button class="btn pri">Reset password</button></div></form>`;
+    document.body.appendChild(d);
+    const $ = (id) => d.querySelector('#' + id), er = $('p-err');
+    $('p-cancel').onclick = () => d.remove();
+    d.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); er.hidden = true;
+      if ($('p-new').value !== $('p-new2').value) { er.textContent = 'The two passwords are not the same.'; er.hidden = false; return; }
+      try { await api('PUT', '/auth/users/' + u.id, { password: $('p-new').value }); d.remove(); refresh(`Password of ${u.full_name} reset.`); } catch (x) { er.textContent = x.message; er.hidden = false; }
+    };
+    setTimeout(() => $('p-new').focus(), 40);
+  }
+
   // ---------------------------------------------------------------- add / edit
   function form(u) {
     const editing = !!u, d = document.createElement('div'); d.id = 'um-dlg';
     const type0 = u ? u.login_type : 'employee';
     d.innerHTML = `<form autocomplete="off"><h3>${editing ? 'Edit ' + esc(u.full_name) : 'Add a user'}</h3>
-      ${editing ? '' : `<label>Login type<select id="f-type"><option value="employee">Employee</option><option value="customer">Customer</option><option value="admin">Admin</option></select></label>`}
+      ${editing ? '' : `<label>Login type<select id="f-type"><option value="employee">Employee</option><option value="customer">Customer</option><option value="admin">Company Admin</option></select></label>`}
       <div class="grid"><label>Full name<input id="f-name" required maxlength="80" value="${esc(u ? u.full_name : '')}"></label>
-        <label>E-mail<input id="f-email" type="email" ${editing ? '' : 'required'} value="${esc(u ? u.email : '')}" placeholder="name@company.com"></label></div>
-      <div class="grid"><label>Phone<input id="f-phone" value="${esc(u ? u.phone || '' : '')}"></label>
-        <label id="f-role-w">Role<select id="f-role">${EMP_ROLES.map((r) => `<option ${u && u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label></div>
+        <label>E-mail <span class="hint">(optional with a password)</span><input id="f-email" type="email" value="${esc(u ? u.email : '')}" placeholder="name@company.com"></label></div>
+      ${editing ? `<label>Username<input value="${esc(u.username)}" disabled></label>` : `<div class="grid"><label>Username<input id="f-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <label>Account status<select id="f-status"><option>Active</option><option>Inactive</option></select></label></div>`}
+      <div class="grid"><label>Contact number <span class="hint">(optional)</span><input id="f-phone" value="${esc(u ? u.phone || '' : '')}"></label>
+        <label id="f-role-w">Role<select id="f-role">${[...EMP_ROLES, ...custom].map((r) => `<option value="${esc(r)}" ${u && u.role === r ? 'selected' : ''}>${esc(label(r))}</option>`).join('')}</select></label></div>
       <div class="hint" id="f-role-h"></div>
       <div id="f-cust-w" hidden><label>Customer account<input id="f-cust" placeholder="Type to search customers…" autocomplete="off" value="${esc(u && u.customer ? u.customer : '')}" ${editing ? 'disabled' : ''}></label><div class="sug" id="f-sug" hidden></div><input type="hidden" id="f-party" value="${u && u.party_id ? u.party_id : ''}"></div>
       <div id="f-mods-w" hidden><label>Modules this employee can use <span class="hint">(leave all ticked for no limit)</span></label><div class="mods">${meta.modules.map((m) => `<label><input type="checkbox" data-m="${m.key}" ${!u || !u.modules || u.modules.includes(m.key) ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')}</div></div>
       <div id="f-extra-w" hidden><label>Extra monitoring access for this employee <span class="hint">(off by default)</span></label><div class="mods">${meta.extras.map((m) => `<label><input type="checkbox" data-x="${m.key}" ${u && u.extras && u.extras.includes(m.key) ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')}</div></div>
-      ${editing ? '' : `<div id="f-pw-w"><label><span>How should they get their password?</span><select id="f-how"><option value="invite" ${meta.mail ? '' : 'disabled'}>E-mail them a link to choose it (recommended)</option><option value="temp" ${meta.mail ? '' : 'selected'}>I will give them a temporary password</option></select></label>
-        <label id="f-temp-w" hidden>Temporary password<input id="f-temp" type="text" autocomplete="off" placeholder="At least 10 characters, letters and numbers"></label>
+      ${editing ? '' : `<div id="f-pw-w"><label><span>How should they get their password?</span><select id="f-how"><option value="temp">I will give them a temporary password</option><option value="invite" ${meta.mail ? '' : 'disabled'}>E-mail them a link to choose it</option></select></label>
+        <div class="grid" id="f-temp-w" hidden><label>Password<input id="f-temp" type="password" autocomplete="new-password" placeholder="10+ characters, letters and numbers"></label><label>Confirm password<input id="f-temp2" type="password" autocomplete="new-password"></label></div>
         <div class="hint">Nobody, including you, can read a password later. A temporary password must be changed at first sign-in.</div></div>`}
       <div class="err" id="f-err" hidden style="margin:0"></div>
       <div class="row"><button type="button" class="btn" id="f-cancel">Cancel</button><button class="btn pri" id="f-save">${editing ? 'Save changes' : 'Create account'}</button></div></form>`;
@@ -190,11 +221,16 @@
     d.querySelector('form').onsubmit = async (e) => {
       e.preventDefault(); const er = $('f-err'); er.hidden = true;
       const t = typeSel ? typeSel.value : type0;
+      if (!editing && how.value === 'temp') {
+        const bad = !$('f-user').value.trim() ? 'Enter a username.' : !$('f-temp').value ? 'Enter a password.' : $('f-temp').value !== $('f-temp2').value ? 'The two passwords are not the same.' : '';
+        if (bad) { er.textContent = bad; er.hidden = false; return; }
+      }
       const body = { full_name: $('f-name').value.trim(), email: $('f-email').value.trim(), phone: $('f-phone').value.trim() };
       if (t === 'employee') { body.role = $('f-role').value; const checks = [...d.querySelectorAll('[data-m]')]; const on = checks.filter((c) => c.checked).map((c) => c.dataset.m); body.modules = on.length === checks.length ? null : on; body.extras = [...d.querySelectorAll('[data-x]')].filter((c) => c.checked).map((c) => c.dataset.x); }
-      if (!editing) { body.role = t === 'admin' ? 'Owner' : t === 'customer' ? 'Customer' : body.role; if (t === 'customer') body.party_id = $('f-party').value; if (how && how.value === 'temp') body.password = $('f-temp').value; }
+      if (!editing) { body.role = t === 'admin' ? 'Owner' : t === 'customer' ? 'Customer' : body.role; if (t === 'customer') body.party_id = $('f-party').value; if (how && how.value === 'temp') body.password = $('f-temp').value; if ($('f-user').value.trim()) body.username = $('f-user').value.trim(); }
       try {
         const j = editing ? await api('PUT', '/auth/users/' + u.id, body) : await api('POST', '/auth/users', body);
+        if (!editing && $('f-status').value === 'Inactive') await api('PUT', '/auth/users/' + j.data.id, { status: 'Inactive' });
         d.remove(); refresh(j.message || 'Saved.');
       } catch (x) { er.textContent = x.message; er.hidden = false; }
     };

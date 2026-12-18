@@ -102,13 +102,14 @@ async function main() {
   console.log('\n--- Company menu ---');
   await top('Company');
   const co = (await rows('#rre-topmenu-drop')) || [];
-  const wantCo = ['Create', 'Alter', 'Change', 'Select', 'Shut (sign out of this company)', 'Change User', 'Change Password', 'Users and Passwords', 'User Roles', 'Password Policy',
-    'Connect (off)', 'Disconnect (off)', 'Connectivity Status (off)', 'Remote Access (off)', 'Browser Access (off)', 'Features', 'Security', 'TallyVault (off)', 'Online Access (off)'];
+  const wantCo = ['Create', 'Alter', 'Change', 'Select', 'Shut (sign out of this company)', 'Change User', 'Change Password', 'Users and Passwords', 'User Roles', 'Password Policy', 'Admin Dashboard',
+    'Connect', 'Disconnect', 'Connectivity Status', 'Remote Access', 'Browser Access', 'Features', 'Security', 'TallyVault (off)', 'Online Access'];
   assert(JSON.stringify(co) === JSON.stringify(wantCo), "Company has TallyPrime's options; what RRE Tally does not have is greyed", co.join(', '));
   await ESC();
   for (const [label, test] of [['Create', "document.activeElement.id === 'co-name'"], ['Alter', "!document.getElementById('alterCompanyModal').classList.contains('hidden')"],
     ['Change', "!document.getElementById('companiesModal').classList.contains('hidden')"], ['Select', "!document.getElementById('companiesModal').classList.contains('hidden')"],
-    ['Change Password', "!!document.getElementById('acct-overlay')"], ['Users and Passwords', "!!document.getElementById('um-root')"], ['User Roles', "!!document.getElementById('um-root')"], ['Security', "!!document.getElementById('um-root')"],
+    ['Change Password', "!!document.getElementById('acct-overlay')"], ['Users and Passwords', "!!document.getElementById('um-root')"], ['User Roles', "/Standard roles/.test((document.getElementById('companyAdminModal') || {}).textContent || '')"], ['Security', "/Recent login activity/.test((document.getElementById('companyAdminModal') || {}).textContent || '')"], ['Admin Dashboard', "/User limit/.test((document.getElementById('companyAdminModal') || {}).textContent || '')"],
+    ['Connectivity Status', "/Answering/.test((document.getElementById('companyAdminModal') || {}).textContent || '')"], ['Remote Access', "/answers only this computer/.test((document.getElementById('companyAdminModal') || {}).textContent || '')"], ['Browser Access', "/Address of these books/.test((document.getElementById('companyAdminModal') || {}).textContent || '')"],
     ['Password Policy', "/10 to 100 characters/.test(document.getElementById('dt-body').textContent)"], ['Features', "!document.getElementById('companyFeaturesModal').classList.contains('hidden')"]]) {
     await home(); await act("document.getElementById('acct-overlay') && document.getElementById('acct-overlay').remove()", 50);
     await top('Company'); await item('#rre-topmenu-drop', label);
@@ -195,8 +196,10 @@ async function main() {
 
   console.log('\n--- A new company ---');
   await top('Company'); await item('#rre-topmenu-drop', 'Create');
-  await type('#co-name', 'Feature Traders'); await type('#co-user', 'feat.owner'); await type('#co-pass', 'Zq7-long-Pass-2026');
+  await type('#co-name', 'Feature Traders'); await type('#co-user', 'feat.owner'); await type('#co-pass', 'Zq7-long-Pass-2026'); await type('#co-pass2', 'Zq7-long-Pass-2026');
   await click('#co-create', 500);
+  assert(await until("!!document.getElementById('ca-pass')", 40000), 'The new company administrator is shown first', await text('#co-msg'));
+  await click('#ca-noted', 100); await click('#ca-ok', 500);
   assert(await until("/Company created successfully/.test((document.getElementById('cf-done') || {}).textContent || '') && !document.getElementById('cf-done').classList.contains('hidden')", 40000), 'After creating a company its features are offered', await text('#co-msg'));
   assert(await text('#cf-company') === 'Feature Traders', 'for that company');
   await click('#cf-default', 200);

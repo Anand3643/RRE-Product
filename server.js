@@ -135,7 +135,7 @@ const compression = require('compression');
 app.use(compression({ threshold: 1024, filter: (req, res) => req.path !== '/api/events' && compression.filter(req, res) })); // the live-update stream must not be buffered
 app.use(express.json({ limit: '10mb' })); // GSTR-2B / bank statement uploads exceed the 100kb default
 app.use(express.urlencoded({ extended: true }));
-app.get('/login.html', (req, res, next) => (process.env.RRE_ENFORCE_AUTH === '1' ? next() : res.redirect('/')));
+app.get('/login.html', (req, res, next) => (require('./core/companyLogin').required() ? next() : res.redirect('/')));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(logger.requestMiddleware);
 app.use(companies.gate); // briefly refuses /api calls while the database is swapped during a company switch
@@ -618,6 +618,7 @@ app.use('/api/approvals', approvalsRouter); // new: approval rules and held vouc
 app.use('/api/org', orgRouter); // new: branches, departments, budgets, credit limits, supplier performance
 app.use('/api/backup/company', require('./modules/backup/companyBackupApi')); // company-wise backup, restore and recovery
 app.use('/api/companies', companiesRouter); // new: list / create / switch companies
+app.use('/api/company-admin', require('./modules/companies/companyAdminApi'));
 app.use('/api/ocr', ocrRouter); // new: offline invoice scanning (OCR) -> reviewed draft
 app.use('/api/insights', insightsRouter); // new: assistant, forecasts, trends, health score, daily summary
 app.use('/api/tracking', trackingRouter); // new: batch / expiry / serial tracking, barcode lookup

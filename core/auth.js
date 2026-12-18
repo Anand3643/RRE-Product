@@ -7,7 +7,7 @@ const { verifySessionToken } = require('./security');
 const { getRolePermissions, run, getCompanyNumber, isGuestAccessOn } = require('./db');
 
 const DEFAULT_OWNER = { userId: 1, id: 1, username: 'Administrator', full_name: 'Administrator', email: 'admin@rre-entries.app', role: 'Owner', modules: null, extras: [] };
-const isAuthEnforced = () => process.env.RRE_ENFORCE_AUTH === '1';
+const isAuthEnforced = () => require('./companyLogin').required(); // everywhere (RRE_ENFORCE_AUTH=1), or for the open company
 
 function readToken(req) {
   const h = req.headers['authorization'] || '';

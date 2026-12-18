@@ -167,6 +167,26 @@
     finally { busy('su-go', false); }
   });
 
+  // ---------------------------------------------------------------- a company's own sign-in page
+  function companySignIn() {
+    const head = document.querySelector('#v-signin header');
+    head.querySelector('h2').textContent = cfg.company_name || 'Company sign-in';
+    head.querySelector('p').textContent = 'Sign in with your username and password for this company.';
+    $('seg').querySelector('[data-type=customer]').setAttribute('aria-selected', 'false');
+    // someone who does not belong to this company may leave for another one (offered only on the computer RRE Tally runs on)
+    api('GET', '/company-admin/companies').then((j) => {
+      const others = j.data.filter((c) => !c.active);
+      if (!others.length || $('si-company')) return;
+      const box = document.createElement('label'); box.className = 'fld'; box.innerHTML = '<span>Open a different company</span><div class="inp"><select id="si-company" style="width:100%;background:transparent;color:inherit;border:0;font:inherit"></select></div>';
+      $('v-signin').appendChild(box);
+      const sel = $('si-company');
+      sel.add(new Option('Choose a company…', ''));
+      others.forEach((c) => sel.add(new Option(`${c.name} (No. ${c.number})`, c.number)));
+      sel.querySelectorAll('option').forEach((o) => { o.style.color = '#0f1a30'; });
+      sel.onchange = async () => { if (!sel.value) return; try { await api('POST', '/company-admin/open', { number: sel.value }); store.del(SESSION); location.replace('index.html'); } catch (e) { err('m-signin', e.message); } };
+    }).catch(() => { /* another device: it signs in to the company the server has open */ });
+  }
+
   // ---------------------------------------------------------------- start
   async function start() {
     setType(loginType, true);
@@ -209,6 +229,7 @@
       } catch (e) { store.del(SESSION); }
     } else if (raw) { try { const s = JSON.parse(raw); api('POST', '/auth/logout', {}, s.token).catch(() => {}); } catch (e) { /* ignore */ } store.del(SESSION); }
     try { const c = await api('GET', '/auth/config'); cfg = c.data; } catch (e) { err('m-signin', e.message); }
+    if (cfg.company_sign_in) { loginType = 'admin'; companySignIn(); }
     setType(loginType, true);
     if (params.get('expired')) err('m-signin', 'Your session ended. Please sign in again.');
     if (cfg.setup_required && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname)) { show('setup', 'su-pw'); return; }

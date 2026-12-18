@@ -66,6 +66,7 @@ function checkServer(info) {
       let body = '';
       res.on('data', (c) => (body += c));
       res.on('end', () => {
+        if (res.statusCode === 401) return resolve(null); // the company asks for sign-in: the server is answering
         try { const j = JSON.parse(body); resolve(j.success && j.data.length ? null : j.error || 'The account groups are empty.'); } catch (e) { resolve(`Unexpected answer (${res.statusCode}) from the local server.`); }
       });
     });
@@ -307,11 +308,7 @@ async function createWindow() {
         { label: remoteUrl ? 'Connected to ' + remoteUrl : localFallback ? 'This computer only (server not reachable)' : 'Books on this computer only', enabled: false },
         { type: 'separator' },
         { label: 'Connect to a server…', click: () => openConnectWindow(false) },
-        { label: 'Use this computer only', enabled: !!(remoteUrl || connection.readServerUrl(logDir)), click: async () => {
-          const { response } = await dialog.showMessageBox(mainWindow, { type: 'question', buttons: ['Use this computer', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
-            message: 'Stop using the server and open the books kept on this computer?', detail: 'Nothing on the server is changed. RRE restarts.' });
-          if (response === 0) { connection.saveServerUrl(logDir, null); app.relaunch(); app.exit(0); }
-        } }
+        { label: 'Use this computer only', enabled: !!(remoteUrl || connection.readServerUrl(logDir)), click: () => useThisComputerOnly() }
       ]
     },
     {
@@ -359,7 +356,12 @@ async function createWindow() {
   mainWindow.setTitle(remoteUrl ? `RRE Entries — ${new URL(remoteUrl).host}` : localFallback ? 'RRE Entries — this computer only (server not reachable)' : 'RRE Entries');
   const sameOrigin = (u) => { try { return new URL(u).origin === new URL(targetUrl).origin; } catch (e) { return false; } };
   mainWindow.webContents.on('will-navigate', (e, u) => { if (!sameOrigin(u) && !u.startsWith('file:')) { e.preventDefault(); shell.openExternal(u); } });
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => { if (sameOrigin(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Company menu > Connect / Disconnect / Browser Access: native windows, so the page itself gets no new powers
+    if (sameOrigin(url) && url.endsWith('#rre-connect')) { openConnectWindow(false); return { action: 'deny' }; }
+    if (sameOrigin(url) && url.endsWith('#rre-disconnect')) { useThisComputerOnly(); return { action: 'deny' }; }
+    if (sameOrigin(url) && url.endsWith('#rre-browser')) { shell.openExternal(url.split('#')[0]); return { action: 'deny' }; }
+    if (sameOrigin(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
   let loadRetries = 0;
 
   // Auto-retry UI load on slow initial cold boot (up to 4 retries, then fallback to local file)
@@ -404,6 +406,14 @@ async function createWindow() {
     logDesktop('[Electron] mainWindow closed.');
     mainWindow = null;
   });
+}
+
+async function useThisComputerOnly() {
+  const saved = !!(remoteUrl || connection.readServerUrl(logDir));
+  const { response } = await dialog.showMessageBox(mainWindow, saved
+    ? { type: 'question', buttons: ['Use this computer', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true, message: 'Stop using the server and open the books kept on this computer?', detail: 'Nothing on the server is changed. RRE restarts.' }
+    : { type: 'info', buttons: ['OK'], message: 'Not connected to a server.', detail: 'The books on this computer are open.' });
+  if (saved && response === 0) { connection.saveServerUrl(logDir, null); app.relaunch(); app.exit(0); }
 }
 
 let connectWindow = null;

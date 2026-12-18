@@ -8,12 +8,10 @@
  * Emergency switch: set RRE_ENFORCE_AUTH=0 to disable (logged loudly at startup).
  * /api/platform/* routes carry their own requireAuth() and are skipped here.
  */
-const { identify, DEFAULT_OWNER } = require('./auth');
+const { identify, DEFAULT_OWNER, isAuthEnforced } = require('./auth');
 const { getRolePermissions } = require('./db');
 const { moduleOf } = require('./identity');
 
-// Login-free by default: direct Owner access without mandatory sessions. Set RRE_ENFORCE_AUTH=1 to enforce API login & role checks.
-const ENFORCE = process.env.RRE_ENFORCE_AUTH === '1';
 
 // Public: needed before login or harmless read-only status.
 const PUBLIC = [
@@ -28,7 +26,9 @@ const PUBLIC = [
   ['GET', /^\/api\/health\/?$/],
   ['GET', /^\/api\/gateway\/info\/?$/],
   ['GET', /^\/api\/settings(\/storage)?\/?$/],
-  ['GET', /^\/api\/system\/update-status\/?$/]
+  ['GET', /^\/api\/system\/update-status\/?$/],
+  ['GET', /^\/api\/company-admin\/companies\/?$/], // the sign-in page: leave for another company (this computer only)
+  ['POST', /^\/api\/company-admin\/open\/?$/]
 ];
 
 // Ordered: first match wins. perm = key in getRolePermissions(role).
@@ -71,11 +71,16 @@ const ADMIN_ONLY = [/^\/api\/auth\/(users|login-activity|migration|guest-access|
 const KNOWN_VOUCHER_TYPES = ['Contra', 'Payment', 'Receipt', 'Journal', 'Sales', 'Purchase', 'Debit Note', 'Credit Note'];
 
 function routeGuard(req, res, next) {
+  const enforce = isAuthEnforced();
   const user = identify(req);
   if (user) req.user = user;
-  else if (!ENFORCE) req.user = DEFAULT_OWNER;
-  if (!ENFORCE) return next();
+  else if (!enforce) req.user = DEFAULT_OWNER;
+  if (!enforce) return next();
   const url = req.originalUrl.split('?')[0];
+  // the Tally XML gateway reads the books too: a company that asks for sign-in gives it nothing without one
+  if (req.method === 'POST' && /^\/(tally-xml\/?)?$/i.test(url) && !(user && !user.pwc && getRolePermissions(user.role).canViewFinancials)) {
+    return res.status(401).json({ success: false, error: 'Sign in to use the XML gateway of this company.', code: 'AUTH_REQUIRED' });
+  }
   if (!url.startsWith('/api/') || url.startsWith('/api/platform/')) return next();
   if (req.method === 'OPTIONS') return next();
   if (PUBLIC.some(([m, re]) => m === req.method && re.test(url))) return next();
@@ -109,6 +114,17 @@ function routeGuard(req, res, next) {
     return res.status(403).json({ success: false, error: 'The list of companies is available to administrators, or to employees an administrator has allowed.', code: 'FORBIDDEN' });
   }
 
+  // a role that can neither enter, alter nor delete anything is read-only everywhere, not only on the screens that have a rule
+  const mine = getRolePermissions(user.role);
+  if (!['GET', 'HEAD'].includes(req.method) && !OWN && user.role !== 'Customer' && !mine.canCreateVouchers && !mine.canEditVouchers && !mine.canDeleteVouchers && !mine.canManageUsers
+    && !/^\/api\/(search|insights|auth|voice|support|print|ai\/query|company-admin\/(companies|open))(\/|$)/.test(url)) {
+    return res.status(403).json({ success: false, error: `Your role "${user.role}" can only view.`, code: 'FORBIDDEN' });
+  }
+  // the company's own configuration belongs to its administrator
+  if (req.method === 'PUT' && url === '/api/settings' && req.body && Object.keys(req.body).includes('fk:company') && !mine.canAlterCompany) {
+    return res.status(403).json({ success: false, error: 'Only a company administrator can change the company features.', code: 'FORBIDDEN' });
+  }
+
   const rule = RULES.find((r) => (!r.m || r.m === req.method) && r.re.test(url));
   if (rule) {
     const perms = getRolePermissions(user.role);
@@ -126,6 +142,5 @@ function routeGuard(req, res, next) {
   next();
 }
 
-if (!ENFORCE) console.log('[Access] Direct Owner access active (logins removed). Set RRE_ENFORCE_AUTH=1 to require login.');
 
 module.exports = { routeGuard, RULES, PUBLIC };
