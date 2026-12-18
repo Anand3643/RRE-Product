@@ -400,6 +400,12 @@
       #daybook-tbody tr.db-selected>td{background:#fde68a!important;color:#0f172a!important}
       @media (max-width:900px){#db-panel{width:8.5rem} .db-key kbd{min-width:2rem}}
       @media (max-width:640px){body.rre-on-daybook #db-panel{position:fixed;left:0;right:0;bottom:0;width:auto;flex-direction:row;overflow-x:auto;z-index:40} .db-key{width:auto;white-space:nowrap} .db-gap{display:none}}
+      [data-au="dark"] #db-panel,[data-au="dark"] #db-top,[data-au="dark"] #db-bottom{background:#0f1536;border-color:rgba(140,158,255,.25)}
+      [data-au="dark"] .db-key,[data-au="dark"] .db-act{background:#1b2350;border-color:rgba(140,158,255,.35);color:#f1f4ff}
+      [data-au="dark"] .db-key kbd,[data-au="dark"] .db-act kbd{background:#2e3a78;color:#a5f3fc}
+      [data-au="dark"] .db-key:hover:not(:disabled),[data-au="dark"] .db-act:hover{background:#3b4aa0;color:#fff}
+      [data-au="dark"] #daybook-tbody tr.db-selected>td{background:#3b4aa0!important;color:#fff!important}
+      [data-au="dark"] #db-notes{background:#3a2e0a;color:#fde68a}
       @media print{#db-panel,#db-top,#db-bottom{display:none!important}}`;
     document.head.appendChild(style);
     const view = $('view-daybook');

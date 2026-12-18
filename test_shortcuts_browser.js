@@ -128,7 +128,7 @@ async function main() {
     'anywhere F4': voucher('Contra'), 'anywhere F5': voucher('Payment'), 'anywhere F6': voucher('Receipt'), 'anywhere F7': voucher('Journal'), 'anywhere F8': voucher('Sales'), 'anywhere F9': voucher('Purchase'), 'anywhere F10': open('otherVouchersModal'),
     'anywhere F11': open('companyFeaturesModal'), 'anywhere F12': open('(fk-panel|f12ConfigModal)'), 'anywhere Alt+F5': voucher('Debit Note'), 'anywhere Alt+F6': voucher('Credit Note'), 'anywhere Alt+F7': /./,
     'anywhere Ctrl+K': open('(rreUsModal|omniSearchModal)'), 'anywhere Ctrl+N': open('calculator-drawer'), 'anywhere Alt+A': open('ai-copilot-drawer'), 'anywhere Alt+W': view('ai-workspace'), 'anywhere Alt+G': open('goToModal'), 'anywhere Alt+D': view('dashboard'),
-    'anywhere Alt+C': open('createLedgerModal'), 'anywhere Alt+K': open('um-root'), 'anywhere Alt+T': open('themeSelectorModal'), 'anywhere Alt+Y': /\[\]/, 'anywhere Alt+Z': open('exchangeMenuModal'), 'anywhere Shift+Alt+V': open('vx-panel'),
+    'anywhere Alt+C': open('createLedgerModal'), 'anywhere Alt+K': /\[\]/, 'anywhere Alt+O': /\[\]/, 'anywhere Alt+E': /\[\]/, 'anywhere Alt+M': /\[\]/, 'anywhere Alt+P': /\[\]/, 'anywhere Alt+T': open('themeSelectorModal'), 'anywhere Alt+Y': /\[\]/, 'anywhere Alt+Z': /\[\]/, 'anywhere Shift+Alt+V': open('vx-panel'),
     'gateway W': view('ai-workspace'), 'gateway O': open('ai-copilot-drawer'), 'gateway I': open('aiDocParserModal'), 'gateway C': open('masterCreateModal'), 'gateway A': open('masterAlterModal'), 'gateway H': view('chart-accounts'), 'gateway V': voucher('Sales'),
     'gateway K': view('daybook'), 'gateway N': open('bankingUtilitiesModal'), 'gateway B': view('balance-sheet'), 'gateway P': view('profit-loss'), 'gateway S': view('stock-summary'), 'gateway R': view('ratio-analysis'), 'gateway D': view('display-more'),
     'display-more T': view('trial-balance'), 'display-more D': view('daybook'), 'display-more C': view('bank-recon'), 'display-more A': /./, 'display-more S': view('outstandings'), 'display-more I': view('stock-summary'), 'display-more O': view('gst'),
@@ -136,6 +136,7 @@ async function main() {
   };
   // checks that look at more than which window opened
   const EXTRA = {
+    'anywhere Alt+K': "(document.querySelector('#rre-topmenu .tm-top.on span') || {}).textContent === 'Company'", 'anywhere Alt+Z': "(document.querySelector('#rre-topmenu .tm-top.on span') || {}).textContent === 'Exchange'", 'anywhere Alt+O': "(document.querySelector('#rre-topmenu .tm-top.on span') || {}).textContent === 'Import'", 'anywhere Alt+E': "(document.querySelector('#rre-topmenu .tm-top.on span') || {}).textContent === 'Export'", 'anywhere Alt+M': "(document.querySelector('#rre-topmenu .tm-top.on span') || {}).textContent === 'Share'", 'anywhere Alt+P': "(document.querySelector('#rre-topmenu .tm-top.on span') || {}).textContent === 'Print'",
     'anywhere Alt+F7': '!!(window.RREInventory && window.RREInventory.isOpen())',
     'anywhere Alt+Y': "!!document.querySelector('#rre-topmenu-drop') && document.querySelector('#rre-topmenu-drop').getClientRects().length > 0",
     'display-more A': "/Account Books/i.test(document.body.innerText) && !!document.querySelector('[role=tree]')"

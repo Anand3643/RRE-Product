@@ -199,7 +199,12 @@
     style.textContent = `#goToModal .goto-head{padding:8px 8px 3px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1f3a52;border-bottom:1px solid #e2e8f0}
       #goToModal .goto-item{display:flex;justify-content:space-between;align-items:center;gap:12px}
       #goToModal #goto-search-input{background:#fffbeb}
-      #goToModal #goto-results-list{max-height:52vh}`;
+      #goToModal #goto-results-list{max-height:52vh}
+      [data-au="dark"] #goToModal .goto-head{color:#a5b4fc;border-color:rgba(140,158,255,.3)}
+      [data-au="dark"] #goToModal .goto-item,[data-au="dark"] #goToModal .goto-item *{color:#e8edff}
+      [data-au="dark"] #goToModal .goto-item.active,[data-au="dark"] #goToModal .goto-item:hover{background:#3b4aa0}
+      [data-au="dark"] #goToModal .goto-item.active *,[data-au="dark"] #goToModal .goto-item:hover *{color:#fff}
+      [data-au="dark"] #goToModal #goto-search-input{background:#1b2350;color:#f1f4ff}`;
     document.head.appendChild(style);
     const input = $('goto-search-input'); if (input) input.placeholder = 'Go To: type the name of a report, voucher or master…';
     const list = $('goto-results-list');

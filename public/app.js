@@ -3137,7 +3137,7 @@ const GOTO_REGISTRY = [
   { title: 'Company Features (F11)', category: 'Configure', action: () => openF11FeaturesModal(), hotkey: 'F11' },
   { title: 'System Configuration (F12)', category: 'Configure', action: () => openF12ConfigModal(), hotkey: 'F12' },
   { title: 'Banking Utilities', category: 'Banking', action: () => openBankingUtilitiesModal(), hotkey: 'N' },
-  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Users & Passwords (Security)', category: 'Security', action: () => openUserManagement(), hotkey: 'Alt+K' }] : []),
+  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Users & Passwords (Security)', category: 'Security', action: () => openUserManagement(), hotkey: '' }] : []),
   { title: 'Display Color Themes', category: 'Display', action: () => openThemeSelectorModal(), hotkey: 'Alt+T' },
   { title: 'Calculator', category: 'Utilities', action: () => toggleCalculator(), hotkey: 'Ctrl+N' }
 ];
@@ -3995,7 +3995,7 @@ const OMNI_COMMANDS = [
   { title: 'AI Executive Workspace', category: 'AI', hotkey: '⚡', action: () => toggleAiWorkspaceView() },
   { title: 'Parse Invoice / Bill Document', category: 'AI', hotkey: '🧾', action: () => openAiDocParserModal() },
   { title: 'Upload / Import Documents (PDF, Excel, CSV, Scan)', category: 'Utilities', hotkey: '📤', action: () => window.openDocImport && window.openDocImport() },
-  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Security Control & User Management', category: 'System', hotkey: 'Alt+K', action: () => (window.openUserManagement || openUserManagement)() }] : []),
+  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Security Control & User Management', category: 'System', hotkey: '', action: () => (window.openUserManagement || openUserManagement)() }] : []),
   { title: 'Change Theme Palette', category: 'System', hotkey: 'Alt+T', action: () => openThemeSelectorModal() },
   { title: 'Change Current Date', category: 'System', hotkey: 'F2', action: () => openChangeDateModal() }
 ];
