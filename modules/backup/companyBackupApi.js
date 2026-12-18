@@ -26,6 +26,27 @@ function electron() {
 }
 const audit = (req, action, details) => logActivity({ user: req.user, action, entity: 'backup', details }).catch(() => {});
 
+// A company that asks for sign-in keeps its people to its own books: they see and restore only this company's backups.
+const login = require('../../core/companyLogin');
+const ownBackup = async (row) => {
+  const me = (await backup.companiesInfo()).find((c) => c.number === String(db.getActiveCompanyNumber()));
+  return !!me && (row.company_uid ? row.company_uid === me.uid : row.company_number === me.number);
+};
+const mustBeOwn = async (id) => { if (login.isolated() && !(await ownBackup(backup.findBackup(String(id))))) throw bad('That backup belongs to another company.', 403); };
+router.use(async (req, res, next) => {
+  if (!login.isolated()) return next();
+  try {
+    const b = req.body || {};
+    const active = String(db.getActiveCompanyNumber());
+    if (b.company && String(b.company) !== active) throw bad('Sign in to that company to back it up.', 403);
+    if (b.target && !['new', active].includes(String(b.target))) throw bad('Sign in to that company to restore it.', 403);
+    const id = b.id || (/^\/download\/(.+)$/.exec(req.path) || [])[1];
+    if (id) await mustBeOwn(decodeURIComponent(String(id)));
+    else if (req.path === '/restore') throw bad('Choose one of this company\'s own backups.', 403);
+    next();
+  } catch (e) { res.status(e.status || 500).json({ success: false, error: e.message }); }
+});
+
 router.get('/', handle(async (req) => {
   if (db.isPostgres()) return { available: false, reason: 'This installation keeps its books in a cloud database. Use the cloud backups in the Data menu.' };
   const companies = await backup.companiesInfo();
@@ -34,9 +55,11 @@ router.get('/', handle(async (req) => {
     const owner = companies.find((c) => (b.company_uid ? c.uid === b.company_uid : c.number === b.company_number));
     return { ...b, company: b.company || (owner && owner.name) || 'Unknown company' };
   });
+  const mine = [];
+  for (const b of backups) if (!login.isolated() || (await ownBackup(b))) mine.push(b);
   return { available: true, desktop: !!electron(), local: isLocal(req), active,
-    companies: companies.map((c) => ({ number: c.number, name: c.name, active: c.number === active, suggested: backup.suggestedName(c.name) })),
-    backups, ...backup.status() };
+    companies: companies.filter((c) => !login.isolated() || c.number === active).map((c) => ({ number: c.number, name: c.name, active: c.number === active, suggested: backup.suggestedName(c.name) })),
+    backups: mine, ...backup.status() };
 }));
 
 router.post('/create', handle(async (req) => {

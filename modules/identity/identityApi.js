@@ -34,7 +34,8 @@ router.get('/mode.js', async (req, res) => {
 // ---- public
 router.get('/config', async (req, res) => {
   try {
-    res.json({ success: true, data: { login_types: identity.LOGIN_TYPES, mail_configured: mailer.isConfigured(), signup_enabled: mailer.isConfigured(), setup_required: await db.isSetupRequired(), guest_access: await db.guestAccessEnabled() } });
+    const co = (await db.get('SELECT name FROM company_info LIMIT 1')) || {};
+    res.json({ success: true, data: { company_sign_in: require('../../core/companyLogin').isolated(), company_name: co.name || '', login_types: identity.LOGIN_TYPES, mail_configured: mailer.isConfigured(), signup_enabled: mailer.isConfigured(), setup_required: await db.isSetupRequired(), guest_access: await db.guestAccessEnabled() } });
   } catch (e) { fail(res, e, 500); }
 });
 
@@ -111,6 +112,7 @@ router.put('/users/:id', async (req, res) => {
     if (b.password) { // legacy: an administrator may set a temporary password (the person must change it at first sign-in). It is never readable afterwards.
       const id = parseInt(req.params.id, 10), u = await db.get('SELECT username, role FROM users WHERE id = ?', [id]);
       if (!u) return res.status(404).json({ success: false, error: 'User not found.' });
+      identity.guardAdmin(u, req.user);
       const weak = require('../../core/passwordPolicy').checkPassword(String(b.password).trim(), { username: u.username }); if (weak) return res.status(400).json({ success: false, error: weak });
       await db.run('UPDATE users SET password = ?, must_change_password = 1, password_changed_at = NULL, failed_logins = 0, locked_until = NULL WHERE id = ?', [require('../../core/security').hashPassword(String(b.password).trim()), id]);
       await identity.revokeUserSessions(id, 'password_set_by_admin');
@@ -120,6 +122,10 @@ router.put('/users/:id', async (req, res) => {
     const row = await identity.updateUser(parseInt(req.params.id, 10), b, req.user);
     res.json({ success: true, data: row, message: 'User updated.' });
   } catch (e) { fail(res, e); }
+});
+router.delete('/users/:id', async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  try { const d = await identity.deleteUser(parseInt(req.params.id, 10), req.user); res.json({ success: true, data: d, message: `Account "${d.deleted}" deleted.` }); } catch (e) { fail(res, e); }
 });
 router.post('/users/:id/send-reset', async (req, res) => { if (!needAdmin(req, res)) return; try { res.json({ success: true, data: await identity.sendResetFor(parseInt(req.params.id, 10), req.user), message: 'A password link was e-mailed to the user.' }); } catch (e) { fail(res, e); } });
 router.post('/users/:id/unlock', async (req, res) => {

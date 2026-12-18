@@ -56,7 +56,10 @@
       const extra = saved && saved.success ? await post('/api/print/company-extra', 'PUT', { country, phone, email, website }) : null;
       if (!extra || !extra.success) { $('welcome-save').disabled = false; return say(`The company could not be saved: ${(extra || saved || {}).error || 'no answer from the application'}`); }
       m.remove();
-      try { sessionStorage.setItem('rre-show-features', '1'); } catch (err) { /* the features are also under Company > Features */ }
+      try {
+        // with sign-in off, the new company first gets its administrator; the features follow
+        if (window.__RRE_AUTH_ENABLED === true) sessionStorage.setItem('rre-show-features', '1'); else sessionStorage.setItem('rre-new-admin', company.name);
+      } catch (err) { /* the features are also under Company > Features */ }
       location.reload();
     });
     form.name.focus();

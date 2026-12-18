@@ -45,10 +45,11 @@
     if (typeof appState !== 'undefined') { appState.currentUser = d.user; appState.permissions = d.permissions; }
   }
 
-  /** Forced change: shown right after login (or whenever the server says it is required). */
-  function promptPasswordChange() {
+  /** Forced change (right after login, or when the server requires it), or chosen from Company > Change Password. */
+  function promptPasswordChange(opts) {
     if (open) return; open = true;
-    overlay('Choose a new password', 'For your security you must choose a new password before you continue.',
+    const voluntary = !!(opts && opts.voluntary), me = (typeof appState !== 'undefined' && appState.currentUser) || {};
+    const box = overlay('Choose a new password', voluntary ? `Changing the password of <b>${esc(me.username || 'your account')}</b>.` : 'For your security you must choose a new password before you continue.',
       [{ id: 'acct-cur', label: 'Current password', auto: 'current-password' }, { id: 'acct-new', label: 'New password', auto: 'new-password' }, { id: 'acct-new2', label: 'Repeat new password', auto: 'new-password' }],
       'Save new password', async (err) => {
         const cur = document.getElementById('acct-cur').value, n1 = document.getElementById('acct-new').value, n2 = document.getElementById('acct-new2').value;
@@ -58,6 +59,12 @@
         document.getElementById('acct-overlay').remove(); open = false;
         try { if (typeof window.loadMasters === 'function') window.loadMasters(); } catch (e) { /* ignore */ }
       });
+    if (voluntary) {
+      const c = document.createElement('button'); c.type = 'button'; c.id = 'acct-cancel'; c.textContent = 'Cancel';
+      c.className = 'w-full py-2 border border-slate-300 rounded font-bold text-slate-700';
+      c.onclick = () => { box.remove(); open = false; };
+      box.querySelector('#acct-form > div:last-child').appendChild(c);
+    }
   }
 
   /** First start on a new installation: choose the administrator password. */

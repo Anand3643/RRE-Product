@@ -9,7 +9,7 @@ const paths = require('./paths');
 const { listBackups } = require('./backupEngine');
 
 const UI_KEYS = ['tally_theme', 'rre_aurora_default_v1', 'au_mode', 'au_rail_open'];
-const RESERVED = new Set(['guest_access']);
+const RESERVED = new Set(['guest_access', 'company_login', 'custom_roles', 'user_limit']);
 const VALID_KEY = /^[A-Za-z0-9_.:-]{1,80}$/;
 
 const DEFAULTS = {

@@ -62,7 +62,6 @@
   // { t: label, k: underlined letter, do: action, note: shortcut shown on the right, off: () => greyed out? }   |   { h: section heading }
   const dataset = (name, file) => () => download(`/platform/export/${name}`, file);
   const auth = () => window.__RRE_AUTH_ENABLED === true;
-  const noAuth = () => !auth();
   const na = (t, k) => ({ t, k, na: true }); // TallyPrime has it, RRE Tally does not: listed greyed, as TallyPrime does with what cannot be used
   const companies = (focus) => () => {
     const b = $('btn-companies'); if (!b) return;
@@ -89,6 +88,8 @@
     $('dt-body').innerHTML = `<div class="font-bold text-slate-900 text-sm">RRE Tally${v ? ` · version ${esc(v)}` : ''}</div><p>Accounting, GST and inventory. Your books are kept on this computer.</p>`;
   }
   const signOut = run('handleLogout');
+  const admin = (name) => () => window.RRECompanyAdmin && window.RRECompanyAdmin[name]();
+  const signedIn = (fn) => () => window.RRECompanyAdmin && window.RRECompanyAdmin.withSignIn(fn)(); // offers to turn sign-in on first
 
   const MENUS = [
     { key: 'K', name: 'Company', items: [
@@ -96,19 +97,25 @@
       { t: 'Alter', k: 'a', note: 'F3', do: run('openAlterCompany') },
       { t: 'Change', k: 'g', do: companies() },
       { t: 'Select', k: 's', do: companies() },
-      { t: 'Shut (sign out of this company)', k: 'h', do: signOut, off: noAuth },
+      { t: 'Shut (sign out of this company)', k: 'h', do: () => (auth() ? signOut() : companies()()) },
       { h: 'User management' },
-      { t: 'Change User', k: 'r', do: signOut, off: noAuth },
-      { t: 'Change Password', k: 'p', do: () => window.RREAccounts && window.RREAccounts.promptPasswordChange(), off: noAuth },
-      { t: 'Users and Passwords', k: 'u', do: run('openUserManagement'), off: noAuth },
-      { t: 'User Roles', k: 'l', do: run('openUserManagement'), off: noAuth },
+      { t: 'Change User', k: 'r', do: signedIn(admin('changeUser')) },
+      { t: 'Change Password', k: 'p', do: signedIn(() => window.RREAccounts && window.RREAccounts.promptPasswordChange({ voluntary: true })) },
+      { t: 'Users and Passwords', k: 'u', do: signedIn(run('openUserManagement')) },
+      { t: 'User Roles', k: 'l', do: signedIn(admin('roles')) },
       { t: 'Password Policy', k: 'w', do: passwordPolicy },
+      { t: 'Admin Dashboard', k: 'i', do: admin('dashboard') },
       { h: 'Online access' },
-      na('Connect', 'o'), na('Disconnect', 'd'), na('Connectivity Status', 'v'), na('Remote Access', 'm'), na('Browser Access', 'b'),
+      { t: 'Connect', k: 'o', do: admin('connect') },
+      { t: 'Disconnect', k: 'd', do: admin('disconnect') },
+      { t: 'Connectivity Status', k: 'v', do: admin('connectivity') },
+      { t: 'Remote Access', k: 'm', do: admin('remoteAccess') },
+      { t: 'Browser Access', k: 'b', do: admin('browserAccess') },
       { h: 'Configure' },
       { t: 'Features', k: 'f', note: 'F11', do: () => window.RRECompanyFeatures && window.RRECompanyFeatures.open() },
-      { t: 'Security', k: 'e', do: run('openUserManagement'), off: noAuth },
-      na('TallyVault', 't'), na('Online Access', 'n'),
+      { t: 'Security', k: 'e', do: signedIn(admin('dashboard')) },
+      na('TallyVault', 't'),
+      { t: 'Online Access', k: 'n', do: admin('remoteAccess') },
     ] },
     { key: 'Y', name: 'Data', items: [
       { h: 'Company data' },
