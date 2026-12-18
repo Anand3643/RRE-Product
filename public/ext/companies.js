@@ -59,7 +59,7 @@
         ? `Created "${esc(r.name)}" (No. ${esc(r.number)}). Use "Switch to this company" to open it, then sign in with the owner account you just set.`
         : `Created "${esc(r.name)}" (No. ${esc(r.number)}). Use "Switch to this company" to open it.`, 'text-emerald-700');
       render();
-      if (window.RRECompanyFeatures) window.RRECompanyFeatures.open({ number: r.number, name: r.name });
+      if (window.RRECompanyFeatures) window.RRECompanyFeatures.open({ number: r.number, name: r.name, done: () => doSwitch(r.number, r.name) });
     } catch (e) { msg(esc(e.message), 'text-red-700'); }
   }
 

@@ -70,7 +70,7 @@
   }
 
   // ------------------------------------------------------------------------ the screen
-  let draft = {}, target = null, seq = 0; // target: a company just created (not the open one)
+  let draft = {}, target = null, seq = 0, done = null; // target: a company just created (not the open one)
   const sw = (i) => {
     if (i.go) return `<button type="button" class="cf-go px-3 py-0.5 rounded border border-slate-300 font-bold text-blue-700 hover:bg-blue-50" data-go="${i.go}">Open</button>`;
     if (i.none) return '<span class="cf-none text-[10px] text-slate-400 whitespace-nowrap">No · not in RRE Tally</span>';
@@ -104,7 +104,7 @@
         <div id="cf-body" class="px-5 py-3 space-y-3 overflow-y-auto"></div>
         <div id="cf-msg" class="px-5 text-red-700 font-semibold" role="alert"></div>
         <div class="bg-slate-50 px-5 py-3 border-t border-slate-200 flex justify-between items-center gap-3"><span class="text-slate-500 text-[11px]">Turning a feature off hides it. Nothing is deleted. · Ctrl+A accept · Esc close</span>
-          <span class="flex gap-2"><button type="button" id="cf-cancel" class="px-3 py-1.5 border border-slate-300 rounded font-semibold text-slate-700">Cancel (Esc)</button><button type="button" id="cf-save" class="px-4 py-1.5 bg-[#1f3a52] hover:bg-[#162a3b] text-white rounded font-bold">Accept (Ctrl+A)</button></span></div>
+          <span class="flex gap-2"><button type="button" id="cf-default" class="px-3 py-1.5 border border-slate-300 rounded font-semibold text-slate-700">Restore defaults</button><button type="button" id="cf-cancel" class="px-3 py-1.5 border border-slate-300 rounded font-semibold text-slate-700">Cancel (Esc)</button><button type="button" id="cf-save" class="px-4 py-1.5 bg-[#1f3a52] hover:bg-[#162a3b] text-white rounded font-bold">Accept (Ctrl+A)</button></span></div>
       </div>`;
     document.body.appendChild(m);
     m.addEventListener('click', (e) => {
@@ -112,6 +112,7 @@
       if (e.target === m || (b && (b.id === 'cf-x' || b.id === 'cf-cancel'))) return close();
       if (!b) return undefined;
       if (b.id === 'cf-save') return save();
+      if (b.id === 'cf-default') { for (const s of SWITCHES) draft[s.key] = s.def !== false; $('cf-msg').textContent = ''; return paint(); }
       if (b.classList.contains('cf-sw')) { draft[b.dataset.key] = !draft[b.dataset.key]; b.focus(); return paint(); }
       if (b.dataset.go === 'gst') {
         if (target) { $('cf-msg').textContent = 'Open the new company first ("Switch to this company"), then alter its GST details with F3.'; return undefined; }
@@ -121,7 +122,9 @@
     });
     m.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); save(); }
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      else if (/^[yn]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && document.activeElement && document.activeElement.dataset.key) {
+        e.preventDefault(); e.stopPropagation(); draft[document.activeElement.dataset.key] = e.key.toLowerCase() === 'y'; paint();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const all = [...m.querySelectorAll('.cf-sw, .cf-go')]; const i = all.indexOf(document.activeElement);
         e.preventDefault(); e.stopPropagation();
         const next = all[i < 0 ? 0 : Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (next) next.focus();
@@ -138,6 +141,7 @@
     const m = modal();
     let saved = {};
     target = o.number ? { number: o.number, name: o.name } : null;
+    done = o.done || (o.created ? () => window.showGateway() : null); // eslint-disable-line no-undef
     if (!target) try { saved = (await stored()).f || {}; } catch (e) { window.alert(e.message); return; }
     if (my !== seq) return;
     draft = {};
@@ -162,6 +166,7 @@
     } catch (e) { $('cf-msg').textContent = `Not saved: ${e.message}`; return; }
     close();
     if (!target) { await load(); if (window.RREFeatures) window.RREFeatures.refresh(); }
+    if (done) done(); // after creating a company: on to its Gateway
   }
 
   function init() {

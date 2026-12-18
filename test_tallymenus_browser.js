@@ -199,7 +199,11 @@ async function main() {
   await click('#co-create', 500);
   assert(await until("/Company created successfully/.test((document.getElementById('cf-done') || {}).textContent || '') && !document.getElementById('cf-done').classList.contains('hidden')", 40000), 'After creating a company its features are offered', await text('#co-msg'));
   assert(await text('#cf-company') === 'Feature Traders', 'for that company');
+  await click('#cf-default', 200);
+  dialogs.length = 0; accept = false; // stay in this company: the question to open the new one is answered No
   await flip('costcentre'); await click('#cf-save', 2500);
+  assert(dialogs.some((d) => /Open "Feature Traders"/.test(d)), 'Accept leads on to the new company (its Gateway)', dialogs.join(' / '));
+  accept = true;
   const mine = JSON.parse((await get("SELECT value FROM app_settings WHERE key = 'fk:company'")).value).f;
   const theirs = await require('./core/db').withCompany('100001', async () => JSON.parse((await get("SELECT value FROM app_settings WHERE key = 'fk:company'")).value).f);
   assert(theirs.costcentre === false && mine.costcentre === true, 'They are saved in the new company only', JSON.stringify({ mine, theirs }));

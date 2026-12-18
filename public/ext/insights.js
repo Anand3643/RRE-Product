@@ -34,7 +34,7 @@
 
   async function ask(question) {
     const q = (question || $('ins-q').value || '').trim();
-    if (!q) return;
+    if (!q) { $('ins-q').focus(); return; }
     $('ins-q').value = q;
     busy('Looking through your books…');
     try { show(await call('/ask', { method: 'POST', body: JSON.stringify({ question: q }) })); } catch (e) { fail(e); }

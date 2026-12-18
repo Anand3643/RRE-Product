@@ -2145,6 +2145,20 @@
   <!-- ============================================== -->
   <!-- MODAL: CREATE ACCOUNT GROUP MASTER             -->
   <!-- ============================================== -->
+  <div id="createCostCentreModal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-lg shadow-2xl max-w-sm w-full border border-slate-300 overflow-hidden text-xs">
+      <div class="bg-[#1f3a52] text-white px-4 py-2.5 font-bold flex justify-between items-center"><span>Cost Centre Creation</span>
+        <button type="button" onclick="closeModal('createCostCentreModal')" class="text-slate-300 hover:text-white">✕</button></div>
+      <form onsubmit="handleSaveCostCentre(event)" class="p-5 space-y-3">
+        <label class="block font-bold text-slate-700">Cost Centre Name *<input type="text" id="m-cc-name" required maxlength="80" class="w-full border border-slate-300 rounded p-1.5 font-normal"></label>
+        <div class="flex justify-end gap-2 border-t border-slate-200 pt-3">
+          <button type="button" onclick="closeModal('createCostCentreModal')" class="px-3 py-1.5 border border-slate-300 rounded font-semibold text-slate-700">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 bg-[#1f3a52] text-white rounded font-bold">Save Cost Centre</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <template data-lazy="createGroupModal"><div id="createGroupModal" class="modal-backdrop hidden">
     <div class="bg-white rounded-lg shadow-2xl max-w-lg w-full border border-slate-300 overflow-hidden text-xs">
       <div class="bg-[#1f3a52] text-white px-4 py-2.5 font-bold flex justify-between items-center">
@@ -2887,20 +2901,12 @@
                 <div class="text-[10px] text-slate-500">Primary &amp; Sub-groups</div>
               </div>
             </button>
-            <button onclick="alert('Cost Centre master is enabled in F11 features'); closeModal('masterCreateModal');"
+            <button onclick="closeModal('masterCreateModal'); openModal('createCostCentreModal');"
               class="p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center space-x-2">
               <i data-lucide="target" class="w-4 h-4 text-emerald-600"></i>
               <div>
                 <div class="font-bold text-slate-900">Cost Centre</div>
                 <div class="text-[10px] text-slate-500">Departments &amp; Jobs</div>
-              </div>
-            </button>
-            <button onclick="alert('Multi-Currency active: Base Currency INR (₹)'); closeModal('masterCreateModal');"
-              class="p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center space-x-2">
-              <i data-lucide="coins" class="w-4 h-4 text-amber-600"></i>
-              <div>
-                <div class="font-bold text-slate-900">Currency</div>
-                <div class="text-[10px] text-slate-500">Forex &amp; Exchange rates</div>
               </div>
             </button>
           </div>
@@ -4119,6 +4125,7 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/fin-reports.js"></script><!-- Trial Balance and Balance Sheet: screens, drill-down, print / PDF / Excel -->
   <script src="ext/daybook-panel.js"></script><!-- Day Book options panel -->
   <script src="ext/goto.js"></script><!-- Go To (Alt+G) -->
+  <script src="ext/shortcuts.js"></script><!-- the list of keyboard shortcuts -->
   <script src="ext/topmenu.js"></script><!-- the top menu bar: Company, Data, Import, Export, Print, Help -->
   <script src="ext/fkeys.js"></script>
   <script src="ext/company-features.js"></script><!-- TallyPrime-style Company Features -->

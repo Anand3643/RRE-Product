@@ -284,7 +284,9 @@ async function main() {
   cat.recovery = { at: new Date().toISOString(), last_seen: new Date().toISOString(), companies: [{ number: '100000', name: 'UI Test Traders', ok: true }] };
   fs.writeFileSync(cf, JSON.stringify(cat));
   await load();
-  assert(await until("(() => { const m = document.getElementById('companyBackupModal'); return !!m && !m.classList.contains('hidden'); })()"), 'After an unclean shutdown the screen opens with a notice');
+  await wait(2500);
+  assert(!(await isOpen()), 'After an unclean shutdown nothing pops up at start-up');
+  await act('window.RREBackup.open()', 900);
   assert(await has('/was not closed properly/', '#cb-recovery'), 'It says the program was not closed properly');
   const rec = await text('#cb-recovery');
   assert(/Everything that had been saved is here/.test(rec) && /had not been saved cannot be recovered/.test(rec), 'and separates what was saved from what was not', rec);

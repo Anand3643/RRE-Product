@@ -1437,7 +1437,8 @@ function ledgerOptionList(list, selectedId) {
 // the item list of a Sales / Purchase line: every stock item, then the way to create a new one without leaving the voucher
 const NEW_ITEM_VALUE = '__new__';
 function itemSelectOptions() {
-  return appState.stockItems.map((i) => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('') + `<option value="${NEW_ITEM_VALUE}">+ Create New Stock Item</option>`;
+  // with no stock items yet, "+ Create New Stock Item" must not be the selected option: a list refresh would then open the window by itself
+  return (appState.stockItems.length ? '' : '<option value="">Select stock item</option>') + appState.stockItems.map((i) => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('') + `<option value="${NEW_ITEM_VALUE}">+ Create New Stock Item</option>`;
 }
 // opens the stock item window over the voucher; when it is saved the new item is put on that line (or on a new line)
 function createStockItemForVoucher(selectEl) {
@@ -1484,7 +1485,7 @@ function refreshVoucherSelects() {
   if (party) { const had = party.value; refill(party, ledgerOptionList(partyLedgers(appState.currentVoucherType))); if (!had) handlePartyChange(); }
   document.querySelectorAll('#voucher-entries-tbody .entry-ledger').forEach((s) => refill(s, ledgerOptionList(appState.ledgers, s.value)));
   ['c-from', 'c-to'].forEach((id) => { const s = document.getElementById(id); if (s && contraPanelActive()) refill(s, contraOptions(s.value)); });
-  document.querySelectorAll('#invoice-items-tbody .item-select').forEach((s) => { const empty = !s.value || s.value === NEW_ITEM_VALUE; refill(s, itemSelectOptions()); if (empty && s.value) updateRowItemRate(s); });
+  document.querySelectorAll('#invoice-items-tbody .item-select').forEach((s) => { const empty = !s.value || s.value === NEW_ITEM_VALUE; refill(s, itemSelectOptions()); if (empty && s.value && s.value !== NEW_ITEM_VALUE) updateRowItemRate(s); });
 }
 
 // a ledger created from the voucher screen goes straight into the list the person was on
@@ -2009,6 +2010,7 @@ async function saveVoucherNow(e) {
     if (tax.parts.some(p => p.amount < 0)) { alert('Tax amounts cannot be negative.'); return; }
     const gstCheck = window.RREInvGST.warnings(tax);
     if (gstCheck.block) { alert(gstCheck.block); return; }
+    if ([...itemRows].some((r) => !parseInt(r.querySelector('.item-select').value, 10))) { alert('Choose a stock item on every line of the invoice.'); return; }
     if (gstCheck.ask.length && !confirm(`${gstCheck.ask.join('\n')}\n\nSave the invoice like this?`)) return;
     itemRows.forEach((r, i) => {
       const lineTax = window.RREInvGST.lineTax(r);
@@ -2984,6 +2986,21 @@ async function openLedgerForAlter(id) {
 }
 window.openLedgerForAlter = openLedgerForAlter;
 
+async function handleSaveCostCentre(e) {
+  e.preventDefault();
+  const form = e.target, input = document.getElementById('m-cc-name');
+  const name = input.value.trim();
+  if (!name) { input.focus(); return; }
+  if ((appState.costCentres || []).some((c) => String(c.name).toLowerCase() === name.toLowerCase())) { alert(`A cost centre named '${name}' already exists.`); return; }
+  try {
+    const j = await (await fetch(`${API_BASE}/masters/cost-centres`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })).json();
+    if (!j.success) { alert(`Not saved: ${j.error}`); return; }
+    form.reset(); closeModal('createCostCentreModal'); alert(j.message);
+    await loadMasters();
+  } catch (err) { alert(`Failed to save the cost centre: ${err.message}`); }
+}
+window.handleSaveCostCentre = handleSaveCostCentre;
+
 let savingLedger = false;
 async function handleSaveLedger(e) {
   e.preventDefault();
@@ -3504,7 +3521,7 @@ function toggleAiCopilot(forceOpen = null) {
   } else if (forceOpen === false) {
     aiState.isCopilotOpen = false;
   } else {
-    aiState.isCopilotOpen = !aiState.isCopilotOpen;
+    aiState.isCopilotOpen = drawer.classList.contains('hidden'); // by what is on the screen: it can be closed by other means
   }
 
   if (aiState.isCopilotOpen) {
@@ -3782,7 +3799,7 @@ function toggleAiWorkspaceView() {
   const gwView = document.getElementById('view-gateway');
   const label = document.getElementById('ai-view-toggle-text');
 
-  aiState.isWorkspaceActive = !aiState.isWorkspaceActive;
+  aiState.isWorkspaceActive = appState.currentView !== 'view-ai-workspace'; // by what is on the screen: it can be left by other means
 
   if (aiState.isWorkspaceActive) {
     if (gwView) gwView.classList.add('hidden');
@@ -3927,7 +3944,7 @@ async function handleAiWorkspaceSubmit(e) {
   if (e) e.preventDefault();
   const input = document.getElementById('ai-ws-prompt-input');
   const prompt = (input?.value || '').trim();
-  if (!prompt) return;
+  if (!prompt) { if (input) input.focus(); return; }
 
   const btn = document.getElementById('btn-ai-ws-submit');
   if (btn && btn.disabled) return; // one at a time
