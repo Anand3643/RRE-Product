@@ -26,7 +26,7 @@
   // ----------------------------------------------------------- lookup (works with USB / Bluetooth scanners that "type" the code + Enter)
   async function lookup() {
     const code = $('tk-code').value.trim();
-    if (!code) return;
+    if (!code) { $('tk-code').focus(); msg('Type or scan a barcode, serial or batch number first.', 'text-amber-700'); return; }
     try {
       const d = await call('/lookup?code=' + encodeURIComponent(code));
       $('tk-out').innerHTML = d.matches.length ? d.matches.map((m) => {

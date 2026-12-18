@@ -29,7 +29,7 @@
 
   async function validateOne() {
     const v = document.getElementById('gst-quick-input').value.trim();
-    if (!v) return;
+    if (!v) { document.getElementById('gst-quick-input').focus(); return; }
     try {
       const isGstin = /^[A-Za-z0-9]{15}$/.test(v) || /[A-Za-z]/.test(v) && v.length > 8;
       const j = await call(isGstin ? '/validate-gstin' : '/validate-hsn', { method: 'POST', body: JSON.stringify(isGstin ? { gstin: v } : { code: v }) });
