@@ -14,7 +14,7 @@
     ['F4', 'Contra voucher'], ['F5', 'Payment voucher'], ['F6', 'Receipt voucher'], ['F7', 'Journal voucher'], ['F8', 'Sales voucher'], ['F9', 'Purchase voucher'], ['F10', 'Other vouchers'],
     ['F11', 'Features'], ['F12', 'Configure'], ['Alt+F5', 'Debit Note'], ['Alt+F6', 'Credit Note'], ['Alt+F7', 'Stock Journal'],
     ['Ctrl+K', 'Search everything'], ['Ctrl+N', 'Calculator'], ['Alt+A', 'Ask AI'], ['Alt+W', 'AI Workspace'], ['Alt+G', 'Go To'], ['Alt+D', 'Dashboard'],
-    ['Alt+C', 'Create ledger'], ['Alt+K', 'Users and security'], ['Alt+T', 'Themes'], ['Alt+Y', 'Data menu'], ['Alt+Z', 'Exchange menu'], ['Shift+Alt+V', 'Voice assistant']
+    ['Alt+C', 'Create ledger'], ['Alt+K', 'Company menu'], ['Alt+O', 'Import menu'], ['Alt+E', 'Export menu'], ['Alt+M', 'Share menu'], ['Alt+P', 'Print menu (on a voucher or report: print it)'], ['Alt+T', 'Themes'], ['Alt+Y', 'Data menu'], ['Alt+Z', 'Exchange menu'], ['Shift+Alt+V', 'Voice assistant']
   ]);
   add('gateway', [
     ['W', 'AI Workspace'], ['O', 'AI Copilot'], ['I', 'Import documents'], ['C', 'Create master'], ['A', 'Alter master'], ['H', 'Chart of Accounts'], ['V', 'Vouchers'], ['K', 'Day Book'],

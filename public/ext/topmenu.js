@@ -1,6 +1,6 @@
 /**
  * RRE Tally — the menu bar across the top: Company, Data, Exchange, Go To, Import, Export, Share, Print, Help, each with its options.
- * Click a name (or Alt+Y for Data); inside a menu use the arrow keys, Enter, or the underlined letter.
+ * Click a name (or Alt + its underlined letter); inside a menu use the arrow keys, Enter, or the underlined letter.
  * Almost every option opens a screen that already exists. Repair, Migrate and All Exceptions talk to /api/backup/company/tools.
  */
 (function () {
@@ -279,12 +279,17 @@
   }
 
   function onKey(e) {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'y' || e.key === 'Y') && bar && bar.getClientRects().length) {
-      if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
-      e.preventDefault(); e.stopImmediatePropagation();
-      const i = MENUS.findIndex((m) => m.key === 'Y');
-      if (openAt === i) close(); else show(i);
-      return;
+    // Alt + the underlined letter of the top bar, from any screen
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Key[A-Z]$/.test(e.code) && bar && bar.getClientRects().length) {
+      const i = MENUS.findIndex((m) => `Key${m.key}` === e.code);
+      if (i >= 0 && !document.querySelector('.modal-backdrop:not(.hidden)')) {
+        // on a voucher, Profit & Loss or a printable report, Alt + P prints that screen (their own handlers)
+        const view = (typeof appState !== 'undefined' && appState.currentView) || ''; // eslint-disable-line no-undef
+        if (MENUS[i].key === 'P' && (view === 'view-voucher' || view === 'view-profit-loss' || (window.RREFinReports && window.RREFinReports.current()))) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (openAt === i) close(); else show(i);
+        return;
+      }
     }
     if (!drop) return;
     if (e.ctrlKey || e.altKey || e.metaKey || /^F\d/.test(e.key)) { close(); return; }
@@ -428,7 +433,7 @@
     bar = document.createElement('nav');
     bar.id = 'rre-topmenu';
     bar.setAttribute('aria-label', 'Main menu');
-    bar.innerHTML = MENUS.map((m, i) => `<button type="button" class="tm-top" data-i="${i}" ${m.do ? '' : 'aria-haspopup="menu"'}><b>${m.key}</b><span>${esc(m.name)}</span></button>`).join('');
+    bar.innerHTML = MENUS.map((m, i) => `<button type="button" class="tm-top" data-i="${i}" title="${m.key === 'F1' ? 'F1' : `Alt+${m.key}`}" ${m.do ? '' : 'aria-haspopup="menu"'}><b>${m.key}</b><span>${esc(m.name)}</span></button>`).join('');
     header.insertBefore(bar, header.firstChild);
     bar.addEventListener('click', (e) => {
       const b = e.target.closest('.tm-top'); if (!b) return;

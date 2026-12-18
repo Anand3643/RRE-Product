@@ -219,7 +219,7 @@ async function createWindow() {
           click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openAlterCompany ? window.openAlterCompany() : window.openModal("alterCompanyModal")')
         },
         ...(process.env.RRE_ENFORCE_AUTH === '1' ? [{
-          label: 'Users and Passwords (Alt+K)',
+          label: 'Users and Passwords',
           accelerator: 'Alt+K',
           click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openUserManagement && window.openUserManagement()')
         }] : []),
