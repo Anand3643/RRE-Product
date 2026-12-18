@@ -1425,8 +1425,8 @@
               <input type="search" id="daybook-search" placeholder="Voucher no, party, ledger, narration..." oninput="daybookSearchChanged()" class="border border-slate-300 rounded p-1.5 bg-white"></label>
             <label class="flex items-center gap-1.5 font-semibold text-slate-700 py-1.5"><input type="checkbox" id="daybook-detailed" checked onchange="renderDaybook()"> Ledger lines</label>
             <div class="flex gap-1.5">
-              <button type="button" onclick="exportDaybookCsv()" class="px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Export CSV</button>
-              <button type="button" onclick="printDaybook()" class="px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Print</button>
+              <button type="button" onclick="window.RREDayBook ? RREDayBook.exportCsv() : exportDaybookCsv()" class="px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Export CSV</button>
+              <button type="button" onclick="window.RREDayBook ? RREDayBook.print() : printDaybook()" class="px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Print</button>
             </div>
           </div>
           <div id="daybook-summary" class="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1"></div>
@@ -3244,29 +3244,29 @@
           </div>
           <span class="text-blue-600 font-bold">&gt;</span>
         </button>
-        <button onclick="alert('Cheque Register: All issued and received cheques are tracked under HDFC Current A/c');"
+        <button onclick="closeModal('bankingUtilitiesModal'); openReportCenter('bank-book');"
           class="w-full p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center justify-between">
           <div>
-            <div class="font-bold text-slate-900">Cheque Register</div>
-            <div class="text-[10px] text-slate-500">Available, Issued, Blank, and Cancelled cheques</div>
+            <div class="font-bold text-slate-900">Cheque Register (Bank Book)</div>
+            <div class="text-[10px] text-slate-500">Bank receipts and payments with their reference numbers</div>
           </div>
-          <span class="text-slate-400 font-bold">&gt;</span>
+          <span class="text-blue-600 font-bold">&gt;</span>
         </button>
-        <button onclick="alert('Deposit Slip: Cash and Cheque deposit vouchers available in Day Book');"
+        <button onclick="closeModal('bankingUtilitiesModal'); window.RREBooks.dayBookFor('Receipt');"
           class="w-full p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center justify-between">
           <div>
-            <div class="font-bold text-slate-900">Deposit Slip</div>
-            <div class="text-[10px] text-slate-500">Cash and Cheque counterfoil slip generation</div>
+            <div class="font-bold text-slate-900">Deposits (Receipt Register)</div>
+            <div class="text-[10px] text-slate-500">Money received and deposited</div>
           </div>
-          <span class="text-slate-400 font-bold">&gt;</span>
+          <span class="text-blue-600 font-bold">&gt;</span>
         </button>
-        <button onclick="alert('Payment Advice: Generated for vendor remittances and NEFT payments');"
+        <button onclick="closeModal('bankingUtilitiesModal'); window.RREBooks.dayBookFor('Payment');"
           class="w-full p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center justify-between">
           <div>
-            <div class="font-bold text-slate-900">Payment Advice</div>
-            <div class="text-[10px] text-slate-500">Advice letters for vendor disbursements</div>
+            <div class="font-bold text-slate-900">Payments (Payment Register)</div>
+            <div class="text-[10px] text-slate-500">Payments made to vendors</div>
           </div>
-          <span class="text-slate-400 font-bold">&gt;</span>
+          <span class="text-blue-600 font-bold">&gt;</span>
         </button>
       </div>
       <div class="bg-slate-50 px-5 py-2.5 border-t border-slate-200 flex justify-end">
@@ -4117,8 +4117,11 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/group-alter.js"></script><!-- Alter > Groups: rename, move or delete your own groups -->
   <script src="ext/payment-assist.js"></script>
   <script src="ext/fin-reports.js"></script><!-- Trial Balance and Balance Sheet: screens, drill-down, print / PDF / Excel -->
+  <script src="ext/daybook-panel.js"></script><!-- Day Book options panel -->
+  <script src="ext/goto.js"></script><!-- Go To (Alt+G) -->
   <script src="ext/topmenu.js"></script><!-- the top menu bar: Company, Data, Import, Export, Print, Help -->
   <script src="ext/fkeys.js"></script>
+  <script src="ext/company-features.js"></script><!-- TallyPrime-style Company Features -->
   <script src="ext/quick-alter.js"></script><!-- Alt+C on a voucher: alter the selected ledger -->
   <script src="ext/voucher-print.js"></script><!-- print every voucher; invoice templates and customization -->
   <script src="ext/voucher-nav.js"></script><!-- Up / Down arrow: previous / next voucher -->

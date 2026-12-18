@@ -305,6 +305,8 @@
   function open(k) {
     if (panel) close(true);
     kind = k === 'config' ? 'config' : 'features'; scopeOpen = context(); prevFocus = document.activeElement;
+    const cf = window.RRECompanyFeatures;
+    if (cf && kind === 'features' && scopeOpen === 'company') { if (cf.isOpen()) cf.close(); else cf.open(); return; }
     const my = ++openSeq;
     load().then(() => {
       if (panel || my !== openSeq) return; // closed (Esc) before the settings arrived
@@ -401,6 +403,6 @@
     load().then(() => { patchFormats(); tick(true); });
     setInterval(() => tick(false), 300);
   }
-  window.RREFeatures = { _key: onKey, open, get, on: (key) => get(context(), key) !== false, context, saveProblem, validate, SCOPES };
+  window.RREFeatures = { _key: onKey, open, refresh: () => load().then(() => tick(true)), get, on: (key) => get(context(), key) !== false, context, saveProblem, validate, SCOPES };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

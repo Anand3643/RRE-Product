@@ -185,7 +185,8 @@ router.get('/daybook', async (req, res) => {
   try {
     const { date, from_date, to_date, type } = req.query;
     let sql = `
-      SELECT v.*, p.name as party_name
+      SELECT v.*, p.name as party_name,
+        CASE WHEN EXISTS (SELECT 1 FROM activity_log a WHERE a.entity = 'voucher' AND a.entity_id = CAST(v.id AS TEXT) AND a.action = 'VOUCHER_ALTER') THEN 1 ELSE 0 END as altered
       FROM vouchers v
       LEFT JOIN ledgers p ON v.party_ledger_id = p.id
       WHERE 1=1
@@ -250,7 +251,7 @@ router.get('/daybook', async (req, res) => {
     // balance. Amounts are signed: Dr positive, Cr negative.
     let summary;
     if (req.query.summary === '1') {
-      const base = sql.replace(/ ORDER BY[\s\S]*$/, '').replace(/^\s*SELECT v\.\*, p\.name as party_name/, 'SELECT v.id');
+      const base = sql.replace(/ ORDER BY[\s\S]*$/, '').replace(/^\s*SELECT[\s\S]*?\bFROM vouchers v\b/, 'SELECT v.id FROM vouchers v');
       const baseParams = limit > 0 ? params.slice(0, -2) : params;
       const t = await get(`SELECT COALESCE(SUM(e.debit_amount), 0) AS dr, COALESCE(SUM(e.credit_amount), 0) AS cr, COUNT(DISTINCT e.voucher_id) AS vouchers
         FROM ledger_entries e WHERE e.voucher_id IN (${base})${ledgerId ? ' AND e.ledger_id = ?' : ''}`, [...baseParams, ...(ledgerId ? [ledgerId] : [])]);
