@@ -578,47 +578,6 @@
 
           <!-- Right Panel: Gateway Menu List (Masters, Transactions, Utilities, Reports, Quit) -->
           <div class="p-5 space-y-3.5">
-            <!-- AI ASSISTANCE MENU PORTION -->
-            <div>
-              <div
-                class="text-[10px] font-black text-indigo-700 uppercase tracking-widest px-3 mb-1 flex items-center justify-between">
-                <span>AI Assistance &amp; Copilot</span>
-                <span
-                  class="text-[9px] bg-gradient-to-r from-purple-100 to-indigo-100 text-indigo-900 px-1.5 py-0.2 rounded font-extrabold border border-indigo-200">Smart
-                  NLP</span>
-              </div>
-              <div class="space-y-0.5">
-                <div onclick="toggleAiWorkspaceView()"
-                  class="gateway-item font-bold text-indigo-950 bg-gradient-to-r from-indigo-50/80 to-purple-50/80 border border-indigo-200/60 hover:bg-indigo-600 hover:text-white">
-                  <span class="flex items-center space-x-1.5">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-600 group-hover:text-amber-300"></i>
-                    <span>AI <span class="hotkey">W</span>orkspace</span>
-                  </span>
-                  <span class="text-[10px] font-mono text-indigo-600 font-bold">Executive Hub</span>
-                </div>
-                <div onclick="toggleAiCopilot()" class="gateway-item">
-                  <span class="flex items-center space-x-1.5">
-                    <i data-lucide="bot" class="w-3.5 h-3.5 text-indigo-600"></i>
-                    <span>AI C<span class="hotkey">o</span>pilot Drafter</span>
-                  </span>
-                  <span class="text-[10px] text-slate-400 font-mono">Alt+A</span>
-                </div>
-                <div onclick="openOmniSearchModal()" class="gateway-item">
-                  <span class="flex items-center space-x-1.5">
-                    <i data-lucide="search" class="w-3.5 h-3.5 text-indigo-600"></i>
-                    <span>As<span class="hotkey">k</span> AI / Omni-Search</span>
-                  </span>
-                  <span class="text-[10px] text-slate-400 font-mono">Ctrl+K</span>
-                </div>
-                <div onclick="openAiDocParserModal()" class="gateway-item">
-                  <span class="flex items-center space-x-1.5">
-                    <i data-lucide="file-text" class="w-3.5 h-3.5 text-purple-600"></i>
-                    <span>AI <span class="hotkey">I</span>nvoice / Bill Parser</span>
-                  </span>
-                  <span class="text-[10px] text-slate-400 font-mono">Upload PDF / Excel</span>
-                </div>
-              </div>
-            </div>
             <!-- MASTERS -->
             <div>
               <div class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-3 mb-1">Masters</div>
@@ -716,6 +675,47 @@
               </div>
             </div>
 
+            <!-- AI ASSISTANCE MENU PORTION -->
+            <div>
+              <div
+                class="text-[10px] font-black text-indigo-700 uppercase tracking-widest px-3 mb-1 flex items-center justify-between">
+                <span>AI Assistance &amp; Copilot</span>
+                <span
+                  class="text-[9px] bg-gradient-to-r from-purple-100 to-indigo-100 text-indigo-900 px-1.5 py-0.2 rounded font-extrabold border border-indigo-200">Smart
+                  NLP</span>
+              </div>
+              <div class="space-y-0.5">
+                <div onclick="toggleAiWorkspaceView()"
+                  class="gateway-item font-bold text-indigo-950 bg-gradient-to-r from-indigo-50/80 to-purple-50/80 border border-indigo-200/60 hover:bg-indigo-600 hover:text-white">
+                  <span class="flex items-center space-x-1.5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-600 group-hover:text-amber-300"></i>
+                    <span>AI <span class="hotkey">W</span>orkspace</span>
+                  </span>
+                  <span class="text-[10px] font-mono text-indigo-600 font-bold">Executive Hub</span>
+                </div>
+                <div onclick="toggleAiCopilot()" class="gateway-item">
+                  <span class="flex items-center space-x-1.5">
+                    <i data-lucide="bot" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    <span>AI C<span class="hotkey">o</span>pilot Drafter</span>
+                  </span>
+                  <span class="text-[10px] text-slate-400 font-mono">Alt+A</span>
+                </div>
+                <div onclick="openOmniSearchModal()" class="gateway-item">
+                  <span class="flex items-center space-x-1.5">
+                    <i data-lucide="search" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    <span>As<span class="hotkey">k</span> AI / Omni-Search</span>
+                  </span>
+                  <span class="text-[10px] text-slate-400 font-mono">Ctrl+K</span>
+                </div>
+                <div onclick="openAiDocParserModal()" class="gateway-item">
+                  <span class="flex items-center space-x-1.5">
+                    <i data-lucide="file-text" class="w-3.5 h-3.5 text-purple-600"></i>
+                    <span>AI <span class="hotkey">I</span>nvoice / Bill Parser</span>
+                  </span>
+                  <span class="text-[10px] text-slate-400 font-mono">Upload PDF / Excel</span>
+                </div>
+              </div>
+            </div>
             <!-- QUIT / GATEWAY -->
             <div class="pt-1 border-t border-slate-200">
               <div onclick="showGateway()" class="gateway-item text-slate-700">
@@ -1425,8 +1425,8 @@
               <input type="search" id="daybook-search" placeholder="Voucher no, party, ledger, narration..." oninput="daybookSearchChanged()" class="border border-slate-300 rounded p-1.5 bg-white"></label>
             <label class="flex items-center gap-1.5 font-semibold text-slate-700 py-1.5"><input type="checkbox" id="daybook-detailed" checked onchange="renderDaybook()"> Ledger lines</label>
             <div class="flex gap-1.5">
-              <button type="button" onclick="exportDaybookCsv()" class="px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Export CSV</button>
-              <button type="button" onclick="printDaybook()" class="px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Print</button>
+              <button type="button" onclick="window.RREDayBook ? RREDayBook.exportCsv() : exportDaybookCsv()" class="px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Export CSV</button>
+              <button type="button" onclick="window.RREDayBook ? RREDayBook.print() : printDaybook()" class="px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100">Print</button>
             </div>
           </div>
           <div id="daybook-summary" class="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1"></div>
@@ -2145,6 +2145,20 @@
   <!-- ============================================== -->
   <!-- MODAL: CREATE ACCOUNT GROUP MASTER             -->
   <!-- ============================================== -->
+  <div id="createCostCentreModal" class="modal-backdrop hidden">
+    <div class="bg-white rounded-lg shadow-2xl max-w-sm w-full border border-slate-300 overflow-hidden text-xs">
+      <div class="bg-[#1f3a52] text-white px-4 py-2.5 font-bold flex justify-between items-center"><span>Cost Centre Creation</span>
+        <button type="button" onclick="closeModal('createCostCentreModal')" class="text-slate-300 hover:text-white">✕</button></div>
+      <form onsubmit="handleSaveCostCentre(event)" class="p-5 space-y-3">
+        <label class="block font-bold text-slate-700">Cost Centre Name *<input type="text" id="m-cc-name" required maxlength="80" class="w-full border border-slate-300 rounded p-1.5 font-normal"></label>
+        <div class="flex justify-end gap-2 border-t border-slate-200 pt-3">
+          <button type="button" onclick="closeModal('createCostCentreModal')" class="px-3 py-1.5 border border-slate-300 rounded font-semibold text-slate-700">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 bg-[#1f3a52] text-white rounded font-bold">Save Cost Centre</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <template data-lazy="createGroupModal"><div id="createGroupModal" class="modal-backdrop hidden">
     <div class="bg-white rounded-lg shadow-2xl max-w-lg w-full border border-slate-300 overflow-hidden text-xs">
       <div class="bg-[#1f3a52] text-white px-4 py-2.5 font-bold flex justify-between items-center">
@@ -2887,20 +2901,12 @@
                 <div class="text-[10px] text-slate-500">Primary &amp; Sub-groups</div>
               </div>
             </button>
-            <button onclick="alert('Cost Centre master is enabled in F11 features'); closeModal('masterCreateModal');"
+            <button onclick="closeModal('masterCreateModal'); openModal('createCostCentreModal');"
               class="p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center space-x-2">
               <i data-lucide="target" class="w-4 h-4 text-emerald-600"></i>
               <div>
                 <div class="font-bold text-slate-900">Cost Centre</div>
                 <div class="text-[10px] text-slate-500">Departments &amp; Jobs</div>
-              </div>
-            </button>
-            <button onclick="alert('Multi-Currency active: Base Currency INR (₹)'); closeModal('masterCreateModal');"
-              class="p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center space-x-2">
-              <i data-lucide="coins" class="w-4 h-4 text-amber-600"></i>
-              <div>
-                <div class="font-bold text-slate-900">Currency</div>
-                <div class="text-[10px] text-slate-500">Forex &amp; Exchange rates</div>
               </div>
             </button>
           </div>
@@ -3244,29 +3250,29 @@
           </div>
           <span class="text-blue-600 font-bold">&gt;</span>
         </button>
-        <button onclick="alert('Cheque Register: All issued and received cheques are tracked under HDFC Current A/c');"
+        <button onclick="closeModal('bankingUtilitiesModal'); openReportCenter('bank-book');"
           class="w-full p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center justify-between">
           <div>
-            <div class="font-bold text-slate-900">Cheque Register</div>
-            <div class="text-[10px] text-slate-500">Available, Issued, Blank, and Cancelled cheques</div>
+            <div class="font-bold text-slate-900">Cheque Register (Bank Book)</div>
+            <div class="text-[10px] text-slate-500">Bank receipts and payments with their reference numbers</div>
           </div>
-          <span class="text-slate-400 font-bold">&gt;</span>
+          <span class="text-blue-600 font-bold">&gt;</span>
         </button>
-        <button onclick="alert('Deposit Slip: Cash and Cheque deposit vouchers available in Day Book');"
+        <button onclick="closeModal('bankingUtilitiesModal'); window.RREBooks.dayBookFor('Receipt');"
           class="w-full p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center justify-between">
           <div>
-            <div class="font-bold text-slate-900">Deposit Slip</div>
-            <div class="text-[10px] text-slate-500">Cash and Cheque counterfoil slip generation</div>
+            <div class="font-bold text-slate-900">Deposits (Receipt Register)</div>
+            <div class="text-[10px] text-slate-500">Money received and deposited</div>
           </div>
-          <span class="text-slate-400 font-bold">&gt;</span>
+          <span class="text-blue-600 font-bold">&gt;</span>
         </button>
-        <button onclick="alert('Payment Advice: Generated for vendor remittances and NEFT payments');"
+        <button onclick="closeModal('bankingUtilitiesModal'); window.RREBooks.dayBookFor('Payment');"
           class="w-full p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded text-left transition flex items-center justify-between">
           <div>
-            <div class="font-bold text-slate-900">Payment Advice</div>
-            <div class="text-[10px] text-slate-500">Advice letters for vendor disbursements</div>
+            <div class="font-bold text-slate-900">Payments (Payment Register)</div>
+            <div class="text-[10px] text-slate-500">Payments made to vendors</div>
           </div>
-          <span class="text-slate-400 font-bold">&gt;</span>
+          <span class="text-blue-600 font-bold">&gt;</span>
         </button>
       </div>
       <div class="bg-slate-50 px-5 py-2.5 border-t border-slate-200 flex justify-end">
@@ -4119,8 +4125,12 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/group-alter.js"></script><!-- Alter > Groups: rename, move or delete your own groups -->
   <script src="ext/payment-assist.js"></script>
   <script src="ext/fin-reports.js"></script><!-- Trial Balance and Balance Sheet: screens, drill-down, print / PDF / Excel -->
+  <script src="ext/daybook-panel.js"></script><!-- Day Book options panel -->
+  <script src="ext/goto.js"></script><!-- Go To (Alt+G) -->
+  <script src="ext/shortcuts.js"></script><!-- the list of keyboard shortcuts -->
   <script src="ext/topmenu.js"></script><!-- the top menu bar: Company, Data, Import, Export, Print, Help -->
   <script src="ext/fkeys.js"></script>
+  <script src="ext/company-features.js"></script><!-- TallyPrime-style Company Features -->
   <script src="ext/quick-alter.js"></script><!-- Alt+C on a voucher: alter the selected ledger -->
   <script src="ext/voucher-print.js"></script><!-- print every voucher; invoice templates and customization -->
   <script src="ext/voucher-nav.js"></script><!-- Up / Down arrow: previous / next voucher -->
@@ -4162,6 +4172,7 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="theme/aurora.js"></script>
   <script src="ext/session.js"></script>
   <script src="ext/users.js"></script>
+  <script src="ext/company-admin.js"></script><!-- company administrator: sign-in, dashboard, roles, online access -->
   <script src="quotations.js"></script>
   <script src="ext/docimport.js"></script>
   <script src="ext/ledgervouchers.js"></script>

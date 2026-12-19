@@ -1,6 +1,6 @@
 /**
  * RRE Tally — the menu bar across the top: Company, Data, Exchange, Go To, Import, Export, Share, Print, Help, each with its options.
- * Click a name (or Alt+Y for Data); inside a menu use the arrow keys, Enter, or the underlined letter.
+ * Click a name (or Alt + its underlined letter); inside a menu use the arrow keys, Enter, or the underlined letter.
  * Almost every option opens a screen that already exists. Repair, Migrate and All Exceptions talk to /api/backup/company/tools.
  */
 (function () {
@@ -58,32 +58,83 @@
     window.openDataMenuModal();
     setTimeout(() => { const s = $('ext-yearend'); if (s) s.scrollIntoView({ block: 'center' }); }, 150);
   }
-  async function backupSettings() {
-    await backupScreen();
-    const d = $('cb-auto'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); }
-  }
-
   // ------------------------------------------------------------------------ what is in each menu
   // { t: label, k: underlined letter, do: action, note: shortcut shown on the right, off: () => greyed out? }   |   { h: section heading }
   const dataset = (name, file) => () => download(`/platform/export/${name}`, file);
+  const auth = () => window.__RRE_AUTH_ENABLED === true;
+  const na = (t, k) => ({ t, k, na: true }); // TallyPrime has it, RRE Tally does not: listed greyed, as TallyPrime does with what cannot be used
+  const companies = (focus) => () => {
+    const b = $('btn-companies'); if (!b) return;
+    b.click();
+    if (focus) setTimeout(() => { const el = $(focus); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }, 250);
+  };
+  async function backupAt(id, openDetails) {
+    await backupScreen();
+    const el = $(id); if (!el) return;
+    if (openDetails) el.open = true;
+    el.scrollIntoView({ block: 'nearest' });
+    const f = el.matches('button, select') ? el : el.querySelector('summary'); if (f) f.focus();
+  }
+  async function passwordPolicy() {
+    modal(); $('dt-title').textContent = 'Password Policy'; $('dataToolsModal').classList.remove('hidden');
+    $('dt-body').innerHTML = `<p>These rules apply to every password in RRE Tally. They are fixed and cannot be weakened.</p>
+      <ul class="list-disc pl-5 space-y-1"><li>10 to 100 characters.</li><li>At least one letter and one number.</li><li>Not a common or default password, and not one repeated character.</li><li>It may not contain your username.</li><li>A temporary password given by an administrator must be changed at the first sign-in.</li></ul>`;
+  }
+  async function about() {
+    modal(); $('dt-title').textContent = 'About RRE Tally'; $('dataToolsModal').classList.remove('hidden');
+    $('dt-body').innerHTML = 'Please wait…';
+    let v = '';
+    try { v = (await (await fetch(api() + '/system/update-status')).json()).current_version || ''; } catch (e) { /* shown without the number */ }
+    $('dt-body').innerHTML = `<div class="font-bold text-slate-900 text-sm">RRE Tally${v ? ` · version ${esc(v)}` : ''}</div><p>Accounting, GST and inventory. Your books are kept on this computer.</p>`;
+  }
+  const signOut = run('handleLogout');
+  const admin = (name) => () => window.RRECompanyAdmin && window.RRECompanyAdmin[name]();
+  const signedIn = (fn) => () => window.RRECompanyAdmin && window.RRECompanyAdmin.withSignIn(fn)(); // offers to turn sign-in on first
+
   const MENUS = [
     { key: 'K', name: 'Company', items: [
-      { h: 'Company' },
-      { t: 'Select or create company', k: 's', do: () => $('btn-companies') && $('btn-companies').click() },
-      { t: 'Alter company', k: 'a', note: 'F3', do: run('openAlterCompany') },
-      { t: 'Features', k: 'f', note: 'F11', do: features('features') },
-      { t: 'Users and passwords', k: 'u', do: run('openUserManagement'), off: () => window.__RRE_AUTH_ENABLED !== true },
+      { t: 'Create', k: 'c', do: companies('co-name') },
+      { t: 'Alter', k: 'a', note: 'F3', do: run('openAlterCompany') },
+      { t: 'Change', k: 'g', do: companies() },
+      { t: 'Select', k: 's', do: companies() },
+      { t: 'Shut (sign out of this company)', k: 'h', do: () => (auth() ? signOut() : companies()()) },
+      { h: 'User management' },
+      { t: 'Change User', k: 'r', do: signedIn(admin('changeUser')) },
+      { t: 'Change Password', k: 'p', do: signedIn(() => window.RREAccounts && window.RREAccounts.promptPasswordChange({ voluntary: true })) },
+      { t: 'Users and Passwords', k: 'u', do: signedIn(run('openUserManagement')) },
+      { t: 'User Roles', k: 'l', do: signedIn(admin('roles')) },
+      { t: 'Password Policy', k: 'w', do: passwordPolicy },
+      { t: 'Admin Dashboard', k: 'i', do: admin('dashboard') },
+      { h: 'Online access' },
+      { t: 'Connect', k: 'o', do: admin('connect') },
+      { t: 'Disconnect', k: 'd', do: admin('disconnect') },
+      { t: 'Connectivity Status', k: 'v', do: admin('connectivity') },
+      { t: 'Remote Access', k: 'm', do: admin('remoteAccess') },
+      { t: 'Browser Access', k: 'b', do: admin('browserAccess') },
+      { h: 'Configure' },
+      { t: 'Features', k: 'f', note: 'F11', do: () => window.RRECompanyFeatures && window.RRECompanyFeatures.open() },
+      { t: 'Security', k: 'e', do: signedIn(admin('dashboard')) },
+      na('TallyVault', 't'),
+      { t: 'Online Access', k: 'n', do: admin('remoteAccess') },
     ] },
     { key: 'Y', name: 'Data', items: [
       { h: 'Company data' },
-      { t: 'Backup & Restore', k: 'b', do: backupScreen },
-      { t: 'Split (year-end closing)', k: 's', do: split },
+      { t: 'Backup & Restore', k: 'b', sub: [
+        { t: 'Backup', k: 'b', do: () => backupAt('cb-company') },
+        { t: 'Schedule Backup', k: 's', do: () => backupAt('cb-auto', true) },
+        { t: 'Restore', k: 'r', do: () => backupAt('cb-restore-file') },
+        na('Manage TallyDrive', 'm'), na('TallyDrive Login & Logout', 't'),
+      ] },
+      { t: 'Split', k: 's', sub: [
+        { t: 'Split Data (year-end closing)', k: 's', do: split },
+        { t: 'Verify Data', k: 'v', do: () => tools('exceptions') },
+      ] },
       { h: 'Troubleshooting' },
       { t: 'Repair', k: 'a', do: () => tools('repair') },
       { t: 'Migrate', k: 'm', do: () => tools('migrate') },
       { t: 'All Exceptions', k: 'e', do: () => tools('exceptions') },
       { h: 'Configure' },
-      { t: 'Configuration (automatic backup)', k: 'c', do: backupSettings },
+      { t: 'Configuration', k: 'c', do: () => backupAt('cb-auto', true) },
       { t: 'Other data tools', k: 'o', do: run('openDataMenuModal') },
     ] },
     { key: 'Z', name: 'Exchange', items: [
@@ -130,36 +181,71 @@
       { t: 'Configuration', k: 'n', note: 'F12', do: features('config') },
     ] },
     { key: 'F1', name: 'Help', items: [
-      { h: 'Help' },
-      { t: 'Help and shortcuts', k: 'h', note: 'F1', do: run('openHelpModal') },
-      { t: "What's new and upgrade", k: 'w', do: run('openHelpModal') },
-      { t: 'Ask support', k: 'a', note: 'Shift+F1', do: () => window.RRESupport && window.RRESupport.open() },
-      { h: 'Troubleshooting' },
-      { t: 'Repair', k: 'r', do: () => tools('repair') },
-      { t: 'All Exceptions', k: 'e', do: () => tools('exceptions') },
-      { h: 'Settings' },
-      { t: 'Theme and appearance', k: 't', note: 'Alt+T', do: run('openThemeSelectorModal') },
-      { t: 'Features', k: 'f', note: 'F11', do: features('features') },
-      { t: 'Configuration', k: 'n', note: 'F12', do: features('config') },
+      { t: 'RRE Tally Help', k: 'h', note: 'F1', do: run('openHelpModal') },
+      { t: "What's New", k: 'n', do: run('openHelpModal') },
+      { t: 'Upgrade', k: 'u', do: run('openHelpModal') },
+      na('TallyShop', 't'),
+      { t: 'Troubleshooting', k: 'r', sub: [
+        { t: 'Repair', k: 'r', do: () => tools('repair') },
+        { t: 'Migrate', k: 'm', do: () => tools('migrate') },
+        { t: 'All Exceptions', k: 'e', do: () => tools('exceptions') },
+        { t: 'Ask support', k: 'a', note: 'Shift+F1', do: () => window.RRESupport && window.RRESupport.open() },
+      ] },
+      { t: 'Settings', k: 's', sub: [
+        { t: 'Theme and appearance', k: 't', note: 'Alt+T', do: run('openThemeSelectorModal') },
+        { t: 'Features', k: 'f', note: 'F11', do: features('features') },
+        { t: 'Configuration', k: 'n', note: 'F12', do: features('config') },
+      ] },
+      na('TDLs & AddOns', 'o'),
+      na('Profile', 'f'),
+      { t: 'About', k: 'b', do: about },
+      { h: 'Manage subscriptions' },
+      na('My Subscriptions', 'c'),
+      { t: 'Get Started with AI Assistant', k: 'g', do: run('toggleAiCopilot', true) },
     ] },
   ];
 
   // ------------------------------------------------------------------------ the bar and its drop-downs
-  let bar = null, drop = null, openAt = -1;
+  let bar = null, drop = null, openAt = -1, fly = null; // fly: the open side list
   const underline = (label, k) => {
     const i = label.toLowerCase().indexOf(k);
     return i < 0 ? esc(label) : `${esc(label.slice(0, i))}<u>${esc(label[i])}</u>${esc(label.slice(i + 1))}`;
   };
 
+  const isOff = (it) => !!(it.na || (it.off && it.off()));
+  const rowHtml = (it, n) => (it.h ? `<div class="tm-head">${esc(it.h)}</div>`
+    : `<button type="button" role="menuitem" class="tm-item" data-n="${n}" ${it.sub ? 'aria-haspopup="menu"' : ''} ${it.na ? 'title="Not available in RRE Tally"' : ''} ${isOff(it) ? 'disabled' : ''}><span>${underline(it.t, it.k)}</span>${it.sub ? '<em>&#8250;</em>' : it.note ? `<em>${esc(it.note)}</em>` : ''}</button>`);
+  const mark = (box, b) => box.querySelectorAll('.tm-item').forEach((x) => x.classList.toggle('on', x === b));
+  const rowOf = (box, it, items) => box.querySelector(`.tm-item[data-n="${items.indexOf(it)}"]`);
+
+  function closeFly() { if (fly) { fly.el.remove(); fly = null; } }
+  function openFly(it) {
+    if (fly && fly.it === it) return;
+    closeFly();
+    const parent = rowOf(drop, it, MENUS[openAt].items);
+    const el = document.createElement('div');
+    el.id = 'rre-topmenu-fly'; el.setAttribute('role', 'menu');
+    el.innerHTML = it.sub.map(rowHtml).join('');
+    document.body.appendChild(el);
+    const r = parent.getBoundingClientRect(), d = drop.getBoundingClientRect();
+    el.style.top = `${r.top - 6}px`;
+    el.style.left = `${d.right + 2 + el.offsetWidth > window.innerWidth - 4 ? d.left - el.offsetWidth - 2 : d.right + 2}px`;
+    fly = { el, it };
+    el.addEventListener('click', (e) => { const b = e.target.closest('.tm-item'); if (b && !b.disabled) pick(it.sub[b.dataset.n]); });
+    el.addEventListener('mouseover', (e) => { const b = e.target.closest('.tm-item:not(:disabled)'); if (b) mark(el, b); });
+    const first = el.querySelector('.tm-item:not(:disabled)'); if (first) mark(el, first);
+  }
+
   function close() {
+    closeFly();
     openAt = -1;
     if (drop) { drop.remove(); drop = null; }
     if (bar) bar.querySelectorAll('.tm-top').forEach((b) => b.classList.remove('on'));
   }
   function focusRow(dir) {
-    const rows = [...drop.querySelectorAll('.tm-item:not(:disabled)')];
+    const rows = [...(fly ? fly.el : drop).querySelectorAll('.tm-item:not(:disabled)')];
     if (!rows.length) return;
-    const i = rows.indexOf(drop.querySelector('.tm-item.on'));
+    const i = rows.indexOf((fly ? fly.el : drop).querySelector('.tm-item.on'));
     rows.forEach((r) => r.classList.remove('on'));
     const next = rows[dir === 0 ? 0 : (i + dir + rows.length) % rows.length];
     next.classList.add('on');
@@ -174,20 +260,21 @@
     drop = document.createElement('div');
     drop.id = 'rre-topmenu-drop';
     drop.setAttribute('role', 'menu');
-    drop.innerHTML = `<div class="tm-title">${esc(m.name)}</div>` + m.items.map((it, n) => (it.h
-      ? `<div class="tm-head">${esc(it.h)}</div>`
-      : `<button type="button" role="menuitem" class="tm-item" data-n="${n}" ${it.off && it.off() ? 'disabled' : ''}><span>${underline(it.t, it.k)}</span>${it.note ? `<em>${esc(it.note)}</em>` : ''}</button>`)).join('');
+    drop.innerHTML = `<div class="tm-title">${esc(m.name)}</div>` + m.items.map(rowHtml).join('');
     document.body.appendChild(drop);
     const r = top.getBoundingClientRect();
     drop.style.top = `${r.bottom + 2}px`;
     drop.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - drop.offsetWidth - 4))}px`;
     drop.addEventListener('click', (e) => {
       const b = e.target.closest('.tm-item'); if (!b || b.disabled) return;
-      pick(m.items[b.dataset.n]);
+      const it = m.items[b.dataset.n];
+      if (it.sub) openFly(it); else pick(it);
     });
     drop.addEventListener('mouseover', (e) => {
       const b = e.target.closest('.tm-item:not(:disabled)'); if (!b) return;
-      drop.querySelectorAll('.tm-item').forEach((x) => x.classList.toggle('on', x === b));
+      mark(drop, b);
+      const it = m.items[b.dataset.n];
+      if (it.sub) openFly(it); else closeFly();
     });
     focusRow(0);
   }
@@ -199,26 +286,34 @@
   }
 
   function onKey(e) {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'y' || e.key === 'Y') && bar && bar.getClientRects().length) {
-      if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
-      e.preventDefault(); e.stopImmediatePropagation();
-      const i = MENUS.findIndex((m) => m.key === 'Y');
-      if (openAt === i) close(); else show(i);
-      return;
+    // Alt + the underlined letter of the top bar, from any screen
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Key[A-Z]$/.test(e.code) && bar && bar.getClientRects().length) {
+      const i = MENUS.findIndex((m) => `Key${m.key}` === e.code);
+      if (i >= 0 && !document.querySelector('.modal-backdrop:not(.hidden)')) {
+        // on a voucher, Profit & Loss or a printable report, Alt + P prints that screen (their own handlers)
+        const view = (typeof appState !== 'undefined' && appState.currentView) || ''; // eslint-disable-line no-undef
+        if (MENUS[i].key === 'P' && (view === 'view-voucher' || view === 'view-profit-loss' || (window.RREFinReports && window.RREFinReports.current()))) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (openAt === i) close(); else show(i);
+        return;
+      }
     }
     if (!drop) return;
     if (e.ctrlKey || e.altKey || e.metaKey || /^F\d/.test(e.key)) { close(); return; }
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
     e.preventDefault(); e.stopImmediatePropagation(); // while a menu is open the keys belong to it
-    if (e.key === 'Escape') return close();
+    if (e.key === 'Escape') return fly ? closeFly() : close();
     if (e.key === 'ArrowDown') return focusRow(1);
     if (e.key === 'ArrowUp') return focusRow(-1);
-    if (e.key === 'ArrowRight') return step(1);
-    if (e.key === 'ArrowLeft') return step(-1);
-    const items = MENUS[openAt].items;
-    if (e.key === 'Enter') { const on = drop.querySelector('.tm-item.on'); return on ? pick(items[on.dataset.n]) : undefined; }
+    const items = fly ? fly.it.sub : MENUS[openAt].items;
+    const onRow = (fly ? fly.el : drop).querySelector('.tm-item.on');
+    const marked = onRow && items[onRow.dataset.n];
+    const choose = (it) => (it.sub ? openFly(it) : pick(it));
+    if (e.key === 'ArrowRight') return marked && marked.sub ? openFly(marked) : step(1);
+    if (e.key === 'ArrowLeft') return fly ? closeFly() : step(-1);
+    if (e.key === 'Enter') return marked ? choose(marked) : undefined;
     const it = items.find((x) => x.k === e.key.toLowerCase());
-    if (it && !(it.off && it.off())) pick(it);
+    if (it && !isOff(it)) { if (it.sub) mark(drop, rowOf(drop, it, items)); choose(it); }
     return undefined;
   }
 
@@ -227,16 +322,17 @@
     #rre-topmenu .tm-top{display:flex;align-items:baseline;gap:5px;padding:4px 12px;border-radius:6px;color:#e2e8f0;font-size:12px;font-weight:600;white-space:nowrap;background:transparent;border:0;cursor:pointer}
     #rre-topmenu .tm-top b{color:#fbbf24;font-weight:800;text-decoration:underline;text-underline-offset:2px}
     #rre-topmenu .tm-top:hover,#rre-topmenu .tm-top.on{background:rgba(148,163,184,.22);color:#fff}
-    #rre-topmenu-drop{position:fixed;z-index:9000;min-width:260px;max-height:80vh;overflow-y:auto;background:#fff;color:#0f172a;border:1px solid #94a3b8;border-radius:8px;box-shadow:0 12px 30px rgba(2,6,23,.35);padding-bottom:6px;font-size:12px}
+    #rre-topmenu-drop,#rre-topmenu-fly{position:fixed;z-index:9000;min-width:260px;max-height:80vh;overflow-y:auto;background:#fff;color:#0f172a;border:1px solid #94a3b8;border-radius:8px;box-shadow:0 12px 30px rgba(2,6,23,.35);padding-bottom:6px;font-size:12px}
     #rre-topmenu-drop .tm-title{background:#1f3a52;color:#fff;font-weight:700;text-align:center;padding:6px;border-radius:7px 7px 0 0}
     #rre-topmenu-drop .tm-head{padding:9px 14px 3px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#64748b}
-    #rre-topmenu-drop .tm-item{display:flex;width:100%;justify-content:space-between;align-items:center;gap:18px;padding:6px 14px 6px 22px;background:transparent;border:0;text-align:left;color:#0f172a;font-size:12px;cursor:pointer}
-    #rre-topmenu-drop .tm-item.on{background:#fde68a}
-    #rre-topmenu-drop .tm-item:disabled{color:#a3aab5;cursor:default;background:transparent}
-    #rre-topmenu-drop .tm-item u{color:#1d4ed8;text-underline-offset:2px}
-    #rre-topmenu-drop .tm-item:disabled u{color:inherit}
-    #rre-topmenu-drop .tm-item em{font-style:normal;font-size:10px;color:#64748b}
-    @media print{#rre-topmenu,#rre-topmenu-drop{display:none!important}}`;
+    #rre-topmenu-drop .tm-item,#rre-topmenu-fly .tm-item{display:flex;width:100%;justify-content:space-between;align-items:center;gap:18px;padding:6px 14px 6px 22px;background:transparent;border:0;text-align:left;color:#0f172a;font-size:12px;cursor:pointer}
+    #rre-topmenu-drop .tm-item.on,#rre-topmenu-fly .tm-item.on{background:#fde68a}
+    #rre-topmenu-drop .tm-item:disabled,#rre-topmenu-fly .tm-item:disabled{color:#a3aab5;cursor:default;background:transparent}
+    #rre-topmenu-drop .tm-item u,#rre-topmenu-fly .tm-item u{color:#1d4ed8;text-underline-offset:2px}
+    #rre-topmenu-drop .tm-item:disabled u,#rre-topmenu-fly .tm-item:disabled u{color:inherit}
+    #rre-topmenu-drop .tm-item em,#rre-topmenu-fly .tm-item em{font-style:normal;font-size:10px;color:#64748b}
+    #rre-topmenu-fly{min-width:220px;padding:6px 0}
+    @media print{#rre-topmenu,#rre-topmenu-drop,#rre-topmenu-fly{display:none!important}}`;
 
   // ------------------------------------------------------------------------ Repair, Migrate, All Exceptions
   const BTN = 'px-3 py-1.5 rounded font-bold text-white';
@@ -344,7 +440,7 @@
     bar = document.createElement('nav');
     bar.id = 'rre-topmenu';
     bar.setAttribute('aria-label', 'Main menu');
-    bar.innerHTML = MENUS.map((m, i) => `<button type="button" class="tm-top" data-i="${i}" ${m.do ? '' : 'aria-haspopup="menu"'}><b>${m.key}</b><span>${esc(m.name)}</span></button>`).join('');
+    bar.innerHTML = MENUS.map((m, i) => `<button type="button" class="tm-top" data-i="${i}" title="${m.key === 'F1' ? 'F1' : `Alt+${m.key}`}" ${m.do ? '' : 'aria-haspopup="menu"'}><b>${m.key}</b><span>${esc(m.name)}</span></button>`).join('');
     header.insertBefore(bar, header.firstChild);
     bar.addEventListener('click', (e) => {
       const b = e.target.closest('.tm-top'); if (!b) return;
@@ -357,7 +453,7 @@
       const i = Number(b.dataset.i);
       if (i !== openAt && !MENUS[i].do) show(i);
     });
-    document.addEventListener('mousedown', (e) => { if (drop && !drop.contains(e.target) && !bar.contains(e.target)) close(); }, true);
+    document.addEventListener('mousedown', (e) => { if (drop && !drop.contains(e.target) && !bar.contains(e.target) && !(fly && fly.el.contains(e.target))) close(); }, true);
     window.addEventListener('resize', close);
   }
 

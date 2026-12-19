@@ -12,8 +12,7 @@ const db = require('./db');
 const paths = require('./paths');
 const { runMigrations } = require('./migrations');
 const { withTransaction } = require('./tx');
-const { hashPassword } = require('./security');
-const { logActivity, isAuthEnforced } = require('./auth');
+const { logActivity } = require('./auth');
 
 let switching = false;
 const isSwitching = () => switching;
@@ -65,12 +64,11 @@ async function list() {
 function validateNew(b) {
   const name = String(b.name || '').trim();
   if (name.length < 2 || name.length > 80) throw bad('Company name must be 2–80 characters.');
-  const enforced = isAuthEnforced();
-  const username = String(b.owner_username || (enforced ? '' : 'Administrator')).trim();
+  const login = require('./companyLogin');
+  const username = String(b.owner_username || '').trim() || login.suggestUsername(name);
   if (!/^[A-Za-z0-9_.-]{3,30}$/.test(username)) throw bad('Owner username must be 3–30 characters (letters, digits, . _ -).');
-  const rawPassword = String(b.owner_password || '');
-  const password = !rawPassword && !enforced ? 'RreLocal#' + require('crypto').randomBytes(12).toString('hex') : rawPassword;
-  const weak = enforced || rawPassword ? require('./passwordPolicy').checkPassword(password, { username }) : null;
+  const password = String(b.owner_password || ''); // none: a temporary one is generated
+  const weak = password ? require('./passwordPolicy').checkPassword(password, { username }) : null;
   if (weak) throw bad('Owner password: ' + weak);
   // country is optional: without it (or for India) a company is created exactly as before
   const countries = require('./countries');
@@ -93,6 +91,23 @@ function nextNumber(reg) {
   return String(max + 1);
 }
 
+/** The Company Features chosen right after creating a company (which is not the open one). */
+const justCreated = new Map(); // new company -> the company it was created from, which may still set its features
+async function setFeatures(number, features) {
+  if (require('./companyLogin').isolated() && number !== db.getCompanyNumber() && justCreated.get(number) !== db.getCompanyNumber()) throw bad('Open that company and sign in to it to change its features.', 403);
+  const reg = await registry();
+  if (!reg.companies.some((c) => c.number === number)) throw bad('No company with that number.', 404);
+  const f = {};
+  for (const [k, v] of Object.entries(features || {})) if (/^[a-z_]{1,40}$/.test(k) && typeof v === 'boolean') f[k] = v;
+  await db.withCompany(number, async () => {
+    const settings = require('./settings');
+    let cur = {};
+    try { cur = JSON.parse((await settings.get('fk:company')) || '{}'); } catch (e) { /* a damaged value is replaced */ }
+    await settings.setMany({ 'fk:company': JSON.stringify({ f: { ...(cur.f || {}), ...f }, c: cur.c || {} }) });
+  });
+  return { number };
+}
+
 async function reopen(number) { await db.switchDatabase(number); await db.initDb(); await runMigrations(); await require('./identity').preload(); }
 
 async function create(body, user) {
@@ -105,6 +120,7 @@ async function create(body, user) {
   const number = nextNumber(reg);
 
   switching = true;
+  let credentials;
   try {
     await withTransaction(async () => {}); // let queued transactions finish before the database is swapped
     await reopen(number);
@@ -122,9 +138,11 @@ async function create(body, user) {
     await db.run(`UPDATE company_info SET company_number = ?, name = ?, formal_name = ?, financial_year_from = ?, books_beginning_from = ?, gstin = ?, pan = ?, address = ?, state = ?, state_code = ? WHERE id = 1`,
       [number, v.name, v.name, v.fy, v.fy, v.gstin, v.pan, v.address, v.state, v.state_code]);
     if (v.country) await db.run('UPDATE company_info SET country_code = ?, formal_currency_name = ?, currency_symbol = ?', [v.country.code, v.country.currency.code, v.country.currency.symbol]);
-    // Only the owner chosen here can sign in to the new company (no demo accounts)
+    // Only this company's own administrator can sign in to it (no demo accounts)
+    const login = require('./companyLogin');
     await db.run('DELETE FROM user_logins'); await db.run('DELETE FROM users');
-    await db.run(`INSERT INTO users (username, password, full_name, role, email, status, allow_backdated_entries) VALUES (?, ?, ?, 'Owner', '', 'Active', 1)`, [v.username, hashPassword(v.password), v.full_name]);
+    credentials = await login.createAdmin({ companyName: v.name, username: v.username, password: v.password, fullName: v.full_name });
+    await login.setRequired(true);
     await reopen(original);
     reg.companies.push({ number, name: v.name, created_at: now(), created_by: user ? user.username : null });
     if (db.isPostgres()) await db.setPgCompanyName(number, v.name);
@@ -136,7 +154,8 @@ async function create(body, user) {
     switching = false;
   }
   await logActivity({ user, action: 'COMPANY_CREATE', entity: 'company', entityId: number, details: { name: v.name } });
-  return { number, name: v.name };
+  justCreated.set(number, original);
+  return { number, name: v.name, credentials };
 }
 
 /**
@@ -204,4 +223,4 @@ async function exclusive(fn) {
 }
 
 module.exports = {
-  createForUser, list, create, switchTo, gate, isSwitching, exclusive };
+  createForUser, list, create, switchTo, gate, isSwitching, exclusive, setFeatures };

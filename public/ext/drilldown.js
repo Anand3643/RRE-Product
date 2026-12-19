@@ -181,7 +181,8 @@
     try {
       const d = await getJson(`/inv/movements?item=${id}&page_size=100`);
       const rows = d.items || [];
-      const name = rows[0] ? rows[0].item : `Item ${id}`;
+      const known = typeof appState !== 'undefined' && (appState.stockItems || []).find((x) => Number(x.id) === Number(id)); // an item with no movement yet
+      const name = rows[0] ? rows[0].item : (known && known.name) || `Item ${id}`;
       const showValue = rows.some((r) => r.amount !== undefined);
       const body = `<table class="w-full border border-slate-300"><thead class="bg-slate-800 text-white"><tr><th class="p-2 text-left">Date</th><th class="p-2 text-left">Voucher</th><th class="p-2 text-left">Warehouse</th><th class="p-2 text-right">In</th><th class="p-2 text-right">Out</th>${showValue ? '<th class="p-2 text-right">Rate</th><th class="p-2 text-right">Amount</th>' : ''}</tr></thead>
         <tbody>${rows.map((r) => `<tr data-drill="voucher:${r.voucher_id}" class="border-t border-slate-200 hover:bg-indigo-50 cursor-pointer"><td class="p-2 font-mono">${esc(day(r.date))}</td><td class="p-2"><span class="font-mono text-indigo-700">${esc(r.number)}</span> <span class="text-slate-500">${esc(r.type)}</span></td><td class="p-2">${esc(r.warehouse || '')}</td><td class="p-2 text-right font-mono">${r.direction === 'IN' ? esc(r.quantity) : ''}</td><td class="p-2 text-right font-mono">${r.direction === 'OUT' ? esc(r.quantity) : ''}</td>${showValue ? `<td class="p-2 text-right font-mono">${r.rate != null ? money(r.rate) : ''}</td><td class="p-2 text-right font-mono">${r.amount != null ? money(r.amount) : ''}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${showValue ? 7 : 5}" class="p-4 text-center text-slate-500">No movements yet: the quantity is the item's opening stock.</td></tr>`}</tbody></table>

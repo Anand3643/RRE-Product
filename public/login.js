@@ -95,7 +95,7 @@
     if (!id || !pw) return err('m-signin', 'Enter your e-mail (or username) and your password.');
     busy('si-go', true);
     try {
-      const j = await api('POST', '/auth/login', { identifier: id, password: pw, login_type: loginType, remember: $('si-rem').checked });
+      const j = await api('POST', '/auth/login', { identifier: id, password: pw, login_type: cfg.company_sign_in ? undefined : loginType, remember: $('si-rem').checked });
       const d = j.data, remember = $('si-rem').checked;
       if (d.must_change_password) { pending = { d, remember, temp: pw }; $('ch-cur').value = pw; $('ch-pw').value = ''; $('ch-pw2').value = ''; show('change', 'ch-pw'); return; }
       saveSession(d, remember); $('si-pw').value = ''; enter(d);
@@ -171,6 +171,32 @@
     finally { busy('su-go', false); }
   });
 
+  // ---------------------------------------------------------------- a company's own sign-in page
+  function companySignIn() {
+    const head = document.querySelector('#v-signin header');
+    head.querySelector('h2').textContent = cfg.company_name || 'Company sign-in';
+    head.querySelector('p').textContent = 'Enter your username and password.';
+    // a plain sign-in: no login types, self-registration or e-mail links (the administrator gives out IDs and passwords)
+    ['seg', 'si-create', 'si-emp-note', 'si-adm-note', 'si-guest', 'si-resend'].forEach((id) => { $(id).hidden = true; $(id).style.display = 'none'; });
+    ['#v-signin [data-go=forgot]', '#v-signin .fine'].forEach((q) => { const el = document.querySelector(q); if (el) el.style.display = 'none'; });
+    $('si-id').closest('label').querySelector('span').textContent = 'Username';
+    $('si-id').placeholder = 'Your username';
+    $('si-id').setAttribute('inputmode', 'text');
+    $('si-id').focus();
+    // someone who does not belong to this company may leave for another one (offered only on the computer RRE Tally runs on)
+    api('GET', '/company-admin/companies').then((j) => {
+      const others = j.data.filter((c) => !c.active);
+      if (!others.length || $('si-company')) return;
+      const box = document.createElement('label'); box.className = 'fld'; box.innerHTML = '<span>Open a different company</span><div class="inp"><select id="si-company" style="width:100%;background:transparent;color:inherit;border:0;font:inherit"></select></div>';
+      $('v-signin').appendChild(box);
+      const sel = $('si-company');
+      sel.add(new Option('Choose a company…', ''));
+      others.forEach((c) => sel.add(new Option(`${c.name} (No. ${c.number})`, c.number)));
+      sel.querySelectorAll('option').forEach((o) => { o.style.color = '#0f1a30'; });
+      sel.onchange = async () => { if (!sel.value) return; try { await api('POST', '/company-admin/open', { number: sel.value }); store.del(SESSION); location.replace('index.html'); } catch (e) { err('m-signin', e.message); } };
+    }).catch(() => { /* another device: it signs in to the company the server has open */ });
+  }
+
   // ---------------------------------------------------------------- start
   async function start() {
     setType(loginType, true);
@@ -212,8 +238,10 @@
         }
       } catch (e) { store.del(SESSION); if (e.code === 'TRIAL_EXPIRED' || e.code === 'TRIAL_REVOKED') { location.replace('trial-expired.html'); return; } }
     } else if (raw) { try { const s = JSON.parse(raw); api('POST', '/auth/logout', {}, s.token).catch(() => {}); } catch (e) { /* ignore */ } store.del(SESSION); }
-    try { const c = await api('GET', '/auth/config'); cfg = c.data; } catch (e) { err('m-signin', e.message); }
+    // a finished free trial: the sign-in page hands over to the page where a license key is entered
+    try { const c = await api('GET', '/auth/config'); cfg = c.data; } catch (e) { if (e.code === 'TRIAL_EXPIRED') return location.replace('trial-expired.html'); err('m-signin', e.message); }
     setType(loginType, true);
+    if (cfg.company_sign_in) companySignIn();
     if (params.get('expired')) err('m-signin', 'Your session ended. Please sign in again.');
     if (cfg.setup_required && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname)) { show('setup', 'su-pw'); return; }
     $('si-guest').classList.toggle('hidden', !cfg.guest_access);

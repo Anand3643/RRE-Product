@@ -447,17 +447,9 @@
     }
   }
 
-  async function noticeRecovery() {
-    try {
-      const d = await call('');
-      if (d && d.available && d.recovery) open();
-    } catch (e) { /* not signed in yet, or not an administrator */ }
-  }
-
   function init() {
     inject(); injectLazy();
     new MutationObserver(() => { inject(); injectLazy(); }).observe(document.body, { childList: true, subtree: true });
-    setTimeout(noticeRecovery, 1500);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   /** Opens the screen on the restore preview of one file (Data > Migrate hands its checked copy over here). */

@@ -1438,7 +1438,8 @@ function ledgerOptionList(list, selectedId) {
 // the item list of a Sales / Purchase line: every stock item, then the way to create a new one without leaving the voucher
 const NEW_ITEM_VALUE = '__new__';
 function itemSelectOptions() {
-  return appState.stockItems.map((i) => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('') + `<option value="${NEW_ITEM_VALUE}">+ Create New Stock Item</option>`;
+  // with no stock items yet, "+ Create New Stock Item" must not be the selected option: a list refresh would then open the window by itself
+  return (appState.stockItems.length ? '' : '<option value="">Select stock item</option>') + appState.stockItems.map((i) => `<option value="${i.id}" data-rate="${i.standard_price || i.standard_cost || 0}">${escapeHtml(i.name)}</option>`).join('') + `<option value="${NEW_ITEM_VALUE}">+ Create New Stock Item</option>`;
 }
 // opens the stock item window over the voucher; when it is saved the new item is put on that line (or on a new line)
 function createStockItemForVoucher(selectEl) {
@@ -1485,7 +1486,7 @@ function refreshVoucherSelects() {
   if (party) { const had = party.value; refill(party, ledgerOptionList(partyLedgers(appState.currentVoucherType))); if (!had) handlePartyChange(); }
   document.querySelectorAll('#voucher-entries-tbody .entry-ledger').forEach((s) => refill(s, ledgerOptionList(appState.ledgers, s.value)));
   ['c-from', 'c-to'].forEach((id) => { const s = document.getElementById(id); if (s && contraPanelActive()) refill(s, contraOptions(s.value)); });
-  document.querySelectorAll('#invoice-items-tbody .item-select').forEach((s) => { const empty = !s.value || s.value === NEW_ITEM_VALUE; refill(s, itemSelectOptions()); if (empty && s.value) updateRowItemRate(s); });
+  document.querySelectorAll('#invoice-items-tbody .item-select').forEach((s) => { const empty = !s.value || s.value === NEW_ITEM_VALUE; refill(s, itemSelectOptions()); if (empty && s.value && s.value !== NEW_ITEM_VALUE) updateRowItemRate(s); });
 }
 
 // a ledger created from the voucher screen goes straight into the list the person was on
@@ -2010,6 +2011,7 @@ async function saveVoucherNow(e) {
     if (tax.parts.some(p => p.amount < 0)) { alert('Tax amounts cannot be negative.'); return; }
     const gstCheck = window.RREInvGST.warnings(tax);
     if (gstCheck.block) { alert(gstCheck.block); return; }
+    if ([...itemRows].some((r) => !parseInt(r.querySelector('.item-select').value, 10))) { alert('Choose a stock item on every line of the invoice.'); return; }
     if (gstCheck.ask.length && !confirm(`${gstCheck.ask.join('\n')}\n\nSave the invoice like this?`)) return;
     itemRows.forEach((r, i) => {
       const lineTax = window.RREInvGST.lineTax(r);
@@ -2394,7 +2396,8 @@ function renderDaybook() {
   if (!tbody) return;
   const detailed = !(document.getElementById('daybook-detailed') && !document.getElementById('daybook-detailed').checked);
   const s = daybookState.summary, vrows = daybookState.rows, canEdit = daybookCanEdit();
-  const rows = daybookMerged(vrows, daybookState.openings, vrows.length >= daybookState.total);
+  const dbx = window.RREDayBook, merged = daybookMerged(vrows, daybookState.openings, vrows.length >= daybookState.total);
+  const rows = dbx ? dbx.apply(merged) : merged;
   const ob = s && s.openings;
   const sumEl = document.getElementById('daybook-summary');
   if (sumEl) sumEl.innerHTML = s ? `<span><b>${s.vouchers}</b> voucher(s)</span><span>Total Dr <b class="font-mono">${formatCurrency(s.total_debit)}</b></span><span>Total Cr <b class="font-mono">${formatCurrency(s.total_credit)}</b></span>`
@@ -2405,6 +2408,7 @@ function renderDaybook() {
   let html = '';
   if (s && s.ledger) html += `<tr class="bg-amber-50 font-bold"><td colspan="5" class="p-2 text-right text-slate-700">Opening balance of ${escapeHtml(s.ledger.name)}</td><td class="p-2 text-right font-mono">${s.ledger.opening > 0 ? formatCurrency(s.ledger.opening) : ''}</td><td class="p-2 text-right font-mono">${s.ledger.opening < 0 ? formatCurrency(-s.ledger.opening) : ''}</td><td colspan="2"></td></tr>`;
   let day = null, dayDr = 0, dayCr = 0;
+  if (dbx && dbx.columnar(rows, tbody)) { dbx.after(rows); return; }
   const dayTotal = () => (day === null ? '' : `<tr class="bg-slate-50 text-slate-700 font-bold db-daytotal"><td colspan="5" class="p-2 text-right">Total for ${formatDateDisplay(day)}</td><td class="p-2 text-right font-mono">${formatCurrency(dayDr)}</td><td class="p-2 text-right font-mono">${formatCurrency(dayCr)}</td><td colspan="2"></td></tr>`);
   for (const v of rows) {
     if (v.date !== day) { html += dayTotal(); day = v.date; dayDr = 0; dayCr = 0; }
@@ -2433,7 +2437,7 @@ function renderDaybook() {
     const deleteButton = daybookCanDelete() ? ` <button type="button" class="db-delete px-1.5 py-0.5 rounded border border-red-300 text-[10px] font-bold text-white bg-red-600 hover:bg-red-700" title="Delete this voucher (Delete key on the selected row)" onclick="event.stopPropagation(); confirmDeleteVoucher(${Number(v.id)})">Delete</button>` : '';
     html += `<tr data-vid="${v.id}" data-drill="voucher:${Number(v.id)}" class="hover:bg-slate-50 cursor-pointer">
         <td class="p-2 text-center font-mono text-slate-600">${formatDateDisplay(v.date)}</td>
-        <td class="p-2 font-mono font-bold text-blue-700">${escapeHtml(v.voucher_no)}</td>
+        <td class="p-2 font-mono font-bold text-blue-700">${escapeHtml(v.voucher_no)}${Number(v.altered) ? ' <span class="db-altered px-1 rounded bg-amber-100 text-amber-800 text-[9px]">Altered</span>' : ''}</td>
         <td class="p-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${getVoucherBadgeColor(v.voucher_type)}">${escapeHtml(v.voucher_type)}</span>${v.payment_mode ? `<div class="text-[9px] text-slate-500 mt-0.5">${escapeHtml(v.payment_mode)}</div>` : ''}</td>
         <td class="p-2 text-slate-800 font-medium">${escapeHtml(v.party_name || (lines[0] && lines[0].ledger_name) || '-')}</td>
         <td class="p-2 text-slate-500">${detailed ? '' : lines.map((e) => escapeHtml(e.ledger_name)).join(', ')}</td>
@@ -2452,6 +2456,7 @@ function renderDaybook() {
   if (s && s.ledger && vrows.length >= daybookState.total) html +=`<tr class="bg-amber-50 font-bold"><td colspan="5" class="p-2 text-right text-slate-700">Closing balance of ${escapeHtml(s.ledger.name)}</td><td class="p-2 text-right font-mono">${s.ledger.closing > 0 ? formatCurrency(s.ledger.closing) : ''}</td><td class="p-2 text-right font-mono">${s.ledger.closing < 0 ? formatCurrency(-s.ledger.closing) : ''}</td><td colspan="2"></td></tr>`;
   if (vrows.length < daybookState.total) html += `<tr class="daybook-more"><td colspan="9" class="p-2.5 text-center"><button type="button" class="px-3 py-1.5 rounded border border-slate-300 font-bold text-slate-700 hover:bg-slate-100" onclick="loadDaybook(true)">Load more (${daybookState.total - vrows.length} older)</button></td></tr>`;
   tbody.innerHTML = html;
+  if (dbx) dbx.after(rows);
 }
 // every voucher of the current filter (not only the loaded page), for export / print
 async function daybookAll() {
@@ -2982,6 +2987,21 @@ async function openLedgerForAlter(id) {
 }
 window.openLedgerForAlter = openLedgerForAlter;
 
+async function handleSaveCostCentre(e) {
+  e.preventDefault();
+  const form = e.target, input = document.getElementById('m-cc-name');
+  const name = input.value.trim();
+  if (!name) { input.focus(); return; }
+  if ((appState.costCentres || []).some((c) => String(c.name).toLowerCase() === name.toLowerCase())) { alert(`A cost centre named '${name}' already exists.`); return; }
+  try {
+    const j = await (await fetch(`${API_BASE}/masters/cost-centres`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })).json();
+    if (!j.success) { alert(`Not saved: ${j.error}`); return; }
+    form.reset(); closeModal('createCostCentreModal'); alert(j.message);
+    await loadMasters();
+  } catch (err) { alert(`Failed to save the cost centre: ${err.message}`); }
+}
+window.handleSaveCostCentre = handleSaveCostCentre;
+
 let savingLedger = false;
 async function handleSaveLedger(e) {
   e.preventDefault();
@@ -3118,112 +3138,12 @@ const GOTO_REGISTRY = [
   { title: 'Company Features (F11)', category: 'Configure', action: () => openF11FeaturesModal(), hotkey: 'F11' },
   { title: 'System Configuration (F12)', category: 'Configure', action: () => openF12ConfigModal(), hotkey: 'F12' },
   { title: 'Banking Utilities', category: 'Banking', action: () => openBankingUtilitiesModal(), hotkey: 'N' },
-  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Users & Passwords (Security)', category: 'Security', action: () => openUserManagement(), hotkey: 'Alt+K' }] : []),
+  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Users & Passwords (Security)', category: 'Security', action: () => openUserManagement(), hotkey: '' }] : []),
   { title: 'Display Color Themes', category: 'Display', action: () => openThemeSelectorModal(), hotkey: 'Alt+T' },
   { title: 'Calculator', category: 'Utilities', action: () => toggleCalculator(), hotkey: 'Ctrl+N' }
 ];
 
-let goToSelectedIndex = 0;
-let filteredGoToList = [];
-
-function openGoToModal() {
-  openModal('goToModal');
-  const input = document.getElementById('goto-search-input');
-  if (input) {
-    input.value = '';
-    setTimeout(() => input.focus(), 60);
-  }
-  handleGoToSearch();
-}
-
-function handleGoToSearch() {
-  const query = (document.getElementById('goto-search-input')?.value || '').trim().toLowerCase();
-  if (!query) {
-    filteredGoToList = [...GOTO_REGISTRY];
-  } else {
-    filteredGoToList = GOTO_REGISTRY.filter(item =>
-      item.title.toLowerCase().includes(query) ||
-      item.category.toLowerCase().includes(query) ||
-      (item.hotkey && item.hotkey.toLowerCase().includes(query))
-    );
-  }
-  goToSelectedIndex = 0;
-  renderGoToResults();
-}
-
-function renderGoToResults() {
-  const listEl = document.getElementById('goto-results-list');
-  const countEl = document.getElementById('goto-results-count');
-  if (!listEl) return;
-
-  if (countEl) countEl.textContent = `${filteredGoToList.length} item${filteredGoToList.length === 1 ? '' : 's'}`;
-
-  if (filteredGoToList.length === 0) {
-    listEl.innerHTML = `
-      <div class="p-6 text-center text-slate-400">
-        <i data-lucide="search-x" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
-        <div class="font-bold">No matching reports or vouchers found</div>
-        <div class="text-[11px] mt-1">Try searching "Balance Sheet", "Sales", "GST", or "Ledger"</div>
-      </div>
-    `;
-    if (window.lucide) window.lucide.createIcons();
-    return;
-  }
-
-  listEl.innerHTML = filteredGoToList.map((item, idx) => `
-    <div onclick="handleGoToSelect(${idx})"
-         class="goto-item ${idx === goToSelectedIndex ? 'active' : ''}">
-      <div class="flex items-center space-x-2">
-        <span class="w-2 h-2 rounded-full ${idx === goToSelectedIndex ? 'bg-amber-300' : 'bg-slate-300'}"></span>
-        <span class="font-bold">${item.title}</span>
-        <span class="goto-category text-[10px] px-1.5 py-0.2 rounded font-mono bg-slate-100 text-slate-600 border border-slate-200">${item.category}</span>
-      </div>
-      <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100/80 text-slate-700 font-bold border border-slate-300/80">${item.hotkey || 'Enter'}</span>
-    </div>
-  `).join('');
-}
-
-function handleGoToKey(e) {
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    if (filteredGoToList.length > 0) {
-      goToSelectedIndex = (goToSelectedIndex + 1) % filteredGoToList.length;
-      renderGoToResults();
-      scrollActiveGoToIntoView();
-    }
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    if (filteredGoToList.length > 0) {
-      goToSelectedIndex = (goToSelectedIndex - 1 + filteredGoToList.length) % filteredGoToList.length;
-      renderGoToResults();
-      scrollActiveGoToIntoView();
-    }
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    if (filteredGoToList[goToSelectedIndex]) {
-      handleGoToSelect(goToSelectedIndex);
-    }
-  } else if (e.key === 'Escape') {
-    e.preventDefault();
-    closeModal('goToModal');
-  }
-}
-
-function scrollActiveGoToIntoView() {
-  const activeEl = document.querySelector('.goto-item.active');
-  if (activeEl) {
-    activeEl.scrollIntoView({ block: 'nearest' });
-  }
-}
-
-function handleGoToSelect(index) {
-  const item = filteredGoToList[index];
-  closeModal('goToModal');
-  if (item && typeof item.action === 'function') {
-    item.action();
-  }
-}
-
+// Go To (Alt+G): the list and its search are in ext/goto.js
 function openMasterCreateModal() { openModal('masterCreateModal'); }
 function openMasterAlterModal() { openModal('masterAlterModal'); }
 function openBankingUtilitiesModal() { openModal('bankingUtilitiesModal'); }
@@ -3602,7 +3522,7 @@ function toggleAiCopilot(forceOpen = null) {
   } else if (forceOpen === false) {
     aiState.isCopilotOpen = false;
   } else {
-    aiState.isCopilotOpen = !aiState.isCopilotOpen;
+    aiState.isCopilotOpen = drawer.classList.contains('hidden'); // by what is on the screen: it can be closed by other means
   }
 
   if (aiState.isCopilotOpen) {
@@ -3880,7 +3800,7 @@ function toggleAiWorkspaceView() {
   const gwView = document.getElementById('view-gateway');
   const label = document.getElementById('ai-view-toggle-text');
 
-  aiState.isWorkspaceActive = !aiState.isWorkspaceActive;
+  aiState.isWorkspaceActive = appState.currentView !== 'view-ai-workspace'; // by what is on the screen: it can be left by other means
 
   if (aiState.isWorkspaceActive) {
     if (gwView) gwView.classList.add('hidden');
@@ -4025,7 +3945,7 @@ async function handleAiWorkspaceSubmit(e) {
   if (e) e.preventDefault();
   const input = document.getElementById('ai-ws-prompt-input');
   const prompt = (input?.value || '').trim();
-  if (!prompt) return;
+  if (!prompt) { if (input) input.focus(); return; }
 
   const btn = document.getElementById('btn-ai-ws-submit');
   if (btn && btn.disabled) return; // one at a time
@@ -4076,7 +3996,7 @@ const OMNI_COMMANDS = [
   { title: 'AI Executive Workspace', category: 'AI', hotkey: '⚡', action: () => toggleAiWorkspaceView() },
   { title: 'Parse Invoice / Bill Document', category: 'AI', hotkey: '🧾', action: () => openAiDocParserModal() },
   { title: 'Upload / Import Documents (PDF, Excel, CSV, Scan)', category: 'Utilities', hotkey: '📤', action: () => window.openDocImport && window.openDocImport() },
-  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Security Control & User Management', category: 'System', hotkey: 'Alt+K', action: () => (window.openUserManagement || openUserManagement)() }] : []),
+  ...(window.__RRE_AUTH_ENABLED === true ? [{ title: 'Security Control & User Management', category: 'System', hotkey: '', action: () => (window.openUserManagement || openUserManagement)() }] : []),
   { title: 'Change Theme Palette', category: 'System', hotkey: 'Alt+T', action: () => openThemeSelectorModal() },
   { title: 'Change Current Date', category: 'System', hotkey: 'F2', action: () => openChangeDateModal() }
 ];

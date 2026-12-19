@@ -148,10 +148,10 @@ async function main() {
   assert(await has('/Restore this backup/', '#cb-flow'), 'and shows what is in it before anything is added');
   await click('#cb-cancel', 300);
   await click('#cb-close', 300);
-  await menu('Data'); await choose('Split (year-end closing)', 1500);
+  await menu('Data'); await choose('Split', 300); await act("[...document.querySelectorAll('#rre-topmenu-fly .tm-item')].find((b) => b.textContent.startsWith('Split Data')).click()", 1500);
   assert(await visible('#ye-check'), 'Split opens year-end closing');
   await act("closeModal('dataMenuModal')", 400);
-  await menu('Data'); await choose('Configuration (automatic backup)', 1500);
+  await menu('Data'); await choose('Configuration', 1500);
   assert(await isOpen() && await ev("document.getElementById('cb-auto').open"), 'Configuration opens the automatic backup settings');
   await act("document.getElementById('cb-auto').open = false", 100);
   await click('#cb-close', 300);
@@ -168,11 +168,11 @@ async function main() {
   await act('window.__printed = 0, window.print = () => { window.__printed++; }', 100);
   await menu('Print'); await choose('Current', 400);
   assert(await ev('window.__printed === 1'), 'Print > Current prints');
-  await menu('Help'); await choose('Help and shortcuts', 900);
-  assert(await ev("!document.getElementById('helpMenuModal').classList.contains('hidden')"), 'F1: Help > Help and shortcuts opens help');
+  await menu('Help'); await choose('RRE Tally Help', 900);
+  assert(await ev("!document.getElementById('helpMenuModal').classList.contains('hidden')"), 'F1: Help > RRE Tally Help opens help');
   await act("closeModal('helpMenuModal')", 400);
-  await menu('Company'); await choose('Select or create company', 900);
-  assert(await ev("!document.getElementById('companiesModal').classList.contains('hidden')"), 'Company > Select or create company opens Companies');
+  await menu('Company'); await choose('Select', 900);
+  assert(await ev("!document.getElementById('companiesModal').classList.contains('hidden')"), 'Company > Select opens Companies');
   await act("document.getElementById('companiesModal').classList.add('hidden')", 300);
   for (const b of (await api('GET', '/api/backup/company')).json.data.backups) await api('POST', '/api/backup/company/delete', { id: b.id, confirm: true }); // the Repair above took one
   await act('window.RREBackup.open()', 1500);
@@ -284,7 +284,9 @@ async function main() {
   cat.recovery = { at: new Date().toISOString(), last_seen: new Date().toISOString(), companies: [{ number: '100000', name: 'UI Test Traders', ok: true }] };
   fs.writeFileSync(cf, JSON.stringify(cat));
   await load();
-  assert(await until("(() => { const m = document.getElementById('companyBackupModal'); return !!m && !m.classList.contains('hidden'); })()"), 'After an unclean shutdown the screen opens with a notice');
+  await wait(2500);
+  assert(!(await isOpen()), 'After an unclean shutdown nothing pops up at start-up');
+  await act('window.RREBackup.open()', 900);
   assert(await has('/was not closed properly/', '#cb-recovery'), 'It says the program was not closed properly');
   const rec = await text('#cb-recovery');
   assert(/Everything that had been saved is here/.test(rec) && /had not been saved cannot be recovered/.test(rec), 'and separates what was saved from what was not', rec);

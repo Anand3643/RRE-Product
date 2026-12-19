@@ -78,6 +78,7 @@ function checkServer(info) {
       let body = '';
       res.on('data', (c) => (body += c));
       res.on('end', () => {
+        if (res.statusCode === 401) return resolve(null); // the company asks for sign-in: the server is answering
         try { const j = JSON.parse(body); if (j && (j.code === 'AUTH_REQUIRED' || j.code === 'TRIAL_EXPIRED')) return resolve(null); /* the server answered (sign-in is enforced, or the trial demo is over): the screen itself shows the sign-in / the 'free trial is over' popup */ /* sign-in is enforced: the server answered, the books are read after sign-in */ resolve(j.success && j.data.length ? null : j.error || 'The account groups are empty.'); } catch (e) { resolve(`Unexpected answer (${res.statusCode}) from the local server.`); }
       });
     });
@@ -231,7 +232,7 @@ async function createWindow() {
           click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openAlterCompany ? window.openAlterCompany() : window.openModal("alterCompanyModal")')
         },
         ...(process.env.RRE_ENFORCE_AUTH === '1' ? [{
-          label: 'Users and Passwords (Alt+K)',
+          label: 'Users and Passwords',
           accelerator: 'Alt+K',
           click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openUserManagement && window.openUserManagement()')
         }] : []),
@@ -282,7 +283,7 @@ async function createWindow() {
         { type: 'separator' },
         { label: 'Quotations & Follow-ups (E)', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openQuotations && window.openQuotations()') },
         { label: 'New Quotation (Alt+N)', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openQuotationEditor && window.openQuotationEditor()') },
-        { label: 'Report Center â€” PDF / CSV (G)', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openReportCenter && window.openReportCenter()') }
+        { label: 'Report Center — PDF / CSV (G)', click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openReportCenter && window.openReportCenter()') }
       ]
     },
     {
@@ -318,12 +319,8 @@ async function createWindow() {
       submenu: [
         { label: remoteUrl ? 'Connected to ' + remoteUrl : localFallback ? 'This computer only (server not reachable)' : 'Books on this computer only', enabled: false },
         { type: 'separator' },
-        { label: 'Connect to a serverâ€¦', click: () => openConnectWindow(false) },
-        { label: 'Use this computer only', enabled: !!(remoteUrl || connection.readServerUrl(logDir)), click: async () => {
-          const { response } = await dialog.showMessageBox(mainWindow, { type: 'question', buttons: ['Use this computer', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
-            message: 'Stop using the server and open the books kept on this computer?', detail: 'Nothing on the server is changed. RRE restarts.' });
-          if (response === 0) { connection.saveServerUrl(logDir, null); app.relaunch(); app.exit(0); }
-        } }
+        { label: 'Connect to a server…', click: () => openConnectWindow(false) },
+        { label: 'Use this computer only', enabled: !!(remoteUrl || connection.readServerUrl(logDir)), click: () => useThisComputerOnly() }
       ]
     },
     {
@@ -342,7 +339,7 @@ async function createWindow() {
             dialog.showMessageBox(mainWindow, {
               type: 'info',
               title: 'About RRE Entries',
-              message: 'RRE Entries (V5 Edition) â€” Enterprise Suite',
+              message: 'RRE Entries (V5 Edition) — Enterprise Suite',
               detail: 'RRE Entries (V5 Edition)\n' + (remoteUrl ? 'Mode: connected to ' + remoteUrl + '\nData Storage: the server\'s central database' : 'Mode: this computer (works offline)\nData Storage: Local PC SQLite (company.db)') + '\nCompany No: 100000 | Tamil Nadu (33)\nXML Data Sync Port: 9000 (Open Interoperability)\nFull double-entry integrity & Indian GST statutory compliance.\n\nLegal Notice: Tally, TallyPrime, and Tally.ERP 9 are registered trademarks of Tally Solutions Pvt. Ltd. RRE Entries is an independent product developed by RRE and is not affiliated with or endorsed by Tally Solutions Pvt. Ltd.'
             });
           }
@@ -368,10 +365,15 @@ async function createWindow() {
   Menu.setApplicationMenu(menu);
 
   const targetUrl = remoteUrl || (serverInfo.pipe ? require('./desktop/pipeBridge').ORIGIN : `http://${serverInfo.host}:${serverInfo.port}`);
-  mainWindow.setTitle(remoteUrl ? `RRE Entries â€” ${new URL(remoteUrl).host}` : localFallback ? 'RRE Entries â€” this computer only (server not reachable)' : 'RRE Entries');
+  mainWindow.setTitle(remoteUrl ? `RRE Entries — ${new URL(remoteUrl).host}` : localFallback ? 'RRE Entries — this computer only (server not reachable)' : 'RRE Entries');
   const sameOrigin = (u) => { try { return new URL(u).origin === new URL(targetUrl).origin; } catch (e) { return false; } };
   mainWindow.webContents.on('will-navigate', (e, u) => { if (!sameOrigin(u) && !u.startsWith('file:')) { e.preventDefault(); shell.openExternal(u); } });
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => { if (sameOrigin(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Company menu > Connect / Disconnect / Browser Access: native windows, so the page itself gets no new powers
+    if (sameOrigin(url) && url.endsWith('#rre-connect')) { openConnectWindow(false); return { action: 'deny' }; }
+    if (sameOrigin(url) && url.endsWith('#rre-disconnect')) { useThisComputerOnly(); return { action: 'deny' }; }
+    if (sameOrigin(url) && url.endsWith('#rre-browser')) { shell.openExternal(url.split('#')[0]); return { action: 'deny' }; }
+    if (sameOrigin(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
   let loadRetries = 0;
 
   // Auto-retry UI load on slow initial cold boot (up to 4 retries, then fallback to local file)
@@ -416,6 +418,14 @@ async function createWindow() {
     logDesktop('[Electron] mainWindow closed.');
     mainWindow = null;
   });
+}
+
+async function useThisComputerOnly() {
+  const saved = !!(remoteUrl || connection.readServerUrl(logDir));
+  const { response } = await dialog.showMessageBox(mainWindow, saved
+    ? { type: 'question', buttons: ['Use this computer', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true, message: 'Stop using the server and open the books kept on this computer?', detail: 'Nothing on the server is changed. RRE restarts.' }
+    : { type: 'info', buttons: ['OK'], message: 'Not connected to a server.', detail: 'The books on this computer are open.' });
+  if (saved && response === 0) { connection.saveServerUrl(logDir, null); app.relaunch(); app.exit(0); }
 }
 
 let connectWindow = null;
@@ -473,7 +483,7 @@ if (!gotTheLock) {
         logDesktop('[Electron] Server not reachable: ' + r.error);
         const { response } = await dialog.showMessageBox({ type: 'warning', title: 'Server not reachable', message: 'RRE cannot reach your server.',
           detail: r.error + '\n\nRetry, choose another server, or open the books kept on THIS computer for now (they are separate from the server\'s).',
-          buttons: ['Retry', 'Change serverâ€¦', 'Use this computer for now', 'Quit'], defaultId: 0, cancelId: 3, noLink: true });
+          buttons: ['Retry', 'Change server…', 'Use this computer for now', 'Quit'], defaultId: 0, cancelId: 3, noLink: true });
         if (response === 0) continue;
         if (response === 1) { await openConnectWindow(true); return; }
         if (response === 2) { localFallback = true; break; }

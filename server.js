@@ -137,7 +137,7 @@ app.use(express.json({ limit: '10mb' })); // GSTR-2B / bank statement uploads ex
 // Trial Demo edition only (RRE_DEMO_TRIAL=1): 48-hour demo without sign-in, then every API route is closed until a license key is entered
 if (require('./core/demoTrial').enabled) { const demo = require('./core/demoTrial'); demo.start(); app.use('/api/demo', demo.router()); app.use(demo.gate); }
 app.use(express.urlencoded({ extended: true }));
-app.get('/login.html', (req, res, next) => (process.env.RRE_ENFORCE_AUTH === '1' ? next() : res.redirect('/')));
+app.get('/login.html', (req, res, next) => (require('./core/companyLogin').required() ? next() : res.redirect('/')));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(logger.requestMiddleware);
 app.use(companies.gate); // briefly refuses /api calls while the database is swapped during a company switch
@@ -622,6 +622,7 @@ app.use('/api/backup/company', require('./modules/backup/companyBackupApi')); //
 app.use('/api/currency', require('./modules/currency/currencyApi')); // countries, currencies, exchange rates
 app.use('/api/vat', require('./modules/vat/vatApi')); // UAE VAT invoices and return figures
 app.use('/api/companies', companiesRouter); // new: list / create / switch companies
+app.use('/api/company-admin', require('./modules/companies/companyAdminApi'));
 app.use('/api/ocr', ocrRouter); // new: offline invoice scanning (OCR) -> reviewed draft
 app.use('/api/insights', insightsRouter); // new: assistant, forecasts, trends, health score, daily summary
 app.use('/api/tracking', trackingRouter); // new: batch / expiry / serial tracking, barcode lookup

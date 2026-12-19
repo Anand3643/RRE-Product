@@ -98,6 +98,7 @@ function sweep() {
   for (const uid of gone) if (![...state.sessions.values()].some((x) => x.userId === uid)) for (const f of state.revokeHooks) { try { f(uid, 'expired'); } catch (e) { /* best effort */ } } // other modules (inventory) end their session too
 }
 async function preload() {
+  await require('./companyLogin').load(); // whether this company asks for sign-in, and its own roles
   if (!sweeper) { sweeper = setInterval(sweep, 60000); if (sweeper.unref) sweeper.unref(); }
   state.company = String(db.getCompanyNumber());
   state.sessions.clear(); state.users.clear();
@@ -213,7 +214,7 @@ async function authenticate(identifier, password, meta = {}, { loginType = null,
   if (user.status !== 'Active') { await audit('AUTH_LOGIN_BLOCKED', { user, ip: meta.ip, details: { reason: 'inactive' } }); return { success: false, error: 'This account is deactivated. Contact your administrator.' }; }
   const tb = require('./trial').gate(user.id); // free trial over (or revoked): nothing opens until a license is activated; the data is kept
   if (tb) { await audit('AUTH_LOGIN_BLOCKED', { user, ip: meta.ip, details: { reason: tb.code.toLowerCase() } }); return { success: false, code: tb.code, error: 'Your Free Trial Has Expired!', trial: { state: tb.state, expiry: tb.expiry } }; }
-  if (loginType != null && TYPE_OF[user.role] !== lc(loginType)) { await audit('AUTH_LOGIN_TYPE_MISMATCH', { user, ip: meta.ip, details: { chosen: String(loginType).slice(0, 20) } }); return generic; }
+  if (loginType != null && (TYPE_OF[user.role] || 'employee') !== lc(loginType)) { await audit('AUTH_LOGIN_TYPE_MISMATCH', { user, ip: meta.ip, details: { chosen: String(loginType).slice(0, 20) } }); return generic; }
   if (v.needsMigration || needsRehash(user.password)) { try { await run('UPDATE users SET password = ? WHERE id = ?', [hashPassword(p), user.id]); } catch (e) { /* the old hash keeps working */ } }
   return issueLogin(user, meta, { remember });
 }
@@ -411,7 +412,10 @@ function resendVerification(email, meta = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------------- administrators: users
-const adminRoleOk = (role) => ['Owner', ...EMPLOYEE_ROLES, 'Customer'].includes(role);
+const builtInRole = (role) => ['Owner', ...EMPLOYEE_ROLES, 'Customer'].includes(role);
+const adminRoleOk = async (role) => builtInRole(role) || Object.prototype.hasOwnProperty.call(await require('./companyLogin').roles(), role);
+// someone who was only granted user management may not touch a company administrator
+const guardAdmin = (u, actor) => { if (u.role === 'Owner' && actor && actor.role !== 'Owner') throw bad('Only a company administrator can change an administrator\'s account.', 403); };
 async function ownerCount(exceptId = null) { return (await get("SELECT COUNT(*) c FROM users WHERE role = 'Owner' AND status = 'Active' AND (? IS NULL OR id <> ?)", [exceptId, exceptId])).c; }
 async function uniqueEmail(email, exceptId = null) {
   if (await get('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND (? IS NULL OR id <> ?)', [email, exceptId, exceptId])) throw bad('That e-mail address already belongs to another account.', 409);
@@ -438,7 +442,11 @@ async function listUsers(q = {}) {
 
 async function createUser(b = {}, actor) {
   const role = String(b.role || (b.login_type === 'customer' ? 'Customer' : b.login_type === 'admin' ? 'Owner' : 'Data Entry')).trim();
-  if (!adminRoleOk(role)) throw bad(`Role must be one of: Owner, ${EMPLOYEE_ROLES.join(', ')}, Customer.`);
+  if (!(await adminRoleOk(role))) throw bad(`Role must be one of: Owner, ${EMPLOYEE_ROLES.join(', ')}, Customer, or a custom role.`);
+  if (role !== 'Customer') {
+    const limit = await require('./companyLogin').userLimit();
+    if ((await get("SELECT COUNT(*) c FROM users WHERE role NOT IN ('Guest', 'Customer')")).c >= limit) throw bad(`This company's limit of ${limit} users is reached. Raise it in Company > Admin Dashboard, or remove a user.`, 409);
+  }
   if (role === 'Owner' && !(actor && actor.role === 'Owner')) throw bad('Only an administrator can create another administrator.', 403);
   const name = String(b.full_name || '').trim().slice(0, 80); if (name.length < 2) throw bad('Enter the person\'s name.');
   const email = lc(b.email), hasTemp = !!String(b.password || '').trim();
@@ -457,8 +465,10 @@ async function createUser(b = {}, actor) {
   else if (!mailer.isConfigured()) throw bad('E-mail is not set up on this computer, so the invitation link cannot be sent. Enter a temporary password instead (the person must change it at first sign-in), or set up e-mail (see .env.example).', 409, 'MAIL_NOT_CONFIGURED');
   const modules = role === 'Customer' || role === 'Owner' ? null : cleanModules(b.modules);
   const extraJson = role === 'Customer' || role === 'Owner' || !Array.isArray(b.extras) ? null : JSON.stringify(b.extras.filter((k) => EXTRAS.some((x) => x.key === k)));
-  const r = await run(`INSERT INTO users (username, password, full_name, role, email, phone, status, allow_backdated_entries, must_change_password, party_id, module_access, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-    [username, hashPassword(temp || crypto.randomBytes(24).toString('hex')), name, role, email, String(b.phone || '').trim().slice(0, 30), temp ? 'Active' : 'Invited', b.allow_backdated_entries ? 1 : 0, party ? party.id : null, modules === undefined ? null : modules, actor ? actor.userId : null]);
+  const r = await run(`INSERT INTO users (username, password, full_name, role, email, phone, status, allow_backdated_entries, must_change_password, party_id, module_access, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [username, hashPassword(temp || crypto.randomBytes(24).toString('hex')), name, role, email, String(b.phone || '').trim().slice(0, 30), temp ? 'Active' : 'Invited', b.allow_backdated_entries ? 1 : 0,
+      // in a company's own sign-in the administrator hands out the ID and password, and they are used as given
+      temp && require('./companyLogin').isolated() ? 0 : 1, party ? party.id : null, modules === undefined ? null : modules, actor ? actor.userId : null]);
   if (extraJson) await run('UPDATE users SET extra_access = ? WHERE id = ?', [extraJson, r.lastID]);
   await refreshUser(r.lastID);
   const created = await get('SELECT * FROM users WHERE id = ?', [r.lastID]);
@@ -470,6 +480,7 @@ async function createUser(b = {}, actor) {
 
 async function updateUser(id, b = {}, actor) {
   const u = await get('SELECT * FROM users WHERE id = ?', [id]); if (!u) throw bad('User not found.', 404);
+  guardAdmin(u, actor);
   const sets = [], p = []; let revoke = null;
   const set = (col, val) => { sets.push(`${col} = ?`); p.push(val); };
   if (b.full_name !== undefined) { const n = String(b.full_name).trim().slice(0, 80); if (n.length < 2) throw bad('Enter the person\'s name.'); set('full_name', n); }
@@ -477,7 +488,7 @@ async function updateUser(id, b = {}, actor) {
   if (b.allow_backdated_entries !== undefined && b.allow_backdated_entries !== null) set('allow_backdated_entries', b.allow_backdated_entries ? 1 : 0);
   if (b.email !== undefined && lc(b.email) !== lc(u.email)) { const e = lc(b.email); if (!EMAIL.test(e)) throw bad('Enter a valid e-mail address.'); await uniqueEmail(e, id); set('email', e); revoke = 'email_changed'; }
   if (b.role !== undefined && b.role !== u.role) {
-    if (!adminRoleOk(b.role)) throw bad('That role is not available.');
+    if (!(await adminRoleOk(b.role))) throw bad('That role is not available.');
     if (actor && actor.userId === id) throw bad('You cannot change your own role.', 400);
     if (u.role === 'Owner' && (await ownerCount(id)) < 1) throw bad('There must always be one active administrator.', 409);
     if ((b.role === 'Customer') !== (u.role === 'Customer')) throw bad('A customer login cannot become a staff account, or the other way round. Create a separate account.', 400);
@@ -498,6 +509,24 @@ async function updateUser(id, b = {}, actor) {
   changed(id);
   await audit('AUTH_USER_UPDATE', { userId: actor && actor.userId, username: actor && actor.username, role: actor && actor.role, details: { user: u.username, fields: Object.keys(b).filter((k) => k !== 'password') } });
   return (await listUsers({})).find((x) => x.id === id);
+}
+
+/** Removes an account. The books keep who did what by name in the audit log; an account with records that cannot be removed is deactivated instead. */
+async function deleteUser(id, actor) {
+  const u = await get('SELECT * FROM users WHERE id = ?', [id]); if (!u || u.role === 'Guest') throw bad('User not found.', 404);
+  guardAdmin(u, actor);
+  if (actor && actor.userId === id) throw bad('You cannot delete your own account.', 400);
+  if (u.role === 'Owner' && u.status === 'Active' && (await ownerCount(id)) < 1) throw bad('This is the last active company administrator. Make another user an administrator first.', 409);
+  await revokeUserSessions(id, 'deleted');
+  try {
+    await run('DELETE FROM password_resets WHERE user_id = ?', [id]);
+    await run('DELETE FROM auth_sessions WHERE user_id = ?', [id]);
+    await run('DELETE FROM users WHERE id = ?', [id]);
+  } catch (e) { throw bad('This account has records attached to it and cannot be removed. Deactivate it instead.', 409); }
+  state.users.delete(id);
+  changed(id);
+  await audit('AUTH_USER_DELETE', { userId: actor && actor.userId, username: actor && actor.username, role: actor && actor.role, details: { deleted: u.username, role: u.role } });
+  return { deleted: u.username };
 }
 
 async function sendResetFor(id, actor) {
@@ -532,7 +561,7 @@ module.exports = {
   autoLogin, preload, upgradeSelfRegistered, refreshAll, liveSession, refreshUser, onRevoke, onChange, createSession, revokeSession, revokeUserSessions,
   authenticate, issueLogin, activateLicense, logout, me, findAccount,
   requestReset, validateResetToken, resetPassword, signup, verifyEmail, resendVerification,
-  listUsers, createUser, updateUser, sendResetFor, loginActivity, updateOwnProfile, ownerCount, audit,
+  listUsers, createUser, updateUser, deleteUser, guardAdmin, sendResetFor, loginActivity, updateOwnProfile, ownerCount, audit,
   _resetLimits: () => buckets.clear(),
   _state: state
 };
