@@ -3214,9 +3214,9 @@ async function loadBackupDisasterRecoveryData() {
             <button type="button" onclick="triggerRestoreBackup(decodeURIComponent('${safeName}'))" class="px-2 py-0.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-[10px] font-bold shadow-sm" title="Restore database from this point-in-time snapshot">
               Restore Drill
             </button>
-            <a href="${API_BASE}/backup/download/${safeName}" download class="px-2 py-0.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[10px] font-bold">
+            <button type="button" onclick="downloadSnapshotBackup(decodeURIComponent('${safeName}'))" class="px-2 py-0.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[10px] font-bold">
               Download
-            </a>
+            </button>
           </td>
         </tr>
       `;
@@ -3254,6 +3254,26 @@ async function triggerCreateBackup() {
     alert(`Snapshot creation failed: ${err.message}`);
   } finally {
     if (btn) btn.disabled = false;
+  }
+}
+
+async function downloadSnapshotBackup(filename) {
+  try {
+    const res = await fetch(`${API_BASE}/backup/download/${encodeURIComponent(filename)}`);
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.error || `HTTP ${res.status}`);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (err) {
+    alert(`Download failed: ${err.message}`);
   }
 }
 

@@ -4,7 +4,9 @@
  * Anything that names a file or folder on this computer's disk, or opens a Windows dialog, is accepted only from this computer itself.
  */
 const express = require('express');
+const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const router = express.Router();
 const backup = require('../../core/companyBackup');
@@ -26,6 +28,22 @@ function electron() {
 }
 const audit = (req, action, details) => logActivity({ user: req.user, action, entity: 'backup', details }).catch(() => {});
 
+// Uploaded backup files from remote web browsers (stored briefly in os.tmpdir(), never arbitrary server paths)
+const uploads = new Map();
+function pruneUploads() {
+  const cutoff = Date.now() - 30 * 60 * 1000;
+  for (const [id, u] of uploads) {
+    if (u.at < cutoff) { uploads.delete(id); try { fs.unlinkSync(u.file); } catch (e) {} }
+  }
+}
+function getUpload(id) {
+  pruneUploads();
+  const u = uploads.get(String(id || ''));
+  if (!u || !fs.existsSync(u.file)) throw bad('The uploaded backup file has expired. Please choose the file again.', 410);
+  return u;
+}
+process.once('exit', () => { for (const u of uploads.values()) { try { fs.unlinkSync(u.file); } catch (e) {} } uploads.clear(); });
+
 // A company that asks for sign-in keeps its people to its own books: they see and restore only this company's backups.
 const login = require('../../core/companyLogin');
 const ownBackup = async (row) => {
@@ -42,24 +60,64 @@ router.use(async (req, res, next) => {
     if (b.target && !['new', active].includes(String(b.target))) throw bad('Sign in to that company to restore it.', 403);
     const id = b.id || (/^\/download\/(.+)$/.exec(req.path) || [])[1];
     if (id) await mustBeOwn(decodeURIComponent(String(id)));
-    else if (req.path === '/restore') throw bad('Choose one of this company\'s own backups.', 403);
+    else if (req.path === '/restore' && !b.uploadId) throw bad('Choose one of this company\'s own backups.', 403);
     next();
   } catch (e) { res.status(e.status || 500).json({ success: false, error: e.message }); }
 });
 
 router.get('/', handle(async (req) => {
-  if (db.isPostgres()) return { available: false, reason: 'This installation keeps its books in a cloud database. Use the cloud backups in the Data menu.' };
-  const companies = await backup.companiesInfo();
   const active = String(db.getActiveCompanyNumber());
+  if (db.isPostgres()) {
+    const rows = await db.pgCompanyRows();
+    const list = rows.filter((r) => !login.isolated() || String(r.company_no) === active)
+      .map((r) => ({ number: String(r.company_no), name: r.name || ('Company ' + r.company_no), active: String(r.company_no) === active }));
+    return { available: true, cloud: true, desktop: false, local: isLocal(req), active, companies: list, backups: [], warnings: [], recovery: null };
+  }
+  const companies = await backup.companiesInfo();
   const backups = backup.listBackups().map((b) => {
     const owner = companies.find((c) => (b.company_uid ? c.uid === b.company_uid : c.number === b.company_number));
     return { ...b, company: b.company || (owner && owner.name) || 'Unknown company' };
   });
   const mine = [];
   for (const b of backups) if (!login.isolated() || (await ownBackup(b))) mine.push(b);
-  return { available: true, desktop: !!electron(), local: isLocal(req), active,
+  return { available: true, cloud: false, desktop: !!electron(), local: isLocal(req), active,
     companies: companies.filter((c) => !login.isolated() || c.number === active).map((c) => ({ number: c.number, name: c.name, active: c.number === active, suggested: backup.suggestedName(c.name) })),
     backups: mine, ...backup.status() };
+}));
+
+router.get('/cloud-download', async (req, res) => {
+  let tmpOut = null;
+  try {
+    if (!db.isPostgres()) return res.status(400).json({ success: false, error: 'Cloud download is only used in PostgreSQL cloud mode.' });
+    const url = process.env.DATABASE_URL;
+    if (!url) return res.status(500).json({ success: false, error: 'DATABASE_URL is not configured.' });
+    const active = String(db.getActiveCompanyNumber());
+    const company = req.query.company ? String(req.query.company) : (login.isolated() ? active : null);
+    if (login.isolated() && company !== active) return res.status(403).json({ success: false, error: 'Sign in to that company to back it up.' });
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    const filename = `rre-cloud-${company || 'all'}-${stamp}.json.gz`;
+    tmpOut = path.join(os.tmpdir(), `rre-pgbk-${crypto.randomUUID()}.json.gz`);
+    await require('../../scripts/pg-backup').backup(url, { out: tmpOut, companies: company ? [company] : null, log: () => {}, shared: true });
+    audit(req, 'CLOUD_BACKUP_DOWNLOAD', { company: company || 'all', file: filename });
+    res.download(tmpOut, filename, () => { try { fs.unlinkSync(tmpOut); } catch (e) {} });
+  } catch (err) {
+    if (tmpOut) { try { fs.unlinkSync(tmpOut); } catch (e) {} }
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/upload', express.raw({ type: ['application/zip', 'application/octet-stream'], limit: '150mb' }), handle(async (req) => {
+  if (db.isPostgres()) throw bad('File backup upload is not used in PostgreSQL cloud mode.', 409);
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw bad('Choose a backup file to upload.');
+  const rawName = path.basename(String(req.headers['x-filename'] || 'backup.zip'));
+  const ext = path.extname(rawName).toLowerCase();
+  if (!['.zip', '.bak'].includes(ext)) throw bad('Only .zip or .bak backup files are accepted.');
+  pruneUploads();
+  const uploadId = crypto.randomUUID();
+  const file = path.join(os.tmpdir(), `rre-upload-${uploadId}${ext}`);
+  fs.writeFileSync(file, req.body);
+  uploads.set(uploadId, { file, filename: rawName, at: Date.now() });
+  return { uploadId, filename: rawName, size: req.body.length };
 }));
 
 router.post('/create', handle(async (req) => {
@@ -71,16 +129,22 @@ router.post('/create', handle(async (req) => {
 }));
 
 router.post('/inspect', handle(async (req) => {
-  const { id, file, password } = req.body || {};
-  if (!id) localOnly(req);
-  return backup.inspect(id ? backup.findBackup(String(id)).file : String(file || ''), password || null);
+  const { id, uploadId, file, password } = req.body || {};
+  if (!id && !uploadId) localOnly(req);
+  const src = id ? backup.findBackup(String(id)).file : uploadId ? getUpload(uploadId).file : String(file || '');
+  return backup.inspect(src, password || null);
 }));
 
 router.post('/restore', handle(async (req) => {
-  const { id, file, password, target, confirm } = req.body || {};
-  if (!id) localOnly(req);
-  const src = id ? backup.findBackup(String(id)).file : String(file || '');
+  const { id, uploadId, file, password, target, confirm } = req.body || {};
+  if (!id && !uploadId) localOnly(req);
+  const src = id ? backup.findBackup(String(id)).file : uploadId ? getUpload(uploadId).file : String(file || '');
   const r = await backup.restore({ file: src, password: password || null, target, confirm });
+  if (uploadId) {
+    const u = uploads.get(String(uploadId));
+    uploads.delete(String(uploadId));
+    if (u) { try { fs.unlinkSync(u.file); } catch (e) {} }
+  }
   audit(req, 'COMPANY_RESTORE', { company: r.company.number, file: path.basename(src), safety: r.safety_backup && r.safety_backup.filename });
   return r;
 }));
