@@ -50,7 +50,9 @@
     const g = (id) => ($(id) ? $(id).value : '');
     msg('Creating the company…');
     try {
-      const payload = { name: g('co-name'), financial_year_from: g('co-fy') || undefined, state: g('co-state') || undefined, state_code: g('co-state-code') || undefined,
+      const country = window.RRECountry && window.RRECountry.selected($('co-country-box'));
+      if (window.RRECountry && !country) return msg('Choose a country from the list.', 'text-red-700');
+      const payload = { country_code: country ? country.code : undefined, name: g('co-name'), financial_year_from: g('co-fy') || undefined, state: g('co-state') || undefined, state_code: g('co-state-code') || undefined,
         gstin: g('co-gstin') || undefined };
       if (authOn()) Object.assign(payload, { owner_username: g('co-user'), owner_full_name: g('co-fullname') || undefined, owner_password: g('co-pass') });
       const r = await call('', { method: 'POST', body: JSON.stringify(payload) });
@@ -77,6 +79,7 @@
               <div class="font-bold text-slate-800">Create a new company</div>
               <div class="grid grid-cols-2 gap-2">
                 <input id="co-name" maxlength="80" placeholder="Company name" class="border border-slate-300 rounded p-1.5 bg-white col-span-2">
+                <div class="col-span-2" id="co-country-box"></div>
                 <label class="text-[10px] text-slate-500">Financial year starts<input id="co-fy" type="date" class="w-full border border-slate-300 rounded p-1.5 bg-white"></label>
                 <input id="co-gstin" maxlength="15" placeholder="GSTIN (optional)" class="border border-slate-300 rounded p-1.5 bg-white font-mono self-end">
                 <input id="co-state" placeholder="State (default Tamil Nadu)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-state-code" maxlength="2" placeholder="State code (33)" class="border border-slate-300 rounded p-1.5 bg-white">
@@ -94,6 +97,11 @@
       $('co-close').addEventListener('click', () => m.classList.add('hidden'));
       $('co-create').addEventListener('click', create);
       const fy = $('co-fy'); const y = new Date().getFullYear(); fy.value = `${new Date().getMonth() >= 3 ? y : y - 1}-04-01`;
+      if (window.RRECountry) window.RRECountry.mount($('co-country-box'), (k) => {
+        fy.value = window.RRECountry.fyStart(k);
+        ['co-gstin', 'co-state-code'].forEach((id) => { $(id).classList.toggle('hidden', k.code !== 'IN'); $(id).value = ''; });
+        $('co-state').placeholder = k.code === 'IN' ? 'State (default Tamil Nadu)' : 'State / region (optional)';
+      });
     }
     m.classList.remove('hidden'); msg(''); render();
   }
@@ -116,9 +124,7 @@
     try {
       const j = await (await fetch(`${base()}/gateway/info`)).json();
       const num = j && j.data && j.data.company && j.data.company.company_number;
-      const el = $('top-company-name') && $('top-company-name').nextElementSibling;
-      if (num && el && el !== $('btn-companies')) el.textContent = `(No: ${num})`;
-      else if (num && el === $('btn-companies') && el.nextElementSibling) el.nextElementSibling.textContent = `(No: ${num})`;
+      if (num && $('top-company-number')) $('top-company-number').textContent = `(No: ${num})`;
     } catch (e) { /* cosmetic only */ }
   }
 

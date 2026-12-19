@@ -1,0 +1,60 @@
+# RRE Tally 2-Day Demo Trial only. Never publishes anything.
+name: Demo trial CI
+on:
+  push:
+    branches: [rre-demo-trial-cicd]
+  pull_request:
+    branches: [rre-demo-trial-cicd]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: '1.0.0'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - run: npm run setup:inventory
+      - run: node scripts/ci/check.js
+      - run: node scripts/ci/security.js
+      - run: node scripts/ci/run-tests.js all
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: test-report, path: test-report-all.md }
+  build:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      DEMO_VERSION: ${{ inputs.version || '1.0.0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - run: ./scripts/build-python.ps1
+        shell: pwsh
+      - run: node scripts/build-trial-demo.js 2>&1 | Tee-Object build.log
+        shell: pwsh
+      - run: node scripts/ci/verify-package.js dist-trial/win-unpacked
+      - run: ./scripts/ci/smoke.ps1 -Installer "$pwd\dist-trial\RRE-Tally-Trial-Demo-Setup.exe"
+        shell: pwsh
+      - run: node scripts/ci/package-release.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-release
+          path: |
+            releases/
+            build.log

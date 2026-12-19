@@ -619,6 +619,8 @@ app.use('/api/yearend', yearEndRouter); // new: read-only year-end readiness, sn
 app.use('/api/approvals', approvalsRouter); // new: approval rules and held vouchers
 app.use('/api/org', orgRouter); // new: branches, departments, budgets, credit limits, supplier performance
 app.use('/api/backup/company', require('./modules/backup/companyBackupApi')); // company-wise backup, restore and recovery
+app.use('/api/currency', require('./modules/currency/currencyApi')); // countries, currencies, exchange rates
+app.use('/api/vat', require('./modules/vat/vatApi')); // UAE VAT invoices and return figures
 app.use('/api/companies', companiesRouter); // new: list / create / switch companies
 app.use('/api/ocr', ocrRouter); // new: offline invoice scanning (OCR) -> reviewed draft
 app.use('/api/insights', insightsRouter); // new: assistant, forecasts, trends, health score, daily summary

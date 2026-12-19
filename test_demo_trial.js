@@ -3,6 +3,8 @@ process.env.RRE_DEMO_TRIAL = '1';
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rre_demo_test_')); process.env.RRE_DATA_DIR = path.join(tmp, 'd'); process.env.RRE_DEMO_STATE = path.join(tmp, 'state', 'trial-state.json');
 process.env.RRE_INVENTORY_SEED = '0'; process.env.RRE_BRIDGE_AUTO = '0';
+const nodeCrypto = require('crypto'); const vendor = nodeCrypto.generateKeyPairSync('ed25519'); // a throwaway vendor key pair for this run
+process.env.RRE_LICENSE_PUBLIC_KEY = vendor.publicKey.export({ type: 'spki', format: 'pem' });
 const demo = require('./core/demoTrial'); const { startServer } = require('./server'); const { initDb } = require('./core/db'); const { runMigrations } = require('./core/migrations');
 let ok = 0, bad = 0; const A = (c, n, d = '') => { if (c) { console.log('  ✅', n); ok++; } else { console.log('  ❌', n, d); bad++; } };
 (async () => {
@@ -21,19 +23,26 @@ let ok = 0, bad = 0; const A = (c, n, d = '') => { if (c) { console.log('  ✅',
   // tampering
   const t = JSON.parse(fs.readFileSync(f, 'utf8')); t.expiry += 1e9; fs.writeFileSync(f, JSON.stringify(t)); fs.writeFileSync(demo.copyFile(), JSON.stringify(t)); demo._reload();
   A(demo.status().state === 'expired', 'editing the state file locks the demo');
-  const k = demo.makeKey(); const act0 = await req('POST', '/api/demo/activate', { key: k }); A(act0.status === 200 && act0.json.data.state === 'paid', 'a valid license key unlocks it even after tampering');
+  const k = demo.makeKey(vendor.privateKey); const act0 = await req('POST', '/api/demo/activate', { key: k }); A(act0.status === 200 && act0.json.data.state === 'paid', 'a valid license key unlocks it even after tampering');
+  fs.rmSync(f); fs.rmSync(demo.copyFile(), { force: true }); demo._reload();
+  // a trial started by the first demo build carries over when the program is updated
+  const t0 = demo.now(), old = { start: t0 - 3600e3, expiry: t0 + 47 * 3600e3, paid: false, key: '', seen: t0 };
+  old.sig = require('crypto').createHmac('sha256', 'rre-tally-trial-demo-license-secret-v1').update(`${old.start}|${old.expiry}|0||${old.seen}`).digest('hex');
+  fs.writeFileSync(f, JSON.stringify(old)); fs.writeFileSync(demo.copyFile(), JSON.stringify(old)); demo._reload();
+  A(demo.status().state === 'active' && new Date(demo.status().expiry).getTime() === old.expiry, 'a trial from the earlier demo build stays active with the same end time');
   fs.rmSync(f); fs.rmSync(demo.copyFile(), { force: true }); demo._reload();
   // expiry
   const s = JSON.parse(fs.readFileSync(f, 'utf8')); const crypto = require('crypto');
   const now = demo.now(); const e = { start: now - 49 * 3600e3, expiry: now - 3600e3, paid: false, key: '', seen: now };
-  const sig = (x) => crypto.createHmac('sha256', 'rre-tally-trial-demo-license-secret-v1').update(`${x.start}|${x.expiry}|${x.paid ? 1 : 0}|${x.key || ''}|${x.seen}`).digest('hex');
+  const sig = (x) => crypto.createHmac('sha256', 'rre-tally-trial-state-v2').update(`${x.start}|${x.expiry}|${x.paid ? 1 : 0}|${x.key || ''}|${x.seen}`).digest('hex');
   e.sig = sig(e); fs.writeFileSync(f, JSON.stringify(e)); fs.writeFileSync(demo.copyFile(), JSON.stringify(e)); demo._reload();
   A((await req('GET', '/api/demo/status')).json.data.state === 'expired', '48 hours later the demo is over');
   for (const p of ['/api/masters/groups', '/api/vouchers', '/api/reports/trial-balance', '/api/companies']) { const r = await req('GET', p); A(r.status === 403 && r.json.code === 'TRIAL_EXPIRED', `GET ${p} is closed (TRIAL_EXPIRED)`, r.status); }
   const page = await new Promise((rs) => http.get(base + '/trial-expired.html', (x) => { let b = ''; x.on('data', (c) => (b += c)); x.on('end', () => rs({ status: x.statusCode, b })); }));
   A(page.status === 200 && /Free Trial Has Expired/.test(page.b), 'the Trial Expired page itself still opens');
   A((await req('POST', '/api/demo/activate', { key: 'RRE-00000-00000-00000-00000' })).status === 422, 'a wrong key is refused');
-  const act = await req('POST', '/api/demo/activate', { key: demo.makeKey() });
+  A((await req('POST', '/api/demo/activate', { key: demo.makeKey(nodeCrypto.generateKeyPairSync('ed25519').privateKey) })).status === 422, 'a key signed by anyone else is refused');
+  const act = await req('POST', '/api/demo/activate', { key: demo.makeKey(vendor.privateKey) });
   A(act.status === 200 && (await req('GET', '/api/masters/groups')).status === 200, 'a license key reopens everything; the books were never touched');
   console.log(`\n${ok} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

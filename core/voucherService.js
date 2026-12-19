@@ -317,6 +317,10 @@ async function postVoucher(payload, options = {}) {
   const idemKey = options.idempotencyKey ? `voucher:${options.userId == null ? '-' : options.userId}:${String(options.idempotencyKey).slice(0, 120)}` : null;
 
   const work = async () => {
+    // a UAE company's trade invoices carry VAT and go through core/tax/vatService; other postings (payments, journals ...) are unchanged
+    if (!options.vat && ['Sales', 'Purchase', 'Credit Note', 'Debit Note'].includes(voucher_type) && (await require('./tax/vatService').isUae())) {
+      throw new VoucherValidationError(`This company uses UAE VAT: enter the ${voucher_type} in the VAT invoice screen.`);
+    }
     // the same request again (double click, network retry): the first result, nothing posted twice
     const { lockKeys } = require('./tx');
     if (idemKey) {
@@ -416,6 +420,7 @@ async function alterVoucher(id, payload, { user = null, ip = null } = {}) {
     const blocked = await alterationBlocker(v, partyAmount, bills);
     if (blocked) throw new VoucherConflictError(blocked);
     await checkPeriod(v.date, 'This voucher'); // a voucher in a locked period stays as it is
+    if (await get('SELECT voucher_id FROM voucher_vat WHERE voucher_id = ?', [id])) throw new VoucherConflictError('A VAT invoice cannot be altered. Delete it and enter it again, or raise a credit or debit note.');
     if (payload.date && payload.date !== v.date) await checkPeriod(payload.date, 'The new');
     await checkLedgers(validatedEntries);
     await checkContra(v.voucher_type, payload, validatedEntries);
@@ -467,6 +472,7 @@ async function reverseVoucher(id, { date, narration, userId } = {}) {
   return require('./tx').withTransaction(async () => {
     const v = await get('SELECT * FROM vouchers WHERE id = ?', [id]);
     if (!v) throw Object.assign(new VoucherValidationError('Voucher not found.'), { status: 404 });
+    if (await get('SELECT voucher_id FROM voucher_vat WHERE voucher_id = ?', [id])) throw new VoucherValidationError('A VAT invoice is corrected with a credit or debit note, or deleted.');
     const ref = `Reversal of ${v.voucher_no}`;
     const done = await get('SELECT voucher_no FROM vouchers WHERE reference_no = ?', [ref]);
     if (done) throw new VoucherConflictError(`Voucher ${v.voucher_no} was already reversed by ${done.voucher_no}.`);
@@ -529,6 +535,8 @@ async function deleteVoucher(id, { user = null, ip = null, expectNo = null } = {
     await run('DELETE FROM bank_reconciliation WHERE ledger_entry_id IN (SELECT id FROM ledger_entries WHERE voucher_id = ?)', [v.id]);
     await run('DELETE FROM ledger_entries WHERE voucher_id = ?', [v.id]);
     await run('DELETE FROM inventory_entries WHERE voucher_id = ?', [v.id]);
+    await run('DELETE FROM voucher_vat_lines WHERE voucher_id = ?', [v.id]);
+    await run('DELETE FROM voucher_vat WHERE voucher_id = ?', [v.id]);
     await run('DELETE FROM bill_allocations WHERE voucher_id = ?', [v.id]);
     await run("UPDATE quotations SET converted_voucher_id = NULL, status = 'Accepted' WHERE converted_voucher_id = ?", [v.id]).catch(() => {});
     await run('DELETE FROM vouchers WHERE id = ?', [v.id]);

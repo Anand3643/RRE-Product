@@ -819,6 +819,35 @@ const MIGRATIONS = [
        )`,
       'CREATE TABLE IF NOT EXISTS trial_clock (id INTEGER PRIMARY KEY, trusted_ms INTEGER NOT NULL)'
     ]
+  },
+  {
+    id: '041_multi_currency',
+    description: 'Multi-currency stage 1: additional currencies and exchange rate history (rates kept as exact decimal text). Additive only. PostgreSQL: 024_multi_currency.sql.',
+    sqliteOnly: true,
+    statements: [
+      'ALTER TABLE company_info ADD COLUMN multi_currency INTEGER DEFAULT 0',
+      'CREATE TABLE IF NOT EXISTS company_currencies (code TEXT PRIMARY KEY, added_at TEXT DEFAULT CURRENT_TIMESTAMP)',
+      'CREATE TABLE IF NOT EXISTS exchange_rates (id INTEGER PRIMARY KEY AUTOINCREMENT, currency TEXT NOT NULL, rate TEXT NOT NULL, effective_date TEXT NOT NULL, source TEXT NOT NULL, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)',
+      'CREATE INDEX IF NOT EXISTS idx_exchange_rates ON exchange_rates (currency, effective_date)'
+    ]
+  },
+  {
+    id: '042_company_country',
+    description: 'ISO country code of the company (empty for existing companies, which stay as they are). Additive only. PostgreSQL: 025_company_country.sql.',
+    sqliteOnly: true,
+    statements: ['ALTER TABLE company_info ADD COLUMN country_code TEXT']
+  },
+  {
+    id: '043_uae_vat',
+    description: 'UAE VAT: tax registration number, date-effective tax rates, VAT detail of invoices. Additive only. PostgreSQL: 026_uae_vat.sql.',
+    sqliteOnly: true,
+    statements: [
+      'ALTER TABLE company_info ADD COLUMN tax_reg_no TEXT',
+      'CREATE TABLE IF NOT EXISTS tax_rates (id INTEGER PRIMARY KEY AUTOINCREMENT, country_code TEXT NOT NULL, category TEXT NOT NULL, rate TEXT NOT NULL, effective_from TEXT NOT NULL)',
+      "INSERT INTO tax_rates (country_code, category, rate, effective_from) SELECT 'AE', 'standard', '5', '2018-01-01' WHERE NOT EXISTS (SELECT 1 FROM tax_rates WHERE country_code = 'AE')",
+      'CREATE TABLE IF NOT EXISTS voucher_vat (voucher_id INTEGER PRIMARY KEY, party_name TEXT, party_trn TEXT, party_address TEXT, emirate TEXT, supply_type TEXT, inclusive INTEGER, company_trn TEXT, net TEXT, vat TEXT, total TEXT, reverse_vat TEXT, recoverable_vat TEXT)',
+      'CREATE TABLE IF NOT EXISTS voucher_vat_lines (voucher_id INTEGER NOT NULL, line_no INTEGER NOT NULL, description TEXT, stock_item_id INTEGER, quantity TEXT, price TEXT, discount_pct TEXT, category TEXT, rate TEXT, net TEXT, vat TEXT, reverse_vat TEXT, recoverable INTEGER, PRIMARY KEY (voucher_id, line_no))'
+    ]
   }
 ];
 

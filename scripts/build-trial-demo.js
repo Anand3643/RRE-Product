@@ -2,6 +2,7 @@
  * Builds a SEPARATE installer "RRE Tally Trial Demo" (own app id, install folder, shortcuts, uninstaller and data folder %APPDATA%\RRETallyTrialDemo),
  * so it can be tried beside the regular RRE Tally without touching it. Output: dist-trial/RRE-Tally-Trial-Demo-Setup.exe
  *   node scripts/build-trial-demo.js
+ * DEMO_VERSION=1.0.0 sets the demo's own version number (package.json is not changed).
  */
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '..');
@@ -9,6 +10,10 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const b = JSON.parse(JSON.stringify(pkg.build));
 b.appId = 'com.rre.tally.trialdemo'; b.productName = 'RRE Tally Trial Demo';
 b.directories = { output: 'dist-trial' };
+const version = process.env.DEMO_VERSION || '1.0.0';
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('DEMO_VERSION must look like 1.0.0');
+b.extraMetadata = { ...b.extraMetadata, version };
+if (!fs.existsSync(path.join(root, 'build-python', 'python.exe'))) throw new Error('build-python is missing: run scripts/build-python.ps1 first');
 b.files = [...b.files, 'edition.json'];
 b.win.artifactName = 'RRE-Tally-Trial-Demo-Setup.exe';
 Object.assign(b.nsis, { shortcutName: 'RRE Tally Trial Demo', uninstallDisplayName: 'RRE Tally Trial Demo', artifactName: 'RRE-Tally-Trial-Demo-Setup.exe', deleteAppDataOnUninstall: false });

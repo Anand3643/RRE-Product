@@ -7,25 +7,28 @@
  *  - The start / expiry live in a SIGNED state file outside the books folder (and a copy inside it), so clearing the books or restarting the
  *    program does not restart the demo; editing the file invalidates its signature (= expired). The time is the program's own trusted clock,
  *    which never runs backwards, not the date shown by Windows. (A program on the customer's own PC cannot be made fully tamper-proof.)
- *  - License keys are checked offline (HMAC): scripts/make-license-keys.js makes them. Set RRE_LICENSE_SECRET to your own secret in production.
+ *  - License keys are checked offline against a public key: scripts/make-license-keys.js makes them with the vendor's private key.
  */
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 const enabled = process.env.RRE_DEMO_TRIAL === '1';
 const MINUTES = Math.max(1, parseFloat(process.env.RRE_DEMO_TRIAL_MINUTES) || 48 * 60), HOURS = MINUTES / 60, HOUR = 3600e3, SWEEP = 15e3; // 48 hours unless the edition sets another length
-const SECRET = () => process.env.RRE_LICENSE_SECRET || 'rre-tally-trial-demo-license-secret-v1';
-const hmac = (s) => crypto.createHmac('sha256', SECRET()).update(s).digest('hex');
+// Not a secret: it only detects casual editing of the local state file. It cannot create license keys.
+const STATE_SEAL = 'rre-tally-trial-state-v2';
+const packaged = () => require('./paths').isPackaged;
 const appData = process.env.APPDATA || path.join(process.env.USERPROFILE || '.', 'AppData', 'Roaming');
-const stateFile = () => process.env.RRE_DEMO_STATE || path.join(process.env.LOCALAPPDATA || appData, 'RRETallyTrialDemo', 'trial-state.json');
+const stateFile = () => (!packaged() && process.env.RRE_DEMO_STATE) || path.join(process.env.LOCALAPPDATA || appData, 'RRETallyTrialDemo', 'trial-state.json');
 const copyFile = () => path.join(process.env.RRE_DATA_DIR ? path.resolve(process.env.RRE_DATA_DIR, '..') : path.dirname(require('./paths').ROOT), 'trial-state.copy.json'); // beside the books folder, never inside it
 
 // trusted clock: moves forward only (a Windows clock set back adds nothing); restarts resume from the saved value
 let trusted = 0, lastWall = 0;
 function now() { const w = Date.now(); trusted = trusted ? trusted + Math.max(0, w - lastWall) : w; lastWall = w; return trusted; }
 
-const sign = (s) => hmac(`${s.start}|${s.expiry}|${s.paid ? 1 : 0}|${s.key || ''}|${s.seen}`);
+// State files written by the first demo build were sealed with this value; they stay valid so that updating never locks or restarts a trial.
+const OLD_SEAL = 'rre-tally-trial-demo-license-secret-v1';
+const sign = (s, seal = STATE_SEAL) => crypto.createHmac('sha256', seal).update(`${s.start}|${s.expiry}|${s.paid ? 1 : 0}|${s.key || ''}|${s.seen}`).digest('hex');
 function read(f) {
-  try { const s = JSON.parse(fs.readFileSync(f, 'utf8')); return s && s.sig === sign(s) ? s : { bad: true }; } catch (e) { return fs.existsSync(f) ? { bad: true } : null; }
+  try { const s = JSON.parse(fs.readFileSync(f, 'utf8')); return s && (s.sig === sign(s) || s.sig === sign(s, OLD_SEAL)) ? s : { bad: true }; } catch (e) { return fs.existsSync(f) ? { bad: true } : null; }
 }
 function write(s) {
   s.sig = sign(s); const txt = JSON.stringify(s);
@@ -56,9 +59,19 @@ function status() {
 }
 const locked = () => enabled && status().state === 'expired';
 
-const norm = (k) => String(k || '').trim().toUpperCase().replace(/\s+/g, '');
-const keyOk = (key) => { const m = /^RRE-([0-9A-F]{5})-([0-9A-F]{5})-([0-9A-F]{5})-([0-9A-F]{5})$/.exec(norm(key)); if (!m) return false; const id = m[1] + m[2], mac = hmac('license:' + id).slice(0, 10).toUpperCase(); return mac === m[3] + m[4]; };
-function makeKey() { const id = crypto.randomBytes(5).toString('hex').toUpperCase(), mac = hmac('license:' + id).slice(0, 10).toUpperCase(); const k = id + mac; return `RRE-${k.slice(0, 5)}-${k.slice(5, 10)}-${k.slice(10, 15)}-${k.slice(15, 20)}`; }
+// License keys are Ed25519 signatures: the program carries only the PUBLIC key; the private key stays with the vendor, outside the source
+// and the installer (scripts/make-license-keys.js). Keys look like RRE2-<id and signature>. They are case sensitive.
+const licensePublicKey = () => (!packaged() && process.env.RRE_LICENSE_PUBLIC_KEY) || fs.readFileSync(path.join(__dirname, 'license-public.pem'), 'utf8');
+const norm = (k) => String(k || '').replace(/\s+/g, '');
+const keyOk = (key) => {
+  const m = /^RRE2-([A-Za-z0-9_-]{92})$/.exec(norm(key)); if (!m) return false;
+  const buf = Buffer.from(m[1], 'base64url'); if (buf.length !== 69) return false;
+  try { return crypto.verify(null, Buffer.concat([Buffer.from('rre-license:'), buf.subarray(0, 5)]), licensePublicKey(), buf.subarray(5)); } catch (e) { return false; }
+};
+function makeKey(privateKey) {
+  const id = crypto.randomBytes(5);
+  return 'RRE2-' + Buffer.concat([id, crypto.sign(null, Buffer.concat([Buffer.from('rre-license:'), id]), privateKey)]).toString('base64url');
+}
 function activate(key) {
   if (!keyOk(key)) { const e = new Error('That license key is not valid.'); e.status = 422; e.code = 'LICENSE_INVALID'; throw e; }
   const t = now(); const s = { start: (state && state.start) || t, expiry: (state && state.expiry) || t, paid: true, key: norm(key), seen: t };

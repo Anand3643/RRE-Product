@@ -41,6 +41,8 @@ const RULES = [
   { m: 'POST', re: /^\/api\/system\/perform-update/, perm: 'canAlterCompany' },
   { re: /^\/api\/company\/(clean-slate|load-demo)/, perm: 'canCleanSlate' },
   { re: /^\/api\/company\/update/, perm: 'canAlterCompany' },
+  { m: 'PUT', re: /^\/api\/currency\//, perm: 'canAlterCompany' },
+  { m: 'POST', re: /^\/api\/currency\/(currencies|rates)/, perm: 'canAlterCompany' },
   { m: 'POST', re: /^\/api\/backup\/restore/, perm: 'canAlterCompany' },
   { m: 'POST', re: /^\/api\/backup\/company\//, perm: 'canAlterCompany' },
   { m: 'PUT', re: /^\/api\/backup\/company\//, perm: 'canAlterCompany' },

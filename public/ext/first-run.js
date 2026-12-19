@@ -21,7 +21,8 @@
           <div class="grid grid-cols-2 gap-3">
             ${input('name', 'Company name *', 'required minlength="2" maxlength="80"')}${input('formal_name', 'Mailing name', 'maxlength="120"')}
             <label class="block font-bold text-slate-700 col-span-2">Address<textarea name="address" rows="2" class="w-full border border-slate-300 rounded p-1.5 font-normal"></textarea></label>
-            ${input('country', 'Country *', 'required', 'India')}${input('state', 'State *', 'required')}
+            <div class="col-span-2" id="welcome-country"></div>
+            ${input('state', 'State / region *', 'required')}
             ${input('state_code', 'GST state code', 'maxlength="2" pattern="[0-9]{2}" title="Two digits"')}${input('pin_code', 'PIN code', 'maxlength="10"')}
             ${input('financial_year_from', 'Financial year from *', 'type="date" required', fyStart())}${input('books_beginning_from', 'Books beginning from *', 'type="date" required', fyStart())}
             ${input('gstin', 'GSTIN (if registered)', 'maxlength="15"')}${input('pan', 'PAN', 'maxlength="10"')}
@@ -37,6 +38,12 @@
     document.body.appendChild(m);
     const form = $('welcome-form');
     const say = (t) => { $('welcome-msg').textContent = t; };
+    if (window.RRECountry) window.RRECountry.mount($('welcome-country'), (k) => {
+      const india = k.code === 'IN';
+      ['state_code', 'gstin', 'pan', 'pin_code'].forEach((n) => { form[n].closest('label').classList.toggle('hidden', !india && n !== 'pin_code'); if (!india) form[n].value = ''; });
+      form.state.required = india;
+      form.financial_year_from.value = form.books_beginning_from.value = window.RRECountry.fyStart(k);
+    });
     // Esc must not skip it: the books need the person's own company before work starts
     window.addEventListener('keydown', function keep(e) { if (!document.body.contains(m)) return window.removeEventListener('keydown', keep, true); if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     form.gstin.addEventListener('input', () => { const g = form.gstin.value.trim(); if (/^\d{2}/.test(g) && !form.state_code.value) form.state_code.value = g.slice(0, 2); });
@@ -47,11 +54,16 @@
       if (v.name.length < 2) return say('Enter your company name.');
       if (v.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v.gstin)) return say('The GSTIN format is not valid.');
       if (v.books_beginning_from < v.financial_year_from) return say('Books cannot begin before the financial year starts.');
-      const { country, phone, email, website, ...company } = v;
+      const chosen = window.RRECountry && window.RRECountry.selected($('welcome-country'));
+      if (!chosen) return say('Choose your country from the list.');
+      const { phone, email, website, ...company } = v;
+      const country = chosen.name;
       company.formal_name = company.formal_name || company.name;
       if (!company.state_code) delete company.state_code;
       const post = (url, method, body) => json(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       $('welcome-save').disabled = true; say('');
+      const set = await post('/api/currency/country', 'PUT', { country_code: chosen.code });
+      if (!set || !set.success) { $('welcome-save').disabled = false; return say(`The country could not be saved: ${(set || {}).error || 'no answer from the application'}`); }
       const saved = await post('/api/company/update', 'POST', company);
       const extra = saved && saved.success ? await post('/api/print/company-extra', 'PUT', { country, phone, email, website }) : null;
       if (!extra || !extra.success) { $('welcome-save').disabled = false; return say(`The company could not be saved: ${(extra || saved || {}).error || 'no answer from the application'}`); }

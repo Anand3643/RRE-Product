@@ -18,10 +18,10 @@
     d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,9,22,.82);font-family:Inter,"Segoe UI",system-ui,sans-serif';
     d.innerHTML = '<div style="width:min(460px,100%);background:#fff;color:#0f1a30;border-radius:20px;padding:30px 28px;text-align:center;box-shadow:0 40px 90px -20px rgba(0,0,0,.7)">'
       + '<div style="width:60px;height:60px;border-radius:50%;margin:0 auto 14px;display:grid;place-items:center;background:#fef3c7;font-size:30px">&#9203;</div>'
-      + '<h2 style="margin:0 0 8px;font-size:24px">Free trial is over</h2>'
-      + '<p style="margin:0 0 20px;color:#475675;font-size:15px;line-height:1.5">Purchase a license to get access to RRE Tally. Your company, ledgers and vouchers are safe and will be waiting for you.</p>'
-      + '<button id="rre-to-buy" style="width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(135deg,#f59e0b,#fbbf24);color:#1a1305;font:700 15px inherit;font-family:inherit;cursor:pointer">Purchase for Access</button>'
-      + '<button id="rre-to-key" style="width:100%;margin-top:10px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#0f1a30;font:600 14px inherit;font-family:inherit;cursor:pointer">I have a license key</button></div>';
+      + '<h2 style="margin:0 0 8px;font-size:24px">YOUR FREE TRIAL HAS EXPIRED</h2>'
+      + '<p style="margin:0 0 20px;color:#475675;font-size:15px;line-height:1.5">SUBSCRIBE FOR ACCESS. Your company, ledgers and vouchers are safe and will be waiting for you.</p>'
+      + '<button id="rre-to-buy" style="width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(135deg,#f59e0b,#fbbf24);color:#1a1305;font:700 15px inherit;font-family:inherit;cursor:pointer">Subscribe Now</button>'
+      + '<button id="rre-to-key" style="width:100%;margin-top:10px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#0f1a30;font:600 14px inherit;font-family:inherit;cursor:pointer">Enter License Key</button></div>';
     document.body.appendChild(d);
     document.getElementById('rre-to-buy').onclick = function () { location.replace('trial-expired.html'); };
     document.getElementById('rre-to-key').onclick = function () { location.replace('trial-expired.html?key=1'); };

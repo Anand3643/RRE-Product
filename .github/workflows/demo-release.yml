@@ -1,0 +1,39 @@
+# Publishes a demo trial release. Runs only in a SEPARATE demo repository that sets the variable RRE_DEMO_RELEASES=true;
+# it can never publish from the original application's repository.
+name: Demo trial release
+on:
+  push:
+    tags: ['demo-v*']
+permissions:
+  contents: read
+jobs:
+  guard:
+    if: github.repository != 'Anand3643/RRE-Product' && vars.RRE_DEMO_RELEASES == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          v="${TAG#demo-v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must be demo-vX.Y.Z"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+  ci:
+    needs: guard
+    uses: ./.github/workflows/demo-ci.yml
+    with:
+      version: ${{ needs.guard.outputs.version }}
+  publish:
+    needs: [guard, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: demo-release, path: out }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.guard.outputs.version }}
+        run: gh release create "$GITHUB_REF_NAME" out/releases/$V/* --repo "$GITHUB_REPOSITORY" --title "RRE Tally Demo Trial v$V" --notes-file "out/releases/$V/RELEASE-NOTES.md"

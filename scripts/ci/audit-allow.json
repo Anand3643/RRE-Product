@@ -1,0 +1,6 @@
+{
+  "@huggingface/transformers": "flagged only because it depends on sharp (below)",
+  "nodemailer": "used only when the Owner sets up outgoing e-mail; fix is a major upgrade to be tested separately",
+  "sharp": "pulled in by the on-device speech library; no untrusted images are passed to it by RRE Tally; upgrade to be tested separately",
+  "tar": "used at dependency install/build time by native modules, not on customer files; upgrade to be tested separately"
+}

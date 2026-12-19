@@ -50,3 +50,11 @@ backups/
 
 # bundled Python for the packaged app (scripts/build-python.ps1)
 build-python/
+
+# demo trial build output
+dist-trial/
+releases/
+edition.json
+electron-builder.trial.json
+test-report-*.md
+build.log

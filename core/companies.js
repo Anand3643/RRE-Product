@@ -72,12 +72,18 @@ function validateNew(b) {
   const password = !rawPassword && !enforced ? 'RreLocal#' + require('crypto').randomBytes(12).toString('hex') : rawPassword;
   const weak = enforced || rawPassword ? require('./passwordPolicy').checkPassword(password, { username }) : null;
   if (weak) throw bad('Owner password: ' + weak);
+  // country is optional: without it (or for India) a company is created exactly as before
+  const countries = require('./countries');
+  const country = b.country_code ? countries.country(String(b.country_code).toUpperCase()) : null;
+  if (b.country_code && !country) throw bad('Choose a country from the list.');
+  const india = !country || country.code === 'IN';
   const fy = b.financial_year_from ? String(b.financial_year_from) : `${new Date().getFullYear()}-04-01`;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fy) || Number.isNaN(Date.parse(fy))) throw bad('financial_year_from must be YYYY-MM-DD.');
   const gstin = String(b.gstin || '').trim().toUpperCase();
   if (gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw bad('GSTIN format is invalid.');
-  return { name, username, password, fy, gstin, pan: String(b.pan || '').trim().toUpperCase().slice(0, 10), state: String(b.state || 'Tamil Nadu').slice(0, 40),
-    state_code: String(b.state_code || '33').slice(0, 2), full_name: String(b.owner_full_name || username).trim().slice(0, 80), address: String(b.address || '').slice(0, 200) };
+  if (!india && gstin) throw bad('GSTIN applies to companies in India only.');
+  return { name, username, password, country, fy, gstin, pan: String(b.pan || '').trim().toUpperCase().slice(0, 10), state: String(b.state || (india ? 'Tamil Nadu' : '')).slice(0, 40),
+    state_code: String(india ? b.state_code || '33' : '').slice(0, 2), full_name: String(b.owner_full_name || username).trim().slice(0, 80), address: String(b.address || '').slice(0, 200) };
 }
 
 function nextNumber(reg) {
@@ -110,11 +116,12 @@ async function create(body, user) {
     await db.run("INSERT INTO stock_groups (name) VALUES ('Primary')");
     // resetCleanCompany() already created the standard ledgers (Cash, Bank, Capital, Sales, Purchase, Round Off, GST ...).
     // The invoice screens also look up GST ledgers by these exact names, so add them, and apply this company's state to all ledgers.
-    const gstLedgers = ['Input CGST 9%', 'Input SGST 9%', 'Input IGST 18%', 'Output CGST 9%', 'Output SGST 9%', 'Output IGST 18%'];
+    const gstLedgers = v.country && v.country.code !== 'IN' ? [] : ['Input CGST 9%', 'Input SGST 9%', 'Input IGST 18%', 'Output CGST 9%', 'Output SGST 9%', 'Output IGST 18%'];
     for (const n of gstLedgers) await db.run('INSERT OR IGNORE INTO ledgers (name, group_id, opening_balance, opening_balance_type) VALUES (?, 20, 0, ?)', [n, n.startsWith('Output') ? 'Cr' : 'Dr']);
     await db.run('UPDATE ledgers SET state = ?, state_code = ?', [v.state, v.state_code]);
     await db.run(`UPDATE company_info SET company_number = ?, name = ?, formal_name = ?, financial_year_from = ?, books_beginning_from = ?, gstin = ?, pan = ?, address = ?, state = ?, state_code = ? WHERE id = 1`,
       [number, v.name, v.name, v.fy, v.fy, v.gstin, v.pan, v.address, v.state, v.state_code]);
+    if (v.country) await db.run('UPDATE company_info SET country_code = ?, formal_currency_name = ?, currency_symbol = ?', [v.country.code, v.country.currency.code, v.country.currency.symbol]);
     // Only the owner chosen here can sign in to the new company (no demo accounts)
     await db.run('DELETE FROM user_logins'); await db.run('DELETE FROM users');
     await db.run(`INSERT INTO users (username, password, full_name, role, email, status, allow_backdated_entries) VALUES (?, ?, ?, 'Owner', '', 'Active', 1)`, [v.username, hashPassword(v.password), v.full_name]);

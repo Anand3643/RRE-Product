@@ -1,4 +1,4 @@
-﻿process.env.NODE_ENV = process.env.NODE_ENV || 'production';
+process.env.NODE_ENV = process.env.NODE_ENV || 'production';
 const { app, BrowserWindow, Menu, dialog, shell, globalShortcut, ipcMain, protocol, net } = require('electron');
 const path = require('path');
 // "Trial demo" edition (edition.json is added only when that separate installer is built): its own data folder and profile, so it never shares books
@@ -37,7 +37,7 @@ const appDataRoot = process.env.APPDATA || (process.env.USERPROFILE ? path.join(
 // Extract-and-run copy (portable.flag beside the program): which books it opens, see desktop/portable.js
 const portable = require('./desktop/portable');
 const appDir = path.dirname(process.execPath);
-const isPortableCopy = app.isPackaged && portable.isPortable(appDir);
+const isPortableCopy = app.isPackaged && !EDITION && portable.isPortable(appDir); // the demo edition always keeps its own data folder
 // run straight from inside the ZIP, Windows unpacks to a temporary folder: nothing is created, the person is told to extract it first
 const insideZip = isPortableCopy && portable.inTempFolder(appDir, app.getPath('temp'));
 const portableId = isPortableCopy && !insideZip ? portable.resolve(appDir, appDataRoot) : null;

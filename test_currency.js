@@ -1,0 +1,47 @@
+/** Multi-currency stage 1: exact conversion, countries, rate history, and proof that the books do not change. node test_currency.js */
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rre_fx_test_')); process.env.RRE_DATA_DIR = path.join(tmp, 'd');
+process.env.RRE_INVENTORY_SEED = '0'; process.env.RRE_BRIDGE_AUTO = '0'; process.env.RRE_ENFORCE_AUTH = '0'; process.env.RRE_DEMO_TRIAL = '0';
+const money = require('./core/money'), countries = require('./core/countries');
+const { startServer } = require('./server'); const { initDb } = require('./core/db'); const { runMigrations } = require('./core/migrations');
+let ok = 0, bad = 0; const A = (c, n, d = '') => { if (c) { console.log('  ✅', n); ok++; } else { console.log('  ❌', n, d); bad++; } };
+const throws = (f) => { try { f(); return false; } catch (e) { return true; } };
+(async () => {
+  A(money.convert('1000', '85', 2, 2) === '85000.00', 'USD 1,000 at 85 = INR 85,000.00');
+  A(money.convert('0.10', '3', 2, 2) === '0.30' && money.convert('1.005', '1', 3, 2) === '1.01', 'exact decimals, half rounds up');
+  A(money.convert('1000', '0.5555', 0, 3) === '555.500', 'zero-decimal to three-decimal currency');
+  A(money.difference('1000.00', '85000.00', '86.5', 2, 2) === '1500.00' && money.difference('1000.00', '85000.00', '84', 2, 2) === '-1000.00', 'exchange difference, gain and loss');
+  A(throws(() => money.convert('1.234', '85', 2, 2)) && throws(() => money.convert('1', '0', 2, 2)) && throws(() => money.parse('1e5', 2)), 'bad amounts and rates are refused');
+  const list = countries.list();
+  A(list.length > 190 && list.every((c) => c.name && c.currency && c.currency.symbol), `${list.length} countries, each with a currency`);
+  const top = list.slice(0, 10).map((c) => `${c.name}|${c.currency.code}|${c.currency.symbol}`).join(', ');
+  A(top === 'India|INR|₹, United States|USD|$, United Kingdom|GBP|£, United Arab Emirates|AED|د.إ, Saudi Arabia|SAR|﷼, Singapore|SGD|S$, Canada|CAD|C$, Australia|AUD|A$, Japan|JPY|¥, Germany|EUR|€', 'the ten common countries come first, with their currencies and symbols', top);
+  A(countries.country('JP').currency.decimals === 0 && countries.country('KW').currency.decimals === 3 && countries.country('US').currency.code === 'USD', 'currency and precision follow the country');
+  A(list.filter((c) => c.tax_supported).map((c) => c.code).sort().join() === 'AE,IN', 'only India and the UAE are reported as tax-supported');
+
+  await initDb(); await runMigrations();
+  const srv = await startServer(14200 + Math.floor(Math.random() * 40), '127.0.0.1'); const base = `http://${srv.host}:${srv.port}`;
+  const req = (m, p, b) => new Promise((rs, rj) => { const d = b ? JSON.stringify(b) : null; const r = http.request(base + p, { method: m, headers: d ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(d) } : {} }, (x) => { let s = ''; x.on('data', (c) => (s += c)); x.on('end', () => { let j = null; try { j = JSON.parse(s); } catch (e) {} rs({ status: x.statusCode, json: j }); }); }); r.on('error', rj); if (d) r.write(d); r.end(); });
+  const books = async () => JSON.stringify([(await req('GET', '/api/reports/trial-balance')).json.data, (await req('GET', '/api/vouchers')).json.data]);
+  const before = await books();
+  let s = (await req('GET', '/api/currency/settings')).json.data;
+  A(s.enabled === false && s.base.code === 'INR' && s.currencies.length === 0, 'existing companies stay single-currency INR', JSON.stringify(s));
+  A((await req('POST', '/api/currency/currencies', { code: 'INR' })).status === 422 && (await req('POST', '/api/currency/currencies', { code: 'XXX' })).status === 422, 'base and unknown currencies are refused');
+  await req('POST', '/api/currency/currencies', { code: 'usd' }); s = (await req('PUT', '/api/currency/settings', { enabled: true })).json.data;
+  A(s.enabled && s.currencies.map((c) => c.code).join() === 'USD', 'multi-currency on, USD added');
+  await req('POST', '/api/currency/rates', { currency: 'USD', rate: '83.25', date: '2026-04-01' });
+  await req('POST', '/api/currency/rates', { currency: 'USD', rate: '85', date: '2026-05-01' });
+  const h = (await req('GET', '/api/currency/rates/USD')).json.data;
+  A(h.length === 2 && h[1].rate === '83.25', 'history keeps the older rate');
+  const conv = async (b) => (await req('POST', '/api/currency/convert', b)).json.data;
+  A((await conv({ currency: 'USD', amount: '1000', date: '2026-04-15' })).base_amount === '83250.00', 'the rate in force on the date is used');
+  A((await conv({ currency: 'USD', amount: '1000', date: '2026-06-01' })).base_amount === '85000.00', 'the newer rate applies from its date');
+  A((await conv({ currency: 'USD', amount: '1000', date: '2026-06-01', rate: '84.5' })).base_amount === '84500.00', 'a manually agreed rate wins');
+  A((await req('POST', '/api/currency/convert', { currency: 'USD', amount: '1', date: '2025-01-01' })).status === 404, 'no rate before the first date: refused, not guessed');
+  A((await req('POST', '/api/currency/rates', { currency: 'USD', rate: '-1', date: '2026-04-01' })).status === 422 && (await req('POST', '/api/currency/rates', { currency: 'USD', rate: '80', date: '2026-02-30' })).status === 422 && (await req('POST', '/api/currency/rates', { currency: 'EUR', rate: '90', date: '2026-04-01' })).status === 422, 'negative rate, impossible date and unadded currency are refused');
+  A((await books()) === before, 'trial balance and vouchers are exactly as before');
+  A((await req('PUT', '/api/currency/base', { code: 'USD' })).status === 409 && (await req('PUT', '/api/currency/country', { country_code: 'US' })).status === 409, 'base currency is fixed once figures or rates exist');
+  const made = await req('POST', '/api/companies', { name: 'x' });
+  A(made.status === 409, 'single-folder mode still refuses new companies');
+  console.log(`\n${ok} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
