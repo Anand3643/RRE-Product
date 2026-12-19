@@ -22,7 +22,8 @@ param(
   [string]$DatabaseMode = 'sqlite',
   [string]$DatabaseUrl = '',
   [string]$PgCaFile = '',
-  [switch]$AllowVercel
+  [switch]$AllowVercel,
+  [switch]$NoAutoUpdate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -149,24 +150,39 @@ if (Test-Path (Join-Path $AppDir '.git')) {
 
 Push-Location $AppDir
 try {
-  # Stop running services/processes locking node_modules (.node binaries) before npm ci
+  # Stop running services/processes locking node_modules (.node binaries) before updating packages
   foreach ($t in @('RRE-Server', 'RRE-Caddy')) {
     if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
       Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
     }
   }
   Get-Process -Name node, caddy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  Start-Sleep -Seconds 1
+  for ($i = 0; $i -lt 20; $i++) {
+    if (-not (Get-Process -Name node, caddy -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 500
+  }
 
-  npm ci --omit=dev
+  $lockHash = (Get-FileHash (Join-Path $AppDir 'package-lock.json') -Algorithm SHA256).Hash
+  $stampFile = Join-Path $AppDir 'node_modules\.rre-lock-hash'
+  $sqliteBin = Join-Path $AppDir 'node_modules\sqlite3\build\Release\node_sqlite3.node'
+  $needInstall = (-not (Test-Path $sqliteBin)) -or (-not (Test-Path $stampFile)) -or ((Get-Content $stampFile -Raw).Trim() -ne $lockHash)
+  if ($needInstall) {
+    npm ci --omit=dev
+    if ($LASTEXITCODE -ne 0) { throw "npm ci failed ($LASTEXITCODE)" }
+    Set-Content -Path $stampFile -Value $lockHash -Encoding ascii
+  } else {
+    Write-Host 'Dependencies up to date (skipping npm ci).'
+  }
 
   Write-Host "`n=== 6. Configuring .env ===" -ForegroundColor Cyan
   $EnvFile = Join-Path $AppDir '.env'
   $SessionSecret = ''
+  $HadVercel = $false
   if (Test-Path $EnvFile) {
     $existing = Get-Content $EnvFile -Raw
     $sm = [regex]::Match($existing, '(?m)^SESSION_SECRET=([0-9a-fA-F]{32,})')
     if ($sm.Success) { $SessionSecret = $sm.Groups[1].Value }
+    if ($existing -match '(?m)^RRE_ALLOW_VERCEL=1') { $HadVercel = $true }
   }
   if (-not $SessionSecret) {
     $bytes = New-Object byte[] 32
@@ -193,7 +209,7 @@ try {
     "RRE_PUBLIC_URL=$PublicUrl"
   )
   if ($ChromeExe) { $envLines += "RRE_CHROME_PATH=$ChromeExe" }
-  if ($AllowVercel) { $envLines += 'RRE_ALLOW_VERCEL=1' }
+  if ($AllowVercel -or $HadVercel) { $envLines += 'RRE_ALLOW_VERCEL=1' }
   if ($DatabaseMode -eq 'postgres') {
     $envLines += 'RRE_DB=postgres'
     $envLines += "DATABASE_URL=$DatabaseUrl"
@@ -232,7 +248,7 @@ $SiteAddress {
   $PrincipalSys = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
   $Trigger = New-ScheduledTaskTrigger -AtStartup
 
-  foreach ($t in @('RRE-Server', 'RRE-Caddy')) {
+  foreach ($t in @('RRE-Server', 'RRE-Caddy', 'RRE-AutoUpdate')) {
     if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
       Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
       Unregister-ScheduledTask -TaskName $t -Confirm:$false
@@ -244,6 +260,12 @@ $SiteAddress {
 
   Register-ScheduledTask -TaskName 'RRE-Server' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c $AppCmd") -Trigger $Trigger -Settings $Settings -Principal $PrincipalSys | Out-Null
   Register-ScheduledTask -TaskName 'RRE-Caddy' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c $CaddyCmd") -Trigger $Trigger -Settings $Settings -Principal $PrincipalSys | Out-Null
+  if (-not $NoAutoUpdate) {
+    $AutoScript = Join-Path $AppDir 'scripts\auto-update.ps1'
+    $AutoTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+    $AutoSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName 'RRE-AutoUpdate' -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$AutoScript`" -InstallDir `"$InstallDir`" -Branch `"$Branch`"") -Trigger $AutoTrigger -Settings $AutoSettings -Principal $PrincipalSys | Out-Null
+  }
 
   Start-ScheduledTask -TaskName 'RRE-Server'
   Start-ScheduledTask -TaskName 'RRE-Caddy'
