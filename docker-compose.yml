@@ -1,0 +1,60 @@
+# RRE Entries — Full Web Deployment Stack (Postgres 17 + RRE Server + Headless Chromium PDF + Caddy HTTPS)
+# Usage on AWS Ubuntu VPS:
+#   1. Copy .env.example to .env and set POSTGRES_PASSWORD, SESSION_SECRET, DATABASE_URL, RRE_PUBLIC_URL, RRE_SITE_ADDRESS
+#   2. docker compose up -d --build
+#   3. docker compose exec rre npm run db:migrate
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-rre}
+    volumes:
+      - rre_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rre}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rre:
+    build: .
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      HOST: 127.0.0.1
+      PORT: ${PORT:-4000}
+      RRE_DB: postgres
+      RRE_ENFORCE_AUTH: 1
+      RRE_TRUST_PROXY: 1
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-rre}}
+    volumes:
+      - ./backups:/app/backups
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - rre
+    environment:
+      RRE_SITE_ADDRESS: ${RRE_SITE_ADDRESS:-:80}
+      PORT: ${PORT:-4000}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  rre_pgdata:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,8 @@
+# Reverse proxy with automatic HTTPS when RRE_SITE_ADDRESS is set to a domain (e.g. app.yourdomain.com).
+# Defaults to :80 (HTTP) for initial IP testing; set RRE_SITE_ADDRESS=app.yourdomain.com in .env for HTTPS.
+{$RRE_SITE_ADDRESS::80} {
+	encode gzip zstd
+	reverse_proxy 127.0.0.1:{$PORT:4000} {
+		flush_interval -1
+	}
+}

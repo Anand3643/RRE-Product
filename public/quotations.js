@@ -65,10 +65,55 @@ async function qApiNow(path, method = 'GET', body) {
   return json;
 }
 
-/** Opens a document/print view. "Download PDF" inside it saves a real PDF in the desktop app. */
-function openDocumentWindow(path) {
+/** Downloads a PDF/CSV or opens an authenticated HTML document preview window. */
+function filenameFromHeaders(res, fallback) {
+  const cd = String(res.headers.get('Content-Disposition') || '');
+  const m = /filename\*?=(?:UTF-8''|"?)([^";\r\n"]+)/i.exec(cd);
+  return (m && m[1] ? decodeURIComponent(m[1].trim()) : fallback).replace(/[\\/:*?"<>|]/g, '_');
+}
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function openDocumentWindow(path) {
   const base = API_BASE.replace(/\/api$/, '');
-  window.open(`${base}${path}`, '_blank', 'width=1000,height=900');
+  const url = `${base}${path}`;
+  const isAttachment = /\/pdf(\?|$)|[?&]format=(pdf|csv)\b/i.test(path);
+  const win = isAttachment ? null : window.open('', '_blank', 'width=1000,height=900');
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      const msg = await res.json().catch(() => ({})).then(j => j.error || `HTTP ${res.status}`);
+      throw new Error(msg);
+    }
+    const ct = String(res.headers.get('Content-Type') || '').toLowerCase();
+    if (ct.includes('application/pdf') || ct.includes('text/csv') || ct.includes('application/octet-stream')) {
+      if (win && !win.closed) win.close();
+      const ext = ct.includes('text/csv') ? 'csv' : 'pdf';
+      triggerBlobDownload(await res.blob(), filenameFromHeaders(res, `document.${ext}`));
+      return;
+    }
+    let html = await res.text();
+    // Ensure toolbar PDF links inside preview tabs send the active Bearer session token when auth is enabled
+    const hook = `<script>(function(){document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('.toolbar a.primary[href]');if(!a)return;e.preventDefault();var href=a.getAttribute('href'),tok='';try{var s=JSON.parse(localStorage.getItem('tally_user_session')||'null');tok=s&&s.token&&String(s.token).indexOf('rre_')===0?s.token:'';}catch(x){}var h=tok?{Authorization:'Bearer '+tok}:{};fetch(href,{headers:h}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);var ct=String(r.headers.get('Content-Type')||'');if(ct.indexOf('pdf')>=0){return r.blob().then(function(b){var u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download='document.pdf';document.body.appendChild(l);l.click();l.remove();setTimeout(function(){URL.revokeObjectURL(u);},30000);});}return r.text().then(function(t){document.open();document.write(t);document.close();});}).catch(function(err){alert('PDF failed: '+err.message);});});})();<\/script>`;
+    html = html.includes('</body>') ? html.replace('</body>', hook + '</body>') : html + hook;
+    if (win && !win.closed) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    } else {
+      triggerBlobDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), filenameFromHeaders(res, 'document.html'));
+    }
+  } catch (err) {
+    if (win && !win.closed) win.close();
+    alert(`Could not open document: ${err.message}`);
+  }
 }
 function downloadQuotePdf(id) { openDocumentWindow(`/api/documents/quotation/${id}/pdf`); }
 function viewQuoteDocument(id) { openDocumentWindow(`/api/documents/quotation/${id}`); }
@@ -689,17 +734,7 @@ async function runReport() {
 function exportReport(format) {
   const id = quoteState.activeReport;
   if (!id) return;
-  const path = `/api/report-center/${id}?${reportQuery(format)}`;
-  if (format === 'csv') {
-    const a = document.createElement('a');
-    a.href = API_BASE.replace(/\/api$/, '') + path;
-    a.download = '';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } else {
-    openDocumentWindow(path);
-  }
+  openDocumentWindow(`/api/report-center/${id}?${reportQuery(format)}`);
 }
 
 // ========================================================
