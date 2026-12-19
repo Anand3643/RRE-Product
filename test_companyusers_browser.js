@@ -205,6 +205,17 @@ async function main() {
   assert((await api('GET', '/api/auth/config')).d.setup_required !== true, 'No unclaimed placeholder account is left');
   await fill('#si-id', 'firstadmin'); await fill('#si-pw', 'First-Owner-2026'); await click('#si-go');
   assert(await until(loaded), 'The chosen ID and password sign straight in', await ev('location.href'));
+  console.log('\n--- The desktop program is closed and opened again ---');
+  await cdp('Network.enable'); await cdp('Network.setUserAgentOverride', { userAgent: 'Mozilla/5.0 Chrome/140 Electron/45 Safari/537.36' });
+  await ev("(sessionStorage.clear(), true)"); // what closing the program does; the stored session stays behind
+  await cdp('Page.navigate', { url: base + '/index.html' });
+  assert(await until("location.pathname.endsWith('login.html') && !!document.getElementById('si-pw')"), 'It asks for the password again', await ev('location.href'));
+  await wait(1000);
+  assert((await ev("getComputedStyle(document.getElementById('si-rem').closest('label')).visibility")) === 'hidden', 'No "Remember me" in the desktop program');
+  await fill('#si-id', 'firstadmin'); await fill('#si-pw', 'First-Owner-2026'); await click('#si-go');
+  assert(await until(loaded), 'Signing in opens it', await ev('location.href'));
+  await cdp('Page.reload'); await wait(1500);
+  assert(await until(loaded), 'Refreshing the open program does not ask again', await ev('location.href'));
   assert(errors.length === 0, 'No script errors', errors.join(' | '));
   ws.close(); edge.kill();
 }

@@ -196,6 +196,8 @@
   // ---------------------------------------------------------------- start
   async function start() {
     setType(loginType, true);
+    // the desktop program asks for the password every time it is opened, so there is nothing to remember
+    if (/Electron/i.test(navigator.userAgent)) { $('si-rem').checked = false; $('si-rem').closest('label').style.visibility = 'hidden'; }
     const params = new URLSearchParams(location.search);
     const vtoken = params.get('verify');
     if (vtoken) {
