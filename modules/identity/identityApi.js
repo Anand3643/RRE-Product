@@ -114,7 +114,7 @@ router.put('/users/:id', async (req, res) => {
       if (!u) return res.status(404).json({ success: false, error: 'User not found.' });
       identity.guardAdmin(u, req.user);
       const weak = require('../../core/passwordPolicy').checkPassword(String(b.password).trim(), { username: u.username }); if (weak) return res.status(400).json({ success: false, error: weak });
-      await db.run('UPDATE users SET password = ?, must_change_password = 1, password_changed_at = NULL, failed_logins = 0, locked_until = NULL WHERE id = ?', [require('../../core/security').hashPassword(String(b.password).trim()), id]);
+      await db.run('UPDATE users SET password = ?, must_change_password = ?, password_changed_at = NULL, failed_logins = 0, locked_until = NULL WHERE id = ?', [require('../../core/security').hashPassword(String(b.password).trim()), require('../../core/companyLogin').isolated() ? 0 : 1, id]);
       await identity.revokeUserSessions(id, 'password_set_by_admin');
       await identity.audit('AUTH_PASSWORD_SET_BY_ADMIN', { userId: req.user.userId, username: req.user.username, role: req.user.role, details: { user: u.username } });
     }

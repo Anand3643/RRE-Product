@@ -52,16 +52,17 @@
     try {
       const payload = { name: g('co-name'), financial_year_from: g('co-fy') || undefined, state: g('co-state') || undefined, state_code: g('co-state-code') || undefined,
         gstin: g('co-gstin') || undefined };
+      if (!g('co-user').trim() || !g('co-pass')) return msg('Enter the administrator username and password for the new company.', 'text-red-700');
       if (g('co-pass') !== g('co-pass2')) return msg('The two passwords are not the same.', 'text-red-700');
-      Object.assign(payload, { owner_username: g('co-user') || undefined, owner_full_name: g('co-fullname') || undefined, owner_password: g('co-pass') || undefined });
+      Object.assign(payload, { owner_username: g('co-user').trim(), owner_full_name: g('co-fullname') || undefined, owner_password: g('co-pass') });
       const r = await call('', { method: 'POST', body: JSON.stringify(payload) });
       ['co-name', 'co-gstin', 'co-user', 'co-fullname', 'co-pass', 'co-pass2'].forEach((id) => { if ($(id)) $(id).value = ''; });
-      msg(`Created "${esc(r.name)}" (No. ${esc(r.number)}). Use "Switch to this company" to open it, then sign in as its administrator.`, 'text-emerald-700');
+      msg(`Created "${esc(r.name)}" (No. ${esc(r.number)}). Use "Switch to this company" to open it, then sign in as "${esc(r.credentials.username)}" with the password you chose.`, 'text-emerald-700');
       render();
-      // the administrator's login is shown first (once), then the features of the new company, then it is opened
+      // the features of the new company, then it is opened
       const open = () => doSwitch(r.number, r.name);
       const features = () => (window.RRECompanyFeatures ? window.RRECompanyFeatures.open({ number: r.number, name: r.name, done: open }) : open());
-      window.RRECompanyAdmin.credentials(r.credentials, r.name, features);
+      features();
     } catch (e) { msg(esc(e.message), 'text-red-700'); }
   }
 
@@ -83,8 +84,8 @@
                 <label class="text-[10px] text-slate-500">Financial year starts<input id="co-fy" type="date" class="w-full border border-slate-300 rounded p-1.5 bg-white"></label>
                 <input id="co-gstin" maxlength="15" placeholder="GSTIN (optional)" class="border border-slate-300 rounded p-1.5 bg-white font-mono self-end">
                 <input id="co-state" placeholder="State (default Tamil Nadu)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-state-code" maxlength="2" placeholder="State code (33)" class="border border-slate-300 rounded p-1.5 bg-white">
-                <input id="co-user" maxlength="30" placeholder="Administrator username (suggested if empty)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-fullname" maxlength="80" placeholder="Administrator full name" class="border border-slate-300 rounded p-1.5 bg-white">
-                <input id="co-pass" type="password" autocomplete="new-password" maxlength="100" placeholder="Password (temporary one if empty)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-pass2" type="password" autocomplete="new-password" maxlength="100" placeholder="Confirm password" class="border border-slate-300 rounded p-1.5 bg-white">
+                <input id="co-user" maxlength="30" placeholder="Administrator username" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-fullname" maxlength="80" placeholder="Administrator full name" class="border border-slate-300 rounded p-1.5 bg-white">
+                <input id="co-pass" type="password" autocomplete="new-password" maxlength="100" placeholder="Password (10+, letters and numbers)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-pass2" type="password" autocomplete="new-password" maxlength="100" placeholder="Confirm password" class="border border-slate-300 rounded p-1.5 bg-white">
               </div>
               <button type="button" id="co-create" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold">Create company</button>
               <div class="text-[10px] text-slate-500">The new company starts with clean books. Creating it does not change the company you are in.</div>

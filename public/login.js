@@ -95,7 +95,7 @@
     if (!id || !pw) return err('m-signin', 'Enter your e-mail (or username) and your password.');
     busy('si-go', true);
     try {
-      const j = await api('POST', '/auth/login', { identifier: id, password: pw, login_type: loginType, remember: $('si-rem').checked });
+      const j = await api('POST', '/auth/login', { identifier: id, password: pw, login_type: cfg.company_sign_in ? undefined : loginType, remember: $('si-rem').checked });
       const d = j.data, remember = $('si-rem').checked;
       if (d.must_change_password) { pending = { d, remember, temp: pw }; $('ch-cur').value = pw; $('ch-pw').value = ''; $('ch-pw2').value = ''; show('change', 'ch-pw'); return; }
       saveSession(d, remember); $('si-pw').value = ''; enter(d);
@@ -171,8 +171,14 @@
   function companySignIn() {
     const head = document.querySelector('#v-signin header');
     head.querySelector('h2').textContent = cfg.company_name || 'Company sign-in';
-    head.querySelector('p').textContent = 'Sign in with your username and password for this company.';
-    $('seg').querySelector('[data-type=customer]').setAttribute('aria-selected', 'false');
+    head.querySelector('p').textContent = 'Enter your username and password.';
+    // a plain sign-in: no login types, self-registration or e-mail links (the administrator gives out IDs and passwords)
+    ['seg', 'si-create', 'si-emp-note', 'si-adm-note', 'si-guest', 'si-resend'].forEach((id) => { $(id).hidden = true; $(id).style.display = 'none'; });
+    ['#v-signin [data-go=forgot]', '#v-signin .fine'].forEach((q) => { const el = document.querySelector(q); if (el) el.style.display = 'none'; });
+    $('si-id').closest('label').querySelector('span').textContent = 'Username';
+    $('si-id').placeholder = 'Your username';
+    $('si-id').setAttribute('inputmode', 'text');
+    $('si-id').focus();
     // someone who does not belong to this company may leave for another one (offered only on the computer RRE Tally runs on)
     api('GET', '/company-admin/companies').then((j) => {
       const others = j.data.filter((c) => !c.active);
@@ -229,8 +235,8 @@
       } catch (e) { store.del(SESSION); }
     } else if (raw) { try { const s = JSON.parse(raw); api('POST', '/auth/logout', {}, s.token).catch(() => {}); } catch (e) { /* ignore */ } store.del(SESSION); }
     try { const c = await api('GET', '/auth/config'); cfg = c.data; } catch (e) { err('m-signin', e.message); }
-    if (cfg.company_sign_in) { loginType = 'admin'; companySignIn(); }
     setType(loginType, true);
+    if (cfg.company_sign_in) companySignIn();
     if (params.get('expired')) err('m-signin', 'Your session ended. Please sign in again.');
     if (cfg.setup_required && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname)) { show('setup', 'su-pw'); return; }
     $('si-guest').classList.toggle('hidden', !cfg.guest_access);

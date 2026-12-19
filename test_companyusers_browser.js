@@ -75,6 +75,7 @@ async function main() {
   const deo = await add({ full_name: 'Deepak Entry', username: 'deepak', role: 'Data Entry', password: 'Temp-Pass-2026' });
   const view = await add({ full_name: 'Vimal Viewer', username: 'vimal', role: 'Viewer', password: 'Temp-Pass-2026' });
   assert(acc.status < 300 && deo.status < 300 && view.status < 300, 'Users are created', acc.raw + deo.raw + view.raw);
+  assert((await login('asha', 'Temp-Pass-2026')).d.must_change_password === false, 'The ID and password given by the administrator work as they are');
   const t = { a: await signIn('asha', 'Temp-Pass-2026', 'Quartz-Pass-2027'), d: await signIn('deepak', 'Temp-Pass-2026', 'Copper-Pass-2027'), v: await signIn('vimal', 'Temp-Pass-2026', 'Marble-Pass-2027') };
   assert(t.a && t.d && t.v, 'Each signs in and chooses a password', (await login('asha', 'Temp-Pass-2026')).raw + (await login('asha', 'Quartz-Pass-2027')).raw);
   const cash = await get("SELECT id FROM ledgers WHERE name = 'Cash'"), other = await get("SELECT id FROM ledgers WHERE name <> 'Cash' ORDER BY id LIMIT 1");
@@ -113,7 +114,7 @@ async function main() {
   assert((await add({ full_name: 'One Too Many', username: 'extra', role: 'Viewer', password: 'Temp-Pass-2026' })).status === 409, 'The user limit is enforced');
   await api('PUT', `/api/auth/users/${view.d.id}`, { status: 'Inactive' }, admin);
   assert((await login('vimal', 'Marble-Pass-2027')).status >= 400, 'A deactivated user cannot sign in');
-  assert((await api('PUT', `/api/auth/users/${deo.d.id}`, { password: 'Reset-Pass-2026' }, admin)).status === 200 && (await login('deepak', 'Reset-Pass-2026')).d.must_change_password, 'A reset password is temporary');
+  assert((await api('PUT', `/api/auth/users/${deo.d.id}`, { password: 'Reset-Pass-2026' }, admin)).status === 200 && (await login('deepak', 'Reset-Pass-2026')).d.must_change_password === false, 'A password reset by the administrator is used as given');
   const del = await api('DELETE', `/api/auth/users/${view.d.id}`, null, admin);
   assert(del.status === 200, 'A user is deleted', del.raw);
   const sum = (await api('GET', '/api/company-admin/summary', null, admin)).d;
@@ -134,7 +135,7 @@ async function main() {
   await api('POST', '/api/company-admin/open', { number: abc.number });
   await require('./core/identity').preload();
   assert((await api('GET', '/api/masters/ledgers')).status === 401, 'ABC still asks for sign-in');
-  const again = (await login('asha', 'Quartz-Pass-2027')).d;
+  const again = (await login('asha', 'Temp-Pass-2026')).d;
   assert(again && (await api('GET', '/api/masters/ledgers', null, again.token)).status === 200, 'Users and passwords are kept');
 
   console.log('\n--- Screens ---');
@@ -164,7 +165,7 @@ async function main() {
 
   await cdp('Page.navigate', { url: base + '/index.html' });
   assert(await until("location.pathname.endsWith('login.html') && !!document.getElementById('si-company')"), 'A protected company shows its sign-in page, with a way to another company', await ev('location.href'));
-  assert((await text('#v-signin h2')) === 'ABC Traders' && (await ev("document.querySelector('[data-type=admin]').getAttribute('aria-selected')")) === 'true', 'It is named after the company, on the administrator tab');
+  assert((await text('#v-signin h2')) === 'ABC Traders' && (await ev("['#seg', '#si-create', '#v-signin [data-go=forgot]'].every((q) => !document.querySelector(q).getClientRects().length)")), 'A plain username and password screen, named after the company');
   await fill('#si-id', 'abcadmin'); await fill('#si-pw', 'Abc-Owner-2026'); await click('#si-go');
   assert(await until(loaded), 'The administrator signs in on screen');
   await wait(2000);
@@ -199,17 +200,11 @@ async function main() {
   await wait(2500);
   await ev("(window.RRECompanyAdmin.withSignIn(window.openUserManagement)(), true)");
   assert(await until("!!document.getElementById('ca-name')"), 'Users and Passwords offers to turn sign-in on');
-  await click('#ca-go');
-  assert(await until("!!document.getElementById('ca-pass')"), 'The administrator login is shown once', await text('#ca-msg'));
-  const creds = { u: await text('#ca-user'), p: await text('#ca-pass') };
-  assert(creds.u === 'firstadmin' && (await ev("document.getElementById('ca-ok').disabled")), 'It must be noted before going on', creds.u);
-  await click('#ca-noted'); await click('#ca-ok');
+  await fill('#ca-pw', 'First-Owner-2026'); await fill('#ca-pw2', 'First-Owner-2026'); await click('#ca-go');
   assert(await until("location.pathname.endsWith('login.html') && /First Books/.test(document.querySelector('#v-signin h2').textContent)"), 'Then the company asks for sign-in', await ev('location.href'));
   assert((await api('GET', '/api/auth/config')).d.setup_required !== true, 'No unclaimed placeholder account is left');
-  await fill('#si-id', creds.u); await fill('#si-pw', creds.p); await click('#si-go');
-  assert(await until("!document.getElementById('v-change').hidden"), 'The temporary password must be changed on screen');
-  await fill('#ch-pw', 'First-Owner-2026'); await fill('#ch-pw2', 'First-Owner-2026'); await click('#ch-go');
-  assert(await until(loaded), 'The administrator is in', await ev('location.href'));
+  await fill('#si-id', 'firstadmin'); await fill('#si-pw', 'First-Owner-2026'); await click('#si-go');
+  assert(await until(loaded), 'The chosen ID and password sign straight in', await ev('location.href'));
   assert(errors.length === 0, 'No script errors', errors.join(' | '));
   ws.close(); edge.kill();
 }

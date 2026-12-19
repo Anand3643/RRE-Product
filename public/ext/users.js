@@ -79,7 +79,7 @@
     r.innerHTML = '<div id="um"></div>'; document.body.appendChild(r);
     r.addEventListener('mousedown', (e) => { if (e.target === r) close(); });
     tab = 'people'; filter = 'all'; query = '';
-    try { const c = await api('GET', '/auth/config'); meta.mail = !!c.data.mail_configured; meta.guest = !!c.data.guest_access; } catch (e) { /* shown below */ }
+    try { const c = await api('GET', '/auth/config'); meta.mail = !!c.data.mail_configured; meta.guest = !!c.data.guest_access; meta.own = !!c.data.company_sign_in; } catch (e) { /* shown below */ }
     try { const mj = await api('GET', '/auth/modules'); meta.modules = mj.data; meta.extras = mj.extras || []; } catch (e) { meta.modules = []; }
     try { custom = Object.keys((await api('GET', '/company-admin/roles')).data.custom); } catch (e) { custom = []; }
     await refresh();
@@ -162,9 +162,9 @@
   function passwordForm(u) {
     const d = document.createElement('div'); d.id = 'um-dlg';
     d.innerHTML = `<form autocomplete="off"><h3>Reset the password of ${esc(u.full_name)}</h3>
-      <label>New temporary password<input id="p-new" type="password" autocomplete="new-password" required></label>
+      <label>New password<input id="p-new" type="password" autocomplete="new-password" required></label>
       <label>Confirm password<input id="p-new2" type="password" autocomplete="new-password" required></label>
-      <div class="hint">At least 10 characters with a letter and a number. They must change it at their next sign-in.</div>
+      <div class="hint">At least 10 characters with a letter and a number. ${meta.own ? 'Give it to them; they sign in with it.' : 'They must change it at their next sign-in.'}</div>
       <div class="err" id="p-err" hidden style="margin:0"></div>
       <div class="row"><button type="button" class="btn" id="p-cancel">Cancel</button><button class="btn pri">Reset password</button></div></form>`;
     document.body.appendChild(d);
@@ -182,21 +182,22 @@
   function form(u) {
     const editing = !!u, d = document.createElement('div'); d.id = 'um-dlg';
     const type0 = u ? u.login_type : 'employee';
+    const own = meta.own && !editing; // a company's own sign-in: just pick the role and give an ID and password
     d.innerHTML = `<form autocomplete="off"><h3>${editing ? 'Edit ' + esc(u.full_name) : 'Add a user'}</h3>
-      ${editing ? '' : `<label>Login type<select id="f-type"><option value="employee">Employee</option><option value="customer">Customer</option><option value="admin">Company Admin</option></select></label>`}
+      ${editing ? '' : `<label ${own ? 'hidden style="display:none"' : ''}>Login type<select id="f-type"><option value="employee">Employee</option><option value="customer">Customer</option><option value="admin">Company Admin</option></select></label>`}
       <div class="grid"><label>Full name<input id="f-name" required maxlength="80" value="${esc(u ? u.full_name : '')}"></label>
         <label>E-mail <span class="hint">(optional with a password)</span><input id="f-email" type="email" value="${esc(u ? u.email : '')}" placeholder="name@company.com"></label></div>
       ${editing ? `<label>Username<input value="${esc(u.username)}" disabled></label>` : `<div class="grid"><label>Username<input id="f-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
         <label>Account status<select id="f-status"><option>Active</option><option>Inactive</option></select></label></div>`}
       <div class="grid"><label>Contact number <span class="hint">(optional)</span><input id="f-phone" value="${esc(u ? u.phone || '' : '')}"></label>
-        <label id="f-role-w">Role<select id="f-role">${[...EMP_ROLES, ...custom].map((r) => `<option value="${esc(r)}" ${u && u.role === r ? 'selected' : ''}>${esc(label(r))}</option>`).join('')}</select></label></div>
+        <label id="f-role-w">Role<select id="f-role">${[...(own ? ['Owner'] : []), ...EMP_ROLES, ...custom].map((r) => `<option value="${esc(r)}" ${(u ? u.role === r : r === 'Accountant') ? 'selected' : ''}>${esc(label(r))}</option>`).join('')}</select></label></div>
       <div class="hint" id="f-role-h"></div>
       <div id="f-cust-w" hidden><label>Customer account<input id="f-cust" placeholder="Type to search customers…" autocomplete="off" value="${esc(u && u.customer ? u.customer : '')}" ${editing ? 'disabled' : ''}></label><div class="sug" id="f-sug" hidden></div><input type="hidden" id="f-party" value="${u && u.party_id ? u.party_id : ''}"></div>
       <div id="f-mods-w" hidden><label>Modules this employee can use <span class="hint">(leave all ticked for no limit)</span></label><div class="mods">${meta.modules.map((m) => `<label><input type="checkbox" data-m="${m.key}" ${!u || !u.modules || u.modules.includes(m.key) ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')}</div></div>
       <div id="f-extra-w" hidden><label>Extra monitoring access for this employee <span class="hint">(off by default)</span></label><div class="mods">${meta.extras.map((m) => `<label><input type="checkbox" data-x="${m.key}" ${u && u.extras && u.extras.includes(m.key) ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')}</div></div>
-      ${editing ? '' : `<div id="f-pw-w"><label><span>How should they get their password?</span><select id="f-how"><option value="temp">I will give them a temporary password</option><option value="invite" ${meta.mail ? '' : 'disabled'}>E-mail them a link to choose it</option></select></label>
+      ${editing ? '' : `<div id="f-pw-w"><label ${own ? 'hidden style="display:none"' : ''}><span>How should they get their password?</span><select id="f-how"><option value="temp">I will give them a temporary password</option><option value="invite" ${meta.mail ? '' : 'disabled'}>E-mail them a link to choose it</option></select></label>
         <div class="grid" id="f-temp-w" hidden><label>Password<input id="f-temp" type="password" autocomplete="new-password" placeholder="10+ characters, letters and numbers"></label><label>Confirm password<input id="f-temp2" type="password" autocomplete="new-password"></label></div>
-        <div class="hint">Nobody, including you, can read a password later. A temporary password must be changed at first sign-in.</div></div>`}
+        <div class="hint">${own ? 'Give this username and password to the person. They sign in with it.' : 'Nobody, including you, can read a password later. A temporary password must be changed at first sign-in.'}</div></div>`}
       <div class="err" id="f-err" hidden style="margin:0"></div>
       <div class="row"><button type="button" class="btn" id="f-cancel">Cancel</button><button class="btn pri" id="f-save">${editing ? 'Save changes' : 'Create account'}</button></div></form>`;
     document.body.appendChild(d);
@@ -204,8 +205,9 @@
     const typeSel = $('f-type'); if (typeSel) typeSel.value = type0;
     const sync = () => {
       const t = typeSel ? typeSel.value : type0;
-      $('f-role-w').hidden = t !== 'employee'; $('f-cust-w').hidden = t !== 'customer'; $('f-mods-w').hidden = t !== 'employee'; $('f-extra-w').hidden = t !== 'employee';
-      $('f-role-h').textContent = t === 'employee' ? ROLE_NOTE[$('f-role').value] || '' : t === 'admin' ? 'Administrators can do everything, including managing users and every module.' : 'Customers only see their own orders, invoices and profile in the customer portal.';
+      const boss = own && $('f-role').value === 'Owner';
+      $('f-role-w').hidden = !own && t !== 'employee'; $('f-cust-w').hidden = t !== 'customer'; $('f-mods-w').hidden = boss || t !== 'employee'; $('f-extra-w').hidden = boss || t !== 'employee';
+      $('f-role-h').textContent = boss ? 'A Company Admin can do everything, including managing users.' : t === 'employee' ? ROLE_NOTE[$('f-role').value] || '' : t === 'admin' ? 'Administrators can do everything, including managing users and every module.' : 'Customers only see their own orders, invoices and profile in the customer portal.';
     };
     if (typeSel) typeSel.onchange = sync; $('f-role').onchange = sync; sync();
     const how = $('f-how'); if (how) { const s2 = () => { $('f-temp-w').hidden = how.value !== 'temp'; }; how.onchange = s2; s2(); }
@@ -220,7 +222,7 @@
     d.addEventListener('mousedown', (e) => { if (e.target === d) d.remove(); });
     d.querySelector('form').onsubmit = async (e) => {
       e.preventDefault(); const er = $('f-err'); er.hidden = true;
-      const t = typeSel ? typeSel.value : type0;
+      const t = own ? ($('f-role').value === 'Owner' ? 'admin' : 'employee') : typeSel ? typeSel.value : type0;
       if (!editing && how.value === 'temp') {
         const bad = !$('f-user').value.trim() ? 'Enter a username.' : !$('f-temp').value ? 'Enter a password.' : $('f-temp').value !== $('f-temp2').value ? 'The two passwords are not the same.' : '';
         if (bad) { er.textContent = bad; er.hidden = false; return; }
