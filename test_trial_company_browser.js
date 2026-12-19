@@ -21,6 +21,8 @@ process.env.RRE_DATA_ROOT = tmp;
 delete process.env.RRE_DATA_DIR;
 delete process.env.RRE_BACKUP_DIR;
 for (const k of ['RRE_STT_ENDPOINT', 'RRE_STT_KEY', 'RRE_STT_PROVIDER', 'OPENAI_API_KEY']) delete process.env[k];
+const keys = require('crypto').generateKeyPairSync('ed25519'); // a throw-away vendor key pair for this run
+process.env.RRE_LICENSE_PUBLIC_KEY = keys.publicKey.export({ type: 'spki', format: 'pem' });
 const { startServer } = require('./server');
 const { initDb, get, run: sql } = require('./core/db');
 const { runMigrations } = require('./core/migrations');
@@ -67,6 +69,12 @@ async function main() {
   await cdp('Page.enable'); await cdp('Page.navigate', { url: base + '/index.html' }); await wait(6000);
   const where = await ev('location.pathname');
   assert(/trial-expired/.test(where) || (await ev("!!document.getElementById('rre-trial-over')")), 'The expired screen is shown, with the way to enter a key', where);
+  await wait(1500);
+  assert(await ev("!!document.getElementById('k-key') && document.getElementById('k-key').getClientRects().length > 0"), 'It asks for the license key', await ev('location.href'));
+  const key = require('./core/demoTrial').makeKey(keys.privateKey);
+  await ev(`(document.getElementById('k-key').value = ${JSON.stringify(key)}, document.getElementById('k-go').click(), true)`);
+  await wait(6000);
+  assert((await ev('location.pathname')).endsWith('login.html') && (await login('abcadmin', 'Abc-Owner-2026')).status === 200, 'With a key it opens again, at the sign-in', await ev('location.href'));
   ws.close(); edge.kill();
 }
 

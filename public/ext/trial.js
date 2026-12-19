@@ -8,7 +8,7 @@
   'use strict';
   var DEMO = window.__RRE_DEMO_TRIAL === true; // Trial Demo edition: 48 hours without sign-in, the device itself is the trial
   if (!DEMO && window.__RRE_AUTH_ENABLED !== true) return;
-  var KEY = 'tally_user_session', done = false, timer = null, pill = null, left = 0, at = 0;
+  var KEY = 'tally_user_session', done = false, timer = null, pill = null, left = 0, at = 0, first = true;
 
   function token() { try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && s.token; } catch (e) { return null; } }
 
@@ -30,6 +30,8 @@
 
   function expired() {
     if (done) return; done = true;
+    // already over when the program is opened: ask for the license key straight away (mid-work, the popup below does)
+    if (DEMO && first) { window.__RRE_REDIRECTING = true; return location.replace('trial-expired.html?key=1'); }
     if (DEMO && document.body) { window.__RRE_TRIAL_EXPIRED = true; if (pill) pill.remove(); return demoPopup(); }
     window.__RRE_TRIAL_EXPIRED = true; window.__RRE_REDIRECTING = true;
     var t = token();
@@ -68,6 +70,7 @@
         if (d.state === 'active') { left = d.remaining_ms; at = performance.now(); show(); draw(); next = Math.max(1000, Math.min(30000, d.remaining_ms + 500)); }
         else if (pill) { pill.remove(); pill = null; }
       }
+      first = false;
     } catch (e) { next = 30000; /* server not reachable: try again soon; the server refuses everything once the time is over */ }
     timer = setTimeout(check, next);
   }

@@ -35,8 +35,8 @@
     return;
   }
   try {
-    // "Remember me" off: the session lasts only while this window is open
-    if (!s.remember && !sessionStorage.getItem('rre_alive')) {
+    // "Remember me" off: the session lasts only while this window is open. The desktop program always asks again after it is closed.
+    if ((!s.remember || (!s.auto && /Electron/i.test(navigator.userAgent))) && !sessionStorage.getItem('rre_alive')) {
       try { fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + s.token }, keepalive: true }); } catch (e) { /* ignore */ }
       leave('?expired=1'); return;
     }

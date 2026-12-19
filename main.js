@@ -237,7 +237,7 @@ async function createWindow() {
           click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.openUserManagement && window.openUserManagement()')
         }] : []),
         {
-          label: 'Start Clean Slate (â‚¹0 Books)',
+          label: 'Start Clean Slate (₹0 Books)',
           click: () => mainWindow && mainWindow.webContents.executeJavaScript('window.startCleanSlate && window.startCleanSlate()')
         },
         { type: 'separator' },
