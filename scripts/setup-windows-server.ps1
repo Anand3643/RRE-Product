@@ -21,7 +21,8 @@ param(
   [ValidateSet('sqlite', 'postgres')]
   [string]$DatabaseMode = 'sqlite',
   [string]$DatabaseUrl = '',
-  [string]$PgCaFile = ''
+  [string]$PgCaFile = '',
+  [switch]$AllowVercel
 )
 
 $ErrorActionPreference = 'Stop'
@@ -192,6 +193,7 @@ try {
     "RRE_PUBLIC_URL=$PublicUrl"
   )
   if ($ChromeExe) { $envLines += "RRE_CHROME_PATH=$ChromeExe" }
+  if ($AllowVercel) { $envLines += 'RRE_ALLOW_VERCEL=1' }
   if ($DatabaseMode -eq 'postgres') {
     $envLines += 'RRE_DB=postgres'
     $envLines += "DATABASE_URL=$DatabaseUrl"

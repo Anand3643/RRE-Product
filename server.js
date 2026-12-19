@@ -107,9 +107,14 @@ app.use(securityHeadersMiddleware);
 // RRE_PUBLIC_URL. Any other web site stays blocked. (Same-origin pages send an Origin header on every save, so before this the
 // application could not save anything when opened at any address other than localhost.)
 const PUBLIC_ORIGIN = (() => { try { return process.env.RRE_PUBLIC_URL ? new URL(process.env.RRE_PUBLIC_URL).origin : null; } catch (e) { return null; } })();
+const ALLOWED_ORIGINS = new Set(String(process.env.RRE_ALLOWED_ORIGINS || '').split(',').map((s) => { try { return s.trim() ? new URL(s.trim()).origin : null; } catch (e) { return null; } }).filter(Boolean));
+if (PUBLIC_ORIGIN) ALLOWED_ORIGINS.add(PUBLIC_ORIGIN);
 app.use(cors((req, callback) => {
   const origin = req.header('Origin');
-  let allowed = !origin || origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1') || origin.startsWith('file://') || (PUBLIC_ORIGIN && origin === PUBLIC_ORIGIN);
+  let allowed = !origin || origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1') || origin.startsWith('file://') || ALLOWED_ORIGINS.has(origin);
+  if (!allowed && process.env.RRE_ALLOW_VERCEL === '1') {
+    try { const u = new URL(origin); allowed = u.protocol === 'https:' && u.hostname.endsWith('.vercel.app'); } catch (e) { allowed = false; }
+  }
   if (!allowed) { try { allowed = new URL(origin).host === req.headers.host; } catch (e) { allowed = false; } } // same origin as the page
   if (!allowed) return callback(new Error('CORS access blocked by RRE Entries local security policy.'));
   return callback(null, { origin: true });
