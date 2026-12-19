@@ -1,6 +1,6 @@
-# RRE Entries (RRE Tally) — Complete Folder Analysis & Feature Catalog (`v1.5.0`)
+# RRE Entries (RRE Tally) — Complete Folder Analysis & Feature Catalog (`v1.6.0`)
 
-**Project Root:** `RRE PRoduct` (`rre-entries@1.5.0`, updated to `2dc295d` combining `origin/main` + `origin/trial-edition`)  
+**Project Root:** `RRE PRoduct` (`rre-entries@1.6.0`, updated across `origin/main` + `origin/trial-edition`)  
 **Runtime Modes:** Windows Desktop (`main.js` / Electron), Web Server (`server.js` / Node 24 + Express 5 + Headless Chromium PDF), Trial Demo Mode (`RRE_DEMO_TRIAL=1`), and Cloud Database (`RRE_DB=postgres` with PostgreSQL 17 RLS).  
 **UI & Module Audit:** `62` feature scripts in `public/ext/*.js`, `2` inventory/portal scripts in `public/inv/*.js`, `34` API routers under `modules/`, and `26` PostgreSQL migrations (`001`–`026`) under `db/postgres/migrations/`. Only intentional trademark placeholders in `public/ext/topmenu.js` (`TallyVault`, `TallyDrive`, `TallyShop`, `TDLs & AddOns`, `Profile`, `My Subscriptions`) remain disabled (`na`).
 

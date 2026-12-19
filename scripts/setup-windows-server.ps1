@@ -148,6 +148,15 @@ if (Test-Path (Join-Path $AppDir '.git')) {
 
 Push-Location $AppDir
 try {
+  # Stop running services/processes locking node_modules (.node binaries) before npm ci
+  foreach ($t in @('RRE-Server', 'RRE-Caddy')) {
+    if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
+      Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
+    }
+  }
+  Get-Process -Name node, caddy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 1
+
   npm ci --omit=dev
 
   Write-Host "`n=== 6. Configuring .env ===" -ForegroundColor Cyan
