@@ -1,5 +1,5 @@
 /**
- * RRE Tally — company administration: turning sign-in on, the one-time login details of a company's administrator,
+ * RRE Tally — company administration: turning sign-in on,
  * the administrator's dashboard, user roles, and the online access options of the Company menu.
  * Everything that matters is checked by the server; these are only its screens.
  */
@@ -42,19 +42,6 @@
   const say = (t, good) => { const el = $('ca-msg'); if (el) { el.textContent = t || ''; el.className = good ? 'text-emerald-700' : 'text-red-700'; } };
   const fail = (title) => (e) => modal(title, `<p class="text-red-700">${esc(e.message)}</p>`);
 
-  // ------------------------------------------------------------------ the administrator's login details, shown once
-  function credentials(c, company, done) {
-    modal('Company administrator login', `
-      <p>This is the administrator of <b>${esc(company)}</b>. ${c.generated ? 'The password is temporary: you will be asked to choose your own at the first sign-in.' : 'Sign in with the password you chose.'}</p>
-      <div class="border border-slate-300 rounded p-3 bg-slate-50 space-y-1 font-mono text-sm"><div>Username: <b id="ca-user">${esc(c.username)}</b></div><div>Password: <b id="ca-pass">${esc(c.password)}</b></div><div>Role: <b>Company Admin</b></div></div>
-      <p class="text-red-700 font-bold">Note these down now. The password is stored only in scrambled form and cannot be shown again.</p>
-      <label class="flex gap-2 items-center"><input type="checkbox" id="ca-noted"> I have noted the username and password</label>
-      <div class="flex justify-end gap-2"><button type="button" class="${btn}" id="ca-copy">Copy</button><button type="button" class="${pri}" id="ca-ok" disabled>Continue</button></div>`, true);
-    $('ca-noted').onchange = () => { $('ca-ok').disabled = !$('ca-noted').checked; };
-    $('ca-copy').onclick = () => { try { navigator.clipboard.writeText(`${company}\nUsername: ${c.username}\nPassword: ${c.password}`); $('ca-copy').textContent = 'Copied'; } catch (e) { /* copy by hand */ } };
-    $('ca-ok').onclick = () => { close(); if (done) done(); };
-  }
-
   // ------------------------------------------------------------------ turning sign-in on for the open company
   const toLogin = () => { try { localStorage.removeItem('tally_user_session'); localStorage.removeItem('tally_cached_users'); } catch (e) { /* ignore */ } window.location.replace('login.html'); };
   async function enable(opts = {}) {
@@ -67,8 +54,8 @@
       <form id="ca-form" class="space-y-2" autocomplete="off">
         <label class="block font-bold">Administrator username<input id="ca-name" class="${field}" value="${esc(word.slice(0, 20))}admin" maxlength="30" required></label>
         <label class="block font-bold">Your name<input id="ca-full" class="${field}" maxlength="80" placeholder="Company Administrator"></label>
-        <label class="block font-bold">Password (leave empty for a temporary one)<input id="ca-pw" type="password" class="${field}" autocomplete="new-password" maxlength="100"></label>
-        <label class="block font-bold">Confirm password<input id="ca-pw2" type="password" class="${field}" autocomplete="new-password" maxlength="100"></label>
+        <label class="block font-bold">Password (10 or more, with letters and numbers)<input id="ca-pw" type="password" class="${field}" autocomplete="new-password" maxlength="100" required></label>
+        <label class="block font-bold">Confirm password<input id="ca-pw2" type="password" class="${field}" autocomplete="new-password" maxlength="100" required></label>
         <div id="ca-msg"></div>
         <div class="flex justify-end gap-2">${opts.first ? '' : `<button type="button" class="${btn}" id="ca-cancel">Not now</button>`}<button class="${pri}" id="ca-go">${opts.first ? 'Create administrator' : 'Turn on sign-in'}</button></div>
       </form>`, opts.first);
@@ -79,7 +66,9 @@
       $('ca-go').disabled = true;
       try {
         const d = await api('POST', '/company-admin/enable', { username: $('ca-name').value.trim(), full_name: $('ca-full').value.trim(), password: $('ca-pw').value });
-        credentials(d.credentials, d.company, () => { if (opts.first) { try { sessionStorage.setItem('rre-show-features', '1'); } catch (err) { /* under Company > Features */ } } toLogin(); });
+        // they chose the ID and password themselves, so there is nothing to show: go to the sign-in screen
+        if (opts.first) { try { sessionStorage.setItem('rre-show-features', '1'); } catch (err) { /* under Company > Features */ } }
+        close(); alert(`Done. Sign in to ${d.company} as "${d.credentials.username}" with the password you chose.`); toLogin();
       } catch (x) { $('ca-go').disabled = false; say(x.message); }
     };
     setTimeout(() => { if ($('ca-name')) $('ca-name').focus(); }, 40);
@@ -196,5 +185,5 @@
   }
   if (document.readyState === 'complete') afterWelcome(); else window.addEventListener('load', afterWelcome);
 
-  window.RRECompanyAdmin = { credentials, enable, withSignIn, changeUser, dashboard, roles, connect, disconnect, connectivity, remoteAccess, browserAccess, close };
+  window.RRECompanyAdmin = { enable, withSignIn, changeUser, dashboard, roles, connect, disconnect, connectivity, remoteAccess, browserAccess, close };
 })();

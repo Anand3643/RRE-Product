@@ -442,8 +442,10 @@ async function createUser(b = {}, actor) {
   else if (!mailer.isConfigured()) throw bad('E-mail is not set up on this computer, so the invitation link cannot be sent. Enter a temporary password instead (the person must change it at first sign-in), or set up e-mail (see .env.example).', 409, 'MAIL_NOT_CONFIGURED');
   const modules = role === 'Customer' || role === 'Owner' ? null : cleanModules(b.modules);
   const extraJson = role === 'Customer' || role === 'Owner' || !Array.isArray(b.extras) ? null : JSON.stringify(b.extras.filter((k) => EXTRAS.some((x) => x.key === k)));
-  const r = await run(`INSERT INTO users (username, password, full_name, role, email, phone, status, allow_backdated_entries, must_change_password, party_id, module_access, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-    [username, hashPassword(temp || crypto.randomBytes(24).toString('hex')), name, role, email, String(b.phone || '').trim().slice(0, 30), temp ? 'Active' : 'Invited', b.allow_backdated_entries ? 1 : 0, party ? party.id : null, modules === undefined ? null : modules, actor ? actor.userId : null]);
+  const r = await run(`INSERT INTO users (username, password, full_name, role, email, phone, status, allow_backdated_entries, must_change_password, party_id, module_access, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [username, hashPassword(temp || crypto.randomBytes(24).toString('hex')), name, role, email, String(b.phone || '').trim().slice(0, 30), temp ? 'Active' : 'Invited', b.allow_backdated_entries ? 1 : 0,
+      // in a company's own sign-in the administrator hands out the ID and password, and they are used as given
+      temp && require('./companyLogin').isolated() ? 0 : 1, party ? party.id : null, modules === undefined ? null : modules, actor ? actor.userId : null]);
   if (extraJson) await run('UPDATE users SET extra_access = ? WHERE id = ?', [extraJson, r.lastID]);
   await refreshUser(r.lastID);
   const created = await get('SELECT * FROM users WHERE id = ?', [r.lastID]);
