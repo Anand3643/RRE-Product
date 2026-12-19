@@ -8,6 +8,7 @@ delete process.env.RRE_LEGACY_TOKENS;
 process.env.RRE_DEMO_TRIAL = '1';
 process.env.RRE_DEMO_TRIAL_MINUTES = '1';
 process.env.RRE_DEMO_STATE = require('path').join(require('os').tmpdir(), 'rre-trial-' + process.pid + '.json');
+require('fs').rmSync(process.env.RRE_DEMO_STATE, { force: true }); // process numbers get reused: never inherit an old run's clock
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
