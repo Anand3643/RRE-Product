@@ -65,10 +65,12 @@
                 <div class="font-bold text-slate-800">Restore a company</div>
                 <p class="text-slate-600">Choose a backup file, for example from a USB drive or another computer. It is checked first, and you see whose backup it is before anything changes.</p>
                 <div id="cb-file-row" class="hidden"><input id="cb-file" class="w-full ${INPUT} font-mono" placeholder="E:\\RRE_Backup_ABC_Traders_2026-12-16_1100.zip"></div>
+                <input id="cb-file-upload" type="file" accept=".zip,.bak" class="hidden">
                 <button type="button" id="cb-restore-file" class="${BTN} bg-amber-600 hover:bg-amber-700">Restore from a backup file…</button>
               </div>
             </div>
 
+            <div id="cb-local-panel" class="space-y-3">
             <div class="flex items-center justify-between">
               <div class="font-bold text-slate-800">Backups</div>
               <div class="space-x-1.5">
@@ -95,7 +97,7 @@
     ['beforeUpdate', 'Before an application update'], ['beforeMigration', 'Before a database update'], ['beforeRepair', 'Before a company reset or repair']]
     .map(([k, t]) => `<label class="flex items-center space-x-2"><input type="checkbox" data-auto="${k}"><span>${t}</span></label>`).join('')}
                 </div>
-                <div class="space-y-2 text-slate-700">
+                <div class="space-y-2 text-slate-700" id="cb-auto-where">
                   <div class="font-bold">Where</div>
                   <label class="block text-[10px] text-slate-500">Automatic backups on this computer
                     <span class="flex space-x-1"><input id="cb-local" class="flex-1 ${INPUT} font-mono text-slate-900"><button type="button" data-pick="cb-local" class="${SMALL} bg-slate-200 text-slate-700">Choose…</button></span></label>
@@ -110,6 +112,17 @@
               </div>
               <button type="button" id="cb-save" class="mt-3 ${BTN} bg-blue-600 hover:bg-blue-700">Save settings</button>
             </details>
+            </div>
+
+            <div id="cb-cloud-panel" class="hidden border border-slate-200 rounded-lg p-4 bg-slate-50 space-y-3">
+              <div class="font-bold text-slate-800 text-sm">Cloud Database Backup</div>
+              <p class="text-slate-600">This installation stores all books in your central PostgreSQL database. Download a verified, SHA-256 checksummed snapshot (<span class="font-mono">.json.gz</span>) directly to your device.</p>
+              <div class="flex flex-wrap items-end gap-2">
+                <label class="block text-[10px] text-slate-500">Scope
+                  <select id="cb-cloud-company" class="${INPUT} text-xs text-slate-900 min-w-[240px]"></select></label>
+                <button type="button" id="cb-cloud-download" class="${BTN} bg-emerald-600 hover:bg-emerald-700">Download Cloud Backup (.json.gz)</button>
+              </div>
+            </div>
 
             <details class="border border-slate-200 rounded-lg p-3">
               <summary class="font-bold text-slate-800 cursor-pointer">How to back up and restore</summary>
@@ -132,6 +145,8 @@
     $('cb-encrypt').addEventListener('change', () => $('cb-pass-row').classList.toggle('hidden', !$('cb-encrypt').checked));
     $('cb-create').addEventListener('click', create);
     $('cb-restore-file').addEventListener('click', restoreFromFile);
+    $('cb-file-upload').addEventListener('change', onUploadSelected);
+    $('cb-cloud-download').addEventListener('click', downloadCloudBackup);
     $('cb-refresh').addEventListener('click', () => { message(''); load(); });
     $('cb-filter').addEventListener('change', renderRows);
     $('cb-open-root').addEventListener('click', () => openFolder(null));
@@ -146,6 +161,19 @@
   async function load() {
     try { data = await call(''); } catch (e) { message(esc(e.message), 'error'); return; }
     if (!data.available) { $('cb-main').classList.add('hidden'); message(esc(data.reason), 'info'); return; }
+    const isCloud = !!data.cloud;
+    const topGrid = $('cb-create') && $('cb-create').closest('.grid');
+    if (topGrid) topGrid.classList.toggle('hidden', isCloud);
+    $('cb-local-panel').classList.toggle('hidden', isCloud);
+    $('cb-cloud-panel').classList.toggle('hidden', !isCloud);
+    if (isCloud) {
+      const csel = $('cb-cloud-company');
+      const opts = data.companies.length > 1 ? '<option value="">All companies</option>' : '';
+      csel.innerHTML = opts + data.companies.map((c) => `<option value="${esc(c.number)}">${esc(c.name)} (${esc(c.number)})${c.active ? ' — open now' : ''}</option>`).join('');
+      if (data.companies.length === 1) csel.value = data.companies[0].number;
+      renderNotices();
+      return;
+    }
     const sel = $('cb-company'), keep = sel.value;
     sel.innerHTML = data.companies.map((c) => `<option value="${esc(c.number)}">${esc(c.name)}${c.active ? ' (open now)' : ''}</option>`).join('');
     sel.value = data.companies.some((c) => c.number === keep) ? keep : data.active;
@@ -154,7 +182,9 @@
     f.innerHTML = '<option value="">All companies</option>' + names.map((n) => `<option>${esc(n)}</option>`).join('');
     f.value = names.includes(fk) ? fk : '';
     $('cb-dest-row').classList.toggle('hidden', data.desktop || !data.local);
-    $('cb-file-row').classList.toggle('hidden', data.desktop);
+    $('cb-file-row').classList.toggle('hidden', data.desktop || !data.local);
+    $('cb-open-root').classList.toggle('hidden', !data.local);
+    $('cb-auto-where').classList.toggle('hidden', !data.local);
     const s = data.settings;
     document.querySelectorAll('#companyBackupModal [data-auto]').forEach((c) => { c.checked = !!s.auto[c.dataset.auto]; });
     document.querySelectorAll('#companyBackupModal [data-keep]').forEach((c) => { c.value = s.retention[c.dataset.keep]; });
@@ -197,8 +227,8 @@
         <td class="p-2 text-right whitespace-nowrap space-x-1">
           <button type="button" data-act="restore" class="${SMALL} bg-amber-600 hover:bg-amber-700 text-white">Restore</button>
           <button type="button" data-act="verify" class="${SMALL} bg-slate-200 hover:bg-slate-300 text-slate-700">Verify</button>
-          <button type="button" data-act="folder" class="${SMALL} bg-slate-200 hover:bg-slate-300 text-slate-700">Open folder</button>
-          <button type="button" data-act="export" class="${SMALL} bg-slate-200 hover:bg-slate-300 text-slate-700">Export</button>
+          <button type="button" data-act="folder" class="${SMALL} bg-slate-200 hover:bg-slate-300 text-slate-700${data.local ? '' : ' hidden'}">Open folder</button>
+          <button type="button" data-act="export" class="${SMALL} bg-slate-200 hover:bg-slate-300 text-slate-700">${data.desktop ? 'Export' : 'Download'}</button>
           <button type="button" data-act="delete" class="${SMALL} bg-rose-100 hover:bg-rose-200 text-rose-800">Delete</button>
         </td></tr>`;
     }).join('') : '<tr><td colspan="7" class="p-4 text-center text-slate-400">No backups yet.</td></tr>';
@@ -236,11 +266,59 @@
 
   async function restoreFromFile() {
     message('');
-    let file = $('cb-file').value.trim();
     if (data.desktop) {
-      try { const r = await call('/pick', { kind: 'open' }); if (!r.path) return; file = r.path; } catch (e) { return message(esc(e.message), 'error'); }
-    } else if (!file) return message('Type the full path of the backup file.', 'error');
-    startRestore({ file });
+      try { const r = await call('/pick', { kind: 'open' }); if (!r.path) return; startRestore({ file: r.path }); } catch (e) { message(esc(e.message), 'error'); }
+      return;
+    }
+    if (data.local) {
+      const file = $('cb-file').value.trim();
+      if (!file) return message('Type the full path of the backup file.', 'error');
+      startRestore({ file });
+      return;
+    }
+    const picker = $('cb-file-upload');
+    picker.value = '';
+    picker.click();
+  }
+
+  async function onUploadSelected(e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    message('Uploading and checking backup file…');
+    try {
+      const res = await fetch(`${base()}/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': f.name },
+        body: f
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || j.success === false) throw new Error(j.error || `Upload failed (${res.status})`);
+      startRestore({ uploadId: j.data.uploadId });
+    } catch (err) {
+      message(`<b>Upload failed.</b> ${esc(err.message)}`, 'error');
+    }
+  }
+
+  async function downloadWithAuth(url, fallbackName) {
+    const res = await fetch(url);
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || `Request failed (${res.status})`); }
+    const cd = String(res.headers.get('Content-Disposition') || '');
+    const m = /filename\*?=(?:UTF-8''|"?)([^";\r\n"]+)/i.exec(cd);
+    const filename = (m && m[1] ? decodeURIComponent(m[1].trim()) : fallbackName).replace(/[\\/:*?"<>|]/g, '_');
+    const objUrl = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a'); a.href = objUrl; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 30000);
+  }
+
+  async function downloadCloudBackup() {
+    message('');
+    const co = $('cb-cloud-company').value;
+    const qs = co ? `?company=${encodeURIComponent(co)}` : '';
+    try {
+      await busy($('cb-cloud-download'), 'Preparing snapshot…', () => downloadWithAuth(`${base()}/cloud-download${qs}`, `rre-cloud-${co || 'all'}.json.gz`));
+      message('<b>Cloud backup downloaded.</b> Store this file safely off-server.', 'ok');
+    } catch (e) { message(`<b>Backup download failed.</b> ${esc(e.message)}`, 'error'); }
   }
 
   function showFlow(html) {
@@ -323,10 +401,10 @@
 
   async function doRestore() {
     const target = $('cb-target').value;
-    const { id, file, password } = flow;
+    const { id, uploadId, file, password } = flow;
     let r;
     try {
-      r = await busy($('cb-go'), 'Restoring… please wait', () => call('/restore', { id, file, password, target, confirm: true }));
+      r = await busy($('cb-go'), 'Restoring… please wait', () => call('/restore', { id, uploadId, file, password, target, confirm: true }));
     } catch (e) {
       endFlow();
       message(`<b>The restore did not happen.</b> ${esc(e.message)}`, 'error');
@@ -385,7 +463,10 @@
     if (act === 'verify') return verify(b, btn);
     if (act === 'folder') return openFolder(b.id);
     if (act === 'export') {
-      if (!data.desktop) { const a = document.createElement('a'); a.href = `${base()}/download/${encodeURIComponent(b.id)}`; a.download = b.filename; a.click(); return undefined; }
+      if (!data.desktop) {
+        try { await downloadWithAuth(`${base()}/download/${encodeURIComponent(b.id)}`, b.filename); } catch (x) { message(esc(x.message), 'error'); }
+        return undefined;
+      }
       try {
         const p = await call('/pick', { kind: 'save', suggested: b.filename });
         if (!p.path) return undefined;
