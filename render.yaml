@@ -8,7 +8,7 @@ services:
     region: singapore        # closest Render region to India; put the Supabase project in Mumbai (ap-south-1)
     numInstances: 1          # RRE runs as ONE server process per database (sessions, live updates, record locks)
     healthCheckPath: /api/health
-    autoDeploy: false        # deploy only when you choose to
+    autoDeploy: true         # auto-deploy every push to main on GitHub
     envVars:
       - key: RRE_DB
         value: postgres
