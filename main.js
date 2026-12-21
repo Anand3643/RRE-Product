@@ -192,6 +192,40 @@ async function startBackendServer() {
   }
 }
 
+/** the loading screen: up from the first moment until the program's screen is ready */
+let splashWindow = null;
+async function openSplash() {
+  splashWindow = new BrowserWindow({ width: 420, height: 280, frame: false, resizable: false, maximizable: false, fullscreenable: false, center: true, show: false,
+    title: 'RRE Entries', icon: path.join(__dirname, 'rre_icon.ico'), backgroundColor: '#0a192f', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  splashWindow.on('closed', () => { splashWindow = null; });
+  try {
+    await splashWindow.loadFile(path.join(__dirname, 'desktop', 'splash.html'));
+    splashWindow.show();
+  } catch (e) { logDesktop('[Electron] Could not show the loading screen: ' + e.message); }
+}
+function closeSplash() {
+  if (splashWindow && !splashWindow.isDestroyed()) splashWindow.destroy();
+  splashWindow = null;
+}
+
+/**
+ * The window stays hidden until the screen has stopped loading for a moment: on start the program may still move on to the sign-in
+ * page, and showing each step looked like a glitch. Shown after 20 seconds whatever happens.
+ */
+function revealWhenSettled(win) {
+  let timer = null;
+  const reveal = () => {
+    clearTimeout(timer); clearTimeout(limit);
+    if (!win.isDestroyed() && !win.isVisible()) { win.show(); win.focus(); }
+    closeSplash();
+  };
+  const limit = setTimeout(reveal, 20000);
+  win.webContents.on('did-start-loading', () => clearTimeout(timer));
+  win.webContents.on('did-stop-loading', () => { clearTimeout(timer); if (!win.isVisible()) timer = setTimeout(reveal, 900); });
+  win.on('closed', () => { clearTimeout(timer); clearTimeout(limit); });
+  return reveal;
+}
+
 async function createWindow() {
   logDesktop('[Electron] Creating application window...');
   mainWindow = new BrowserWindow({
@@ -202,6 +236,7 @@ async function createWindow() {
     title: 'RRE Entries',
     icon: path.join(__dirname, 'rre_icon.ico'),
     backgroundColor: '#0a192f',
+    show: false, // shown by revealWhenSettled, the loading screen is up until then
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -375,9 +410,12 @@ async function createWindow() {
     if (sameOrigin(url) && url.endsWith('#rre-browser')) { shell.openExternal(url.split('#')[0]); return { action: 'deny' }; }
     if (sameOrigin(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
   let loadRetries = 0;
+  const reveal = revealWhenSettled(mainWindow);
 
   // Auto-retry UI load on slow initial cold boot (up to 4 retries, then fallback to local file)
-  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, url, isMainFrame) => {
+    // -3 (aborted) is not a failure: the page moved on by itself (to the sign-in page). Reloading it then made the screen jump back and forth.
+    if (errorCode === -3 || isMainFrame === false) return;
     logDesktop(`[Electron] UI load did-fail-load (${errorCode}: ${errorDescription}), attempt ${loadRetries + 1}`);
     if (loadRetries < 4) {
       loadRetries++;
@@ -389,6 +427,7 @@ async function createWindow() {
       }, 1000);
     } else if (remoteUrl) {
       logDesktop('[Electron] The server stopped answering.');
+      reveal();
       dialog.showMessageBox(mainWindow, { type: 'warning', title: 'Server not reachable', message: 'The server ' + remoteUrl + ' is not answering.', detail: 'Check the internet connection, then use View > Reload. Nothing was saved on this computer.' });
     } else {
       // (the page used to be opened from the file instead: it looked like the program but had no data at all)
@@ -473,6 +512,7 @@ if (!gotTheLock) {
       return app.exit(0);
     }
     registerConnectionIpc();
+    await openSplash();
     const saved = connection.readServerUrl(logDir);
     if (saved) {
       // connected to a server: its books, not this computer's (the local server and database are not started)
@@ -485,7 +525,7 @@ if (!gotTheLock) {
           detail: r.error + '\n\nRetry, choose another server, or open the books kept on THIS computer for now (they are separate from the server\'s).',
           buttons: ['Retry', 'Change server…', 'Use this computer for now', 'Quit'], defaultId: 0, cancelId: 3, noLink: true });
         if (response === 0) continue;
-        if (response === 1) { await openConnectWindow(true); return; }
+        if (response === 1) { const done = openConnectWindow(true); closeSplash(); await done; return; }
         if (response === 2) { localFallback = true; break; }
         app.quit(); return;
       }
