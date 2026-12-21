@@ -470,7 +470,7 @@ app.get('/api/auth/setup-status', async (req, res) => {
 
 app.post('/api/auth/setup', rateLimitLoginMiddleware, async (req, res) => {
   const ip = req.socket && req.socket.remoteAddress;
-  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip)) {
+  if (!require('./core/security').isDirect(req)) {
     return res.status(403).json({ success: false, error: 'First-time setup can only be completed on the computer where RRE Entries is installed.' });
   }
   const clientMeta = { ip, agent: req.headers['user-agent'] || 'TallyClient' };
@@ -488,7 +488,7 @@ app.post('/api/auth/setup', rateLimitLoginMiddleware, async (req, res) => {
 // unless RRE_ALLOW_REMOTE_GUEST=1 is set, so a copy of the application reachable over a network never opens itself to strangers.
 app.post('/api/auth/guest', rateLimitLoginMiddleware, async (req, res) => {
   const ip = req.socket && req.socket.remoteAddress;
-  if (process.env.RRE_ALLOW_REMOTE_GUEST !== '1' && !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip)) {
+  if (process.env.RRE_ALLOW_REMOTE_GUEST !== '1' && !require('./core/security').isDirect(req)) {
     return res.status(403).json({ success: false, error: 'Guest entry is only available on the computer where RRE Entries is installed.' });
   }
   try {

@@ -402,7 +402,12 @@ function deriveSecret(purpose) {
   return crypto.createHmac('sha256', SESSION_SECRET).update(`derive:${purpose}`).digest('hex');
 }
 
+/** A request typed on this computer itself: from the loopback address and not passed on by a tunnel or web proxy (which also arrives from loopback). */
+const isDirect = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket && req.socket.remoteAddress)
+  && !['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip', 'forwarded'].some((h) => req.headers[h]);
+
 module.exports = {
+  isDirect,
   HAS_ARGON2,
   needsRehash: (stored) => !String(stored || '').startsWith(HAS_ARGON2 ? 'argon2id$' : 'scrypt$'),
   hashPasswordPbkdf2,

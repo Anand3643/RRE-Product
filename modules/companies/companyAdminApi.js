@@ -17,7 +17,7 @@ const handle = (fn) => async (req, res) => {
 };
 const audit = (req, action, details) => logActivity({ user: req.user, action, entity: 'auth', details }).catch(() => {});
 const localOnly = (req) => {
-  if (!/^(::1|127\.|::ffff:127\.)/.test(String(req.socket.remoteAddress || '')) || req.headers['x-forwarded-for']) throw bad('This can only be done on the computer RRE Tally is installed on.', 403);
+  if (!require('../../core/security').isDirect(req)) throw bad('This can only be done on the computer RRE Tally is installed on.', 403);
 };
 const admin = requireAuth('canManageUsers');
 const companyAdmin = requireAuth('canAlterCompany');

@@ -20,7 +20,7 @@ const handle = (fn) => async (req, res) => {
     res.status(err.status || 500).json({ success: false, error: err.message, ...(err.code && /^(PASSWORD|BACKUP|WRONG)/.test(err.code) ? { code: err.code } : {}) });
   }
 };
-const isLocal = (req) => /^(::1|127\.|::ffff:127\.)/.test(String(req.socket.remoteAddress || '')) && !req.headers['x-forwarded-for'];
+const { isDirect: isLocal } = require('../../core/security');
 const localOnly = (req) => { if (!isLocal(req)) throw bad('This can only be done on the computer RRE Tally is installed on.', 403); };
 function electron() {
   if (!process.versions.electron) return null;
