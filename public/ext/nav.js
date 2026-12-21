@@ -69,6 +69,7 @@
     ['#ai-copilot-drawer', (el) => (typeof window.toggleAiCopilot === 'function' ? window.toggleAiCopilot(false) : el.classList.add('hidden'))],
     ['#rre-gs-drop', () => window.RRESearch && window.RRESearch.closeDrop()], // the results under the search bar: Esc closes them, the page stays
     ['#rre-ac-drop', () => window.RREInvGST && window.RREInvGST.closeDrop()], // GSTIN / state suggestions on an invoice
+    ['#rre-exit', (el) => el.remove()], // "Exit?": Esc means No
     ['.modal-backdrop', closeBackdrop]
   ];
   const LAYER_SEL = LAYERS.map((l) => l[0]).join(', ');
@@ -224,13 +225,43 @@
 
   // ------------------------------------------------------------------------------------------------ one level back
   function workspaceOpen() { try { return typeof aiState !== 'undefined' && !!aiState.isWorkspaceActive; } catch (e) { return false; } } // eslint-disable-line no-undef
+  // Esc at the Gateway: there is nothing further back, so it offers to leave. The desktop program closes; in a browser it signs out.
+  function askExit() {
+    const desktop = /Electron/i.test(navigator.userAgent);
+    if (!desktop && window.__RRE_AUTH_ENABLED !== true) return false; // a browser with no sign-in: nothing to leave
+    const from = document.activeElement;
+    const el = document.createElement('div');
+    el.id = 'rre-exit';
+    el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center';
+    el.innerHTML = `<div role="alertdialog" aria-modal="true" aria-labelledby="rre-exit-q" class="bg-white rounded-xl shadow-2xl border border-slate-300 overflow-hidden text-center" style="min-width:300px">
+        <div class="bg-[#1f3a52] text-white px-5 py-2 font-bold text-sm">${desktop ? 'Exit' : 'Sign out'}</div>
+        <p id="rre-exit-q" class="px-6 py-4 text-sm font-semibold text-slate-800">${desktop ? 'Exit RRE Entries?' : 'Exit and sign out of RRE Entries?'}</p>
+        <div class="flex justify-center gap-3 pb-4">
+          <button type="button" data-a="yes" class="px-6 py-1.5 bg-[#1f3a52] text-white rounded font-bold text-xs"><u>Y</u>es</button>
+          <button type="button" data-a="no" class="px-6 py-1.5 border border-slate-400 rounded font-bold text-xs text-slate-800"><u>N</u>o</button>
+        </div></div>`;
+    const yes = () => { el.remove(); if (desktop) window.close(); else if (typeof window.handleLogout === 'function') window.handleLogout(); };
+    const no = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus(); };
+    el.querySelector('[data-a="yes"]').onclick = yes;
+    el.querySelector('[data-a="no"]').onclick = no;
+    el.addEventListener('keydown', (e) => { // the keys belong to the question while it is open
+      e.stopPropagation();
+      const k = e.key.toLowerCase();
+      if (k === 'y') { e.preventDefault(); yes(); } else if (k === 'n') { e.preventDefault(); no(); }
+      else if (['arrowleft', 'arrowright', 'tab'].includes(k)) { e.preventDefault(); el.querySelector(document.activeElement && document.activeElement.dataset.a === 'no' ? '[data-a="yes"]' : '[data-a="no"]').focus(); }
+    });
+    document.body.appendChild(el);
+    el.querySelector('[data-a="no"]').focus(); // Enter pressed by habit keeps the program open
+    return true;
+  }
   function back() {
     if (document.getElementById('acct-overlay')) return 'blocked';
     const top = topLayer();
     if (top) { closeLayer(top); return 'window'; }
     if (workspaceOpen()) { call('toggleAiWorkspaceView'); return 'workspace'; }
     const cur = appView();
-    if (!cur || cur === 'view-login' || cur === 'view-gateway') return 'start';
+    if (!cur || cur === 'view-login') return 'start';
+    if (cur === 'view-gateway') return askExit() ? 'exit-question' : 'start';
     const sec = document.getElementById(cur);
     if (sec && isDirty(sec) && !window.confirm(DISCARD)) return 'kept';
     if (sec) clean(sec);

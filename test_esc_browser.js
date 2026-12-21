@@ -98,7 +98,10 @@ async function main() {
   await key(); assert((await view()) === 'view-trial-balance', '1st Esc: the ledger → Trial Balance', await view());
   await key(); assert((await view()) === 'view-display-more', '2nd Esc: Trial Balance → Display More', await view());
   await key(); assert((await view()) === 'view-gateway', '3rd Esc: Display More → Gateway', await view());
-  await key(); assert((await view()) === 'view-gateway' && (await ev("!!(JSON.parse(localStorage.getItem('tally_user_session') || 'null') || {}).token")), 'Esc at the Gateway does nothing (still signed in, still at the Gateway)');
+  await key(); assert((await view()) === 'view-gateway' && (await ev("!!document.getElementById('rre-exit')")), 'Esc at the Gateway asks whether to exit (Yes / No)');
+  await key(); assert((await view()) === 'view-gateway' && !(await ev("!!document.getElementById('rre-exit')")) && (await ev("!!(JSON.parse(localStorage.getItem('tally_user_session') || 'null') || {}).token")), 'Esc again means No: still signed in, still at the Gateway');
+  await key(); await ev("document.querySelector('#rre-exit [data-a=no]').click(), true");
+  assert(!(await ev("!!document.getElementById('rre-exit')")), 'the No button closes the question');
 
   console.log('\n--- From the Dashboard ---');
   await run('toggleDashboard()', 1200);
