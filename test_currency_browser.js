@@ -52,6 +52,7 @@ const getJson = (url) => new Promise((res, rej) => http.get(url, (r) => { let b 
   await type('#co-name', 'Boston Test LLC'); await type('#co-country-box [data-country]', 'United States');
   assert(/USD/.test(await text('#co-country-box [data-info]')) && (await ev("document.getElementById('co-fy').value")).endsWith('-01-01'), 'USD and a January financial year are filled in');
   await shot('2-company');
+  for (const [sel, v] of [['#co-user', 'boston.owner'], ['#co-pass', 'Screen#Pass2026x'], ['#co-pass2', 'Screen#Pass2026x']]) await type(sel, v);
   await click('#co-create');
   assert(await until("document.getElementById('co-msg').textContent.includes('Created')"), 'the US company is created');
   await click('#co-close');
@@ -69,6 +70,7 @@ const getJson = (url) => new Promise((res, rej) => http.get(url, (r) => { let b 
   await shot('3-currency');
   await type('#cur-rate', 'abc'); await click('#cur-save');
   assert(await until("/not a valid/i.test(document.getElementById('cur-msg').textContent)"), 'a wrong rate shows a plain message');
+  await ev("document.getElementById('companyFeaturesModal')?.classList.add('hidden')"); // opens for a new company and would take the first Esc
   await ev("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   assert(await until("document.getElementById('currencyModal').classList.contains('hidden')", 5000), 'Esc closes the window');
   const list = await (await fetch(base + '/api/companies')).json();

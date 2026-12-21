@@ -2569,7 +2569,9 @@ async function loadRatioAnalysis() {
 // 4G. GST PORTAL (GSTR-1 & GSTR-3B)
 async function loadGSTReport() {
   try {
-    const res = await fetch(`${API_BASE}/reports/gst`);
+    const period = new URLSearchParams();
+    for (const [k, id] of [['from', 'gst-from'], ['to', 'gst-to']]) { const v = (document.getElementById(id) || {}).value; if (v) period.set(k, v); }
+    const res = await fetch(`${API_BASE}/reports/gst?${period}`);
     const json = await res.json();
     if (!json.success) return;
 

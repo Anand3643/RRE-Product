@@ -78,6 +78,7 @@
     "test:import-browser": "node test_import_browser.js",
     "test:support": "node test_support.js",
     "test:support-browser": "node test_support_browser.js",
+    "test:audit": "node test_accounting_audit.js",
     "test:workflow": "node test_workflow.js",
     "test:esc": "node test_esc_browser.js",
     "test:paymentmode": "node test_paymentmode.js",

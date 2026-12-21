@@ -197,11 +197,26 @@
       return original.call(this, type, ...rest);
     };
   }
+  /** A company outside India has no GST: its entry points are hidden, and the GST key opens the VAT return (UAE) or says so. */
+  function hideIndianGst(uae) {
+    const style = document.createElement('style');
+    style.textContent = '#inv-gst-panel, [data-goto-need="gst"], button[onclick="openReport(\'gst\')"], div[onclick="openReport(\'gst\')"] { display: none !important; }';
+    document.head.appendChild(style);
+    const report = window.openReport;
+    if (typeof report !== 'function') return;
+    window.openReport = function (name, ...rest) {
+      if (name !== 'gst') return report.call(this, name, ...rest);
+      if (uae) return open().then(() => tab('report'));
+      return alert('GST returns are for companies in India. Tax reports for this country are not available yet.');
+    };
+  }
+
   async function start() {
     let c;
     try { c = await call('/vat/settings'); } catch (e) { return; }
     info = c;
     if (c.currency && c.currency !== 'INR') showCurrency(c.currency);
+    if (c.country_code && c.country_code !== 'IN') hideIndianGst(c.applies);
     if (!c.applies) return;
     redirect('openVoucherScreen'); redirect('switchVoucherType');
     const after = $('btn-currency') || $('top-company-number');

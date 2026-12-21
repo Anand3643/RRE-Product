@@ -304,7 +304,10 @@ router.get('/ratio-analysis', async (req, res) => {
 // 7. GST Reports (GSTR-1 & GSTR-3B)
 router.get('/gst', async (req, res) => {
   try {
-    const data = await calculateGSTReports();
+    const from = req.query.from || null, to = req.query.to || null;
+    for (const d of [from, to]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.status(400).json({ success: false, error: 'Dates must be YYYY-MM-DD.' });
+    if (from && to && from > to) return res.status(400).json({ success: false, error: 'The period starts after it ends.' });
+    const data = await calculateGSTReports({ from, to });
     res.json({ success: true, data });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

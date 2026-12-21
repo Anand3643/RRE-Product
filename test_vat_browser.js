@@ -39,11 +39,13 @@ const getJson = (url) => new Promise((res, rej) => http.get(url, (r) => { let b 
   await click('#btn-companies'); await until("!!document.querySelector('#co-country-box [data-country]')");
   await type('#co-name', 'Dubai Screen LLC'); await type('#co-country-box [data-country]', 'United Arab Emirates');
   assert(/AED.*Tax: VAT/.test(await text('#co-country-box [data-info]')) && await ev("document.querySelector('#co-country-box [data-warn]').classList.contains('hidden')"), 'UAE shows AED and VAT, with no "not supported" warning');
+  for (const [sel, v] of [['#co-user', 'dubai.owner'], ['#co-pass', 'Screen#Pass2026x'], ['#co-pass2', 'Screen#Pass2026x']]) await type(sel, v);
   await click('#co-create'); assert(await until("document.getElementById('co-msg').textContent.includes('Created')"), 'the company is created');
   await click('#co-list [data-switch]');
   await wait(2500);
   assert(await until("!!document.getElementById('btn-vat') && document.getElementById('top-company-name').textContent.includes('Dubai')", 30000), 'the UAE company is open and has a VAT button');
   assert(await until("!document.querySelector('main')?.innerText.includes('₹') && document.body.innerText.includes('AED')", 10000), 'the screens show AED, not rupees');
+  assert(await ev("![...document.querySelectorAll('button, div')].some((e) => e.getAttribute('onclick') === \"openReport('gst')\" && e.offsetParent)"), 'no Indian GST entry is shown for a UAE company');
   await shot('1-home');
 
   console.log('\n--- Sales invoice ---');

@@ -273,6 +273,8 @@ async function writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_
 
     // 2. Inventory Movements
     if (inventory && Array.isArray(inventory)) {
+      // a line that names no warehouse goes to the company's first one (a company made here has no warehouse number 1)
+      const mainGodown = ((await get('SELECT id FROM godowns ORDER BY id LIMIT 1')) || {}).id || null;
       for (const item of inventory) {
         const qty = parseFloat(item.quantity) || 0;
         const rate = parseFloat(item.rate) || 0;
@@ -283,7 +285,7 @@ async function writeLines(voucherId, { voucher_type, voucher_no: vNo, reference_
           await run(
             `INSERT INTO inventory_entries (voucher_id, stock_item_id, direction, quantity, rate, amount, discount_pct, godown_id, entry_uom, entry_qty, entry_rate, line_gst_rate, line_cess_rate)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT u.symbol FROM stock_items s JOIN units_of_measure u ON u.id = s.uom_id WHERE s.id = ?)), ?, ?, ?, ?)`,
-            [voucherId, item.stock_item_id, direction, qty, rate, amt, parseFloat(item.discount_pct) || 0, item.godown_id || 1,
+            [voucherId, item.stock_item_id, direction, qty, rate, amt, parseFloat(item.discount_pct) || 0, item.godown_id || mainGodown,
               item.entry_uom || null, item.stock_item_id, item.entry_qty != null ? item.entry_qty : qty, item.entry_rate != null ? item.entry_rate : rate, pct(item.line_gst_rate), pct(item.line_cess_rate)]
           );
         }

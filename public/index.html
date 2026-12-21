@@ -1510,6 +1510,13 @@
         </div>
 
         <div class="p-6 space-y-6 text-xs">
+          <div class="flex flex-wrap items-center gap-2 font-bold text-slate-700">
+            <span>Return period</span>
+            <input id="gst-from" type="date" aria-label="Return period from" onchange="loadGSTReport()" class="border border-slate-300 rounded p-1 font-normal">
+            <span class="font-normal">to</span>
+            <input id="gst-to" type="date" aria-label="Return period to" onchange="loadGSTReport()" class="border border-slate-300 rounded p-1 font-normal">
+            <span class="font-normal text-slate-500">Blank: all vouchers</span>
+          </div>
           <div class="border border-slate-300 rounded-lg overflow-hidden">
             <div class="bg-slate-800 text-white font-bold p-2.5 flex justify-between">
               <span>GSTR-1: Table 4 (B2B Taxable Invoices)</span>

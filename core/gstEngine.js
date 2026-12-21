@@ -1,17 +1,20 @@
 const { all } = require('./db');
 const { col: own, JOIN } = require('./voucherGst');
 
-async function calculateGSTReports() {
+/** from / to (YYYY-MM-DD, both optional): the return period. Without them, every voucher in the books. */
+async function calculateGSTReports({ from = null, to = null } = {}) {
+  const period = (from ? ' AND v.date >= ?' : '') + (to ? ' AND v.date <= ?' : '');
+  const days = [from, to].filter(Boolean);
   // 1. GSTR-1: Outward Supplies (Sales & Credit Notes)
   const salesVouchers = await all(`
     SELECT v.*, ${own('party_name', 'p.name')} as party_name, ${own('gstin', 'p.gstin')} as party_gstin, ${own('state', 'p.state')} as party_state, ${own('state_code', 'p.state_code')} as party_state_code,
       COALESCE(NULLIF(vg.reg_type, ''), p.gst_registration_type) as supply_category, vg.reverse_charge as reverse_charge
     FROM vouchers v
-    JOIN ledgers p ON v.party_ledger_id = p.id
+    LEFT JOIN ledgers p ON v.party_ledger_id = p.id
     ${JOIN}
-    WHERE v.voucher_type IN ('Sales', 'Credit Note')
+    WHERE v.voucher_type IN ('Sales', 'Credit Note')${period}
     ORDER BY v.date ASC
-  `);
+  `, days);
 
   let gstr1_b2b = [];
   let gstr1_b2c = [];
@@ -29,9 +32,9 @@ async function calculateGSTReports() {
       JOIN vouchers v ON v.id = e.voucher_id
       JOIN ledgers l ON e.ledger_id = l.id
       JOIN account_groups g ON l.group_id = g.id
-      WHERE v.voucher_type IN ('Sales', 'Credit Note')
+      WHERE v.voucher_type IN ('Sales', 'Credit Note')${period}
       ORDER BY e.voucher_id, e.id
-    `)) {
+    `, days)) {
     if (!linesByVoucher.has(e.voucher_id)) linesByVoucher.set(e.voucher_id, []);
     linesByVoucher.get(e.voucher_id).push(e);
   }
@@ -105,9 +108,9 @@ async function calculateGSTReports() {
     JOIN account_groups g ON l.group_id = g.id
     WHERE v.voucher_type IN ('Purchase', 'Debit Note')
     AND g.name = 'Duties & Taxes'
-    AND LOWER(l.name) LIKE 'input %'
+    AND LOWER(l.name) LIKE 'input %'${period}
     GROUP BY l.name
-  `);
+  `, days);
 
   let itcCGST = 0;
   let itcSGST = 0;
@@ -125,9 +128,9 @@ async function calculateGSTReports() {
   for (const p of await all(`
     SELECT l.name AS particulars, SUM(e.credit_amount - e.debit_amount) as total_tax
     FROM ledger_entries e JOIN vouchers v ON e.voucher_id = v.id JOIN ledgers l ON e.ledger_id = l.id JOIN account_groups g ON l.group_id = g.id
-    WHERE v.voucher_type IN ('Purchase', 'Debit Note') AND g.name = 'Duties & Taxes' AND LOWER(l.name) LIKE 'rcm %'
+    WHERE v.voucher_type IN ('Purchase', 'Debit Note') AND g.name = 'Duties & Taxes' AND LOWER(l.name) LIKE 'rcm %'${period}
     GROUP BY l.name
-  `)) {
+  `, days)) {
     const head = /\b(CGST|SGST|IGST|CESS)\b/i.exec(p.particulars || '');
     if (head) rcm[head[1].toLowerCase()] += Number(p.total_tax) || 0;
   }
