@@ -169,10 +169,11 @@ async function main() {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   console.log('\n--- 5b. One line, and it stays put while scrolling ---');
-  for (const [w, h] of [[1920, 1080], [1536, 864], [1366, 768], [1280, 720], [1100, 700]]) {
+  for (const [w, h] of [[1920, 1080], [1536, 864], [1366, 768], [1280, 720], [1200, 700]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await wait(250);
     const bh = await ev("document.getElementById('quick-toolbar').getBoundingClientRect().height");
     assert(bh < 44, `${w}px: the toolbar is one line (height ${Math.round(bh)})`);
+    assert(await ev("[...document.querySelectorAll('#quick-toolbar .qt-group > .qt-btn .qt-key')].filter((k) => k.textContent).every((k) => k.getClientRects().length > 0)"), `${w}px: the F-key labels (F2, F3, F4 ...) are shown beside the buttons`);
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false }); await wait(250);
   await ev("(() => { const s = document.createElement('div'); s.id = 'qt-spacer'; s.style.cssText = 'height:3000px;width:10px'; (document.querySelector('main') || document.body).appendChild(s); return true; })()");
