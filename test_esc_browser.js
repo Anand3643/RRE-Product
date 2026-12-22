@@ -103,6 +103,15 @@ async function main() {
   await key(); await ev("document.querySelector('#rre-exit [data-a=no]').click(), true");
   assert(!(await ev("!!document.getElementById('rre-exit')")), 'the No button closes the question');
 
+  // a browser where sign-in is not switched on (the web copy before its password is set): Esc still asks, and Yes does not leave the page dead
+  await run('showGateway()', 400);
+  const wasAuth = await ev('window.__RRE_AUTH_ENABLED');
+  await ev('window.__RRE_AUTH_ENABLED = false; true');
+  await key();
+  assert(await ev("!!document.getElementById('rre-exit') && /^Exit RRE Entries\\?$/.test(document.getElementById('rre-exit-q').textContent.trim())"), 'Web without sign-in: Esc at the Gateway asks "Exit RRE Entries?"');
+  await key(); // Esc = No
+  await ev('window.__RRE_AUTH_ENABLED = ' + JSON.stringify(wasAuth) + '; true');
+
   console.log('\n--- From the Dashboard ---');
   await run('toggleDashboard()', 1200);
   await run("openReport('daybook')");

@@ -225,22 +225,30 @@
 
   // ------------------------------------------------------------------------------------------------ one level back
   function workspaceOpen() { try { return typeof aiState !== 'undefined' && !!aiState.isWorkspaceActive; } catch (e) { return false; } } // eslint-disable-line no-undef
-  // Esc at the Gateway: there is nothing further back, so it offers to leave. The desktop program closes; in a browser it signs out.
+  // Esc at the Gateway: there is nothing further back, so it offers to leave. The desktop program closes; in a browser with sign-in it signs out; in a browser without sign-in it closes the tab (or says it is closed).
   function askExit() {
     const desktop = /Electron/i.test(navigator.userAgent);
-    if (!desktop && window.__RRE_AUTH_ENABLED !== true) return false; // a browser with no sign-in: nothing to leave
+    const signOut = !desktop && window.__RRE_AUTH_ENABLED === true;
     const from = document.activeElement;
     const el = document.createElement('div');
     el.id = 'rre-exit';
     el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center';
     el.innerHTML = `<div role="alertdialog" aria-modal="true" aria-labelledby="rre-exit-q" class="bg-white rounded-xl shadow-2xl border border-slate-300 overflow-hidden text-center" style="min-width:300px">
-        <div class="bg-[#1f3a52] text-white px-5 py-2 font-bold text-sm">${desktop ? 'Exit' : 'Sign out'}</div>
-        <p id="rre-exit-q" class="px-6 py-4 text-sm font-semibold text-slate-800">${desktop ? 'Exit RRE Entries?' : 'Exit and sign out of RRE Entries?'}</p>
+        <div class="bg-[#1f3a52] text-white px-5 py-2 font-bold text-sm">${signOut ? 'Sign out' : 'Exit'}</div>
+        <p id="rre-exit-q" class="px-6 py-4 text-sm font-semibold text-slate-800">${signOut ? 'Exit and sign out of RRE Entries?' : 'Exit RRE Entries?'}</p>
         <div class="flex justify-center gap-3 pb-4">
           <button type="button" data-a="yes" class="px-6 py-1.5 bg-[#1f3a52] text-white rounded font-bold text-xs"><u>Y</u>es</button>
           <button type="button" data-a="no" class="px-6 py-1.5 border border-slate-400 rounded font-bold text-xs text-slate-800"><u>N</u>o</button>
         </div></div>`;
-    const yes = () => { el.remove(); if (desktop) window.close(); else if (typeof window.handleLogout === 'function') window.handleLogout(); };
+    const yes = () => {
+      el.remove();
+      if (desktop) window.close();
+      else if (signOut) { if (typeof window.handleLogout === 'function') window.handleLogout(); }
+      else { // a browser may refuse to close a tab it did not open: then the page says so instead of staying as it was
+        window.close();
+        setTimeout(() => { document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;text-align:center;padding:18vh 20px;color:#1e293b"><h2 style="margin:0 0 8px">RRE Entries is closed</h2><p style="margin:0 0 16px;color:#475569">You can close this tab. Nothing was lost.</p><button onclick="location.reload()" style="padding:8px 18px;border:0;border-radius:6px;background:#1f3a52;color:#fff;font-weight:700;cursor:pointer">Open RRE Entries again</button></div>'; }, 250);
+      }
+    };
     const no = () => { el.remove(); if (from && from.isConnected && from.focus) from.focus(); };
     el.querySelector('[data-a="yes"]').onclick = yes;
     el.querySelector('[data-a="no"]').onclick = no;
