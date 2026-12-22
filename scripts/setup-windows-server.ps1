@@ -203,7 +203,7 @@ try {
     'NODE_ENV=production',
     'HOST=127.0.0.1',
     "PORT=$Port",
-    'RRE_ENFORCE_AUTH=1',
+    'RRE_ENFORCE_AUTH=0',
     'RRE_TRUST_PROXY=1',
     "SESSION_SECRET=$SessionSecret",
     "RRE_PUBLIC_URL=$PublicUrl"

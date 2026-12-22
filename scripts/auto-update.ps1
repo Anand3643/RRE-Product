@@ -22,6 +22,29 @@ function Log([string]$Msg) {
 
 Push-Location $AppDir
 try {
+  $authStamp = Join-Path $LogDir '.rre-auth-off-20261222'
+  $envFilePre = Join-Path $AppDir '.env'
+  if (-not (Test-Path $authStamp)) {
+    if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
+    if ((Test-Path $envFilePre) -and ((Get-Content $envFilePre -Raw) -match '(?m)^RRE_ENFORCE_AUTH=1\b')) {
+      $updatedEnv = (Get-Content $envFilePre -Raw) -replace '(?m)^RRE_ENFORCE_AUTH=1\b', 'RRE_ENFORCE_AUTH=0'
+      Set-Content -Path $envFilePre -Value $updatedEnv -NoNewline -Encoding ascii
+      Log 'Disabled login screen in .env (RRE_ENFORCE_AUTH=0)'
+      if (Get-ScheduledTask -TaskName 'RRE-Server' -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName 'RRE-Server' -ErrorAction SilentlyContinue
+      }
+      Get-Process -Name node -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+      for ($i = 0; $i -lt 20; $i++) {
+        if (-not (Get-Process -Name node -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 500
+      }
+      if (Get-ScheduledTask -TaskName 'RRE-Server' -ErrorAction SilentlyContinue) {
+        Start-ScheduledTask -TaskName 'RRE-Server'
+      }
+    }
+    Set-Content -Path $authStamp -Value 'done' -Encoding ascii
+  }
+
   & $GitExe -c safe.directory=* fetch origin $Branch --quiet
   if ($LASTEXITCODE -ne 0) {
     Log "WARN: git fetch failed ($LASTEXITCODE)"
