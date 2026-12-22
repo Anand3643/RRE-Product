@@ -169,7 +169,7 @@ async function main() {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   console.log('\n--- 5b. One line, and it stays put while scrolling ---');
-  for (const [w, h] of [[1920, 1080], [1536, 864], [1366, 768], [1280, 720], [1200, 700]]) {
+  for (const [w, h] of [[1920, 1080], [1536, 864], [1366, 768], [1280, 720], [1200, 700], [1024, 768], [900, 700]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await wait(250);
     const bh = await ev("document.getElementById('quick-toolbar').getBoundingClientRect().height");
     assert(bh < 44, `${w}px: the toolbar is one line (height ${Math.round(bh)})`);
