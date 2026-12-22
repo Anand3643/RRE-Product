@@ -89,6 +89,9 @@ async function main() {
   const [mw, iw] = wide.split('/').map(Number);
   assert(mw >= iw - 20, 'The dashboard now uses the full width (main is ' + wide + ')');
 
+  assert(!(await visible('.sub-header-band')), 'The line above the buttons (workspace, Esc: Gateway, calculator, period) is gone');
+  assert(await ev("(() => { const e = document.getElementById('top-company-name'); const r = e.getBoundingClientRect(); const b = document.getElementById('quick-toolbar').getBoundingClientRect(); return !!e.closest('#quick-toolbar') && r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; })()"), 'The company name is on the same line as the buttons');
+  assert(await ev("!!document.getElementById('btn-companies') && !!document.getElementById('btn-companies').closest('#quick-toolbar')"), 'The company switch button is on that line too');
   console.log('\n--- 2. Every relocated button does what it did ---');
   const expect = {
     Date: 'openChangeDateModal()', Period: 'openChangeDateModal()', Company: 'openAlterCompany()', Gateway: 'showGateway()',
@@ -156,7 +159,7 @@ async function main() {
         let overlap = 0; for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const a = bs[i], c = bs[j]; if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) overlap++; }
         const clipped = bs.filter((r) => r.right > innerWidth + 1 || r.left < -1).length;
         const bar = document.getElementById('quick-toolbar'); const cs = getComputedStyle(bar);
-        const wide = [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map((e) => e.tagName + '#' + e.id + '.' + String(e.className).slice(0, 40)); return { wide, overlap, clipped, hscroll: document.documentElement.scrollWidth > innerWidth + 1, bg: cs.backgroundColor, small: bs.filter((r) => r.height < 24).length };
+        const wide = [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map((e) => e.tagName + '#' + e.id + '.' + String(e.className).slice(0, 40)); const items = [...document.querySelectorAll('#quick-toolbar .qt-bar > *, #quick-toolbar > *, #quick-toolbar .qt-company > *')].map((e) => (e.id || e.className.toString().slice(0, 12)) + ':' + Math.round(e.getBoundingClientRect().left) + '-' + Math.round(e.getBoundingClientRect().right)); return { items, wide, overlap, clipped, hscroll: document.documentElement.scrollWidth > innerWidth + 1, bg: cs.backgroundColor, small: bs.filter((r) => r.height < 24).length };
       })())`));
       assert(m.overlap === 0 && m.clipped === 0 && !m.hscroll && m.small === 0, `${mode} ${w}px: no overlap, nothing cut off, no sideways scroll`, JSON.stringify(m));
       if (w === 1440) assert(mode === 'light' ? /^rgb\((2[0-9][0-9]),/.test(m.bg) || /rgba/.test(m.bg) : /^rgb\(15, 23, 42\)/.test(m.bg), `${mode} theme: the toolbar follows the theme`, m.bg);

@@ -805,3 +805,17 @@ button[data-alts]::after { content: " (Alt + S)"; font-weight: 500; font-size: .
 
 /* the header (with the quick-action toolbar) stays at the top while the page scrolls; a theme file had set it to 'relative' */
 #header-ribbon { position: sticky !important; top: 0; }
+
+/* company name, status and the Companies / Currencies / VAT buttons sit on the toolbar line */
+.qt-company { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 1 auto; min-width: 0; font-size: 11.5px; white-space: nowrap; }
+.qt-company > * { flex: none; }
+.qt-company #top-company-name { color: #0f172a; font-weight: 800; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 4ch; }
+.qt-company #top-company-number { color: #64748b; font: 600 10.5px ui-monospace, Consolas, monospace; }
+.qt-company button { margin-left: 0 !important; padding: 2px 6px !important; font-size: 10px !important; }
+.qt-company #top-company-badge { padding: 1px 6px !important; font-size: 9px !important; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+[data-theme="midnight-dark"] .qt-company #top-company-name, [data-au="dark"] .qt-company #top-company-name { color: #f1f5f9; }
+@media (max-width: 1700px) { .qt-company #top-company-number { display: none; } }
+@media (max-width: 1250px) { .qt-company #top-company-name { max-width: 10ch; } }
+@media (max-width: 899px) { .qt-company { margin-left: 0; flex-wrap: wrap; } }
+@media (min-width: 900px) { .qt-group { flex: none; } .qt-btn { flex: none; } }
+@media (max-width: 1150px) { .qt-company #top-company-badge, .qt-company #btn-top-backup, .qt-company #btn-currency, .qt-company #btn-vat { display: none; } .qt-company #top-company-name { max-width: 8ch; } }

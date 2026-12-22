@@ -131,19 +131,8 @@
     </div>
 
     <!-- Tier 2: Company Details & Period Status Ribbon -->
-    <div
+    <div style="display:none" aria-hidden="true"
       class="px-4 py-1.5 bg-[#162a3b] sub-header-band flex items-center justify-between text-xs border-b border-slate-700/50">
-      <div class="flex items-center space-x-2">
-        <span class="text-amber-400 font-bold" id="top-breadcrumb">Gateway of RRE Entries</span>
-        <span class="text-slate-500">&gt;</span>
-        <span class="font-bold text-white tracking-wide" id="top-company-name">—</span>
-        <span class="text-slate-400 font-mono text-[11px]" id="top-company-number">(No: 100000)</span>
-        <span id="top-company-badge"
-          class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-          Clean Slate
-        </span>
-      </div>
-
       <div class="flex items-center space-x-4 text-[11px] text-slate-300">
         <div>Period: <strong class="text-white font-mono" id="top-period">1-Apr-2026 to 31-Mar-2027</strong></div>
         <div>Date: <strong class="text-amber-300 font-mono cursor-pointer hover:underline"
@@ -195,6 +184,17 @@
             <button type="button" role="menuitem" onclick="qtCloseMore(); openF12ConfigModal()" class="qt-item" title="Configuration (F12)"><span class="qt-lbl">Configure</span><span class="qt-key">F12</span></button>
           </div>
         </div>
+      </div>
+
+      <div class="qt-company" aria-label="Company">
+        <span class="hidden" id="top-breadcrumb">Gateway of RRE Entries</span>
+        
+        <span class="font-bold text-white tracking-wide" id="top-company-name">—</span>
+        <span class="text-slate-400 font-mono text-[11px]" id="top-company-number">(No: 100000)</span>
+        <span id="top-company-badge"
+          class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+          Clean Slate
+        </span>
       </div>
     </nav>
   </header>
