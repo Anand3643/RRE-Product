@@ -419,4 +419,4 @@ async function dailySummary(asOf) {
     assumptions: ['Everything is computed from your books as at the date shown. Recommendations are rules applied to those numbers (thresholds are visible in each "because"); they are not predictions of customer behaviour.'] };
 }
 
-module.exports = { booksDate, parsePeriod, periodProfit, PROFIT_METHOD, expensesByLedger, salesBreakdown, netSoldByItem, cashPosition, trends, compareExpenses, cashflowForecast, healthScore, dailySummary, monthlySeries, linearFit, monthRange, monthShift, addDays, inr, r2, MONTHS };
+module.exports = { booksDate, parsePeriod, costPerUnitMap, periodProfit, PROFIT_METHOD, expensesByLedger, salesBreakdown, netSoldByItem, cashPosition, trends, compareExpenses, cashflowForecast, healthScore, dailySummary, monthlySeries, linearFit, monthRange, monthShift, addDays, inr, r2, MONTHS };

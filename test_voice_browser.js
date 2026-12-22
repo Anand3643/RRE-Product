@@ -110,6 +110,16 @@ async function main() {
   assert(la && la.token, 'An administrator signs in', JSON.stringify(mkA).slice(0, 200));
   const ownerSession = { user: { ...la.user }, permissions: la.permissions, token: la.token, remember: true, login_type: la.login_type, home: la.home };
   if (await session('Owner (desktop)', ownerSession, { width: 1366, height: 768, mobile: false })) {
+    // Try Asking: categories, a few questions first + View all, search, tap to ask, recent
+    const tr = await ev("(() => ({ shown: document.querySelectorAll('#vx-try .vx-q').length, tabs: document.querySelectorAll('#vx-try .vx-tab').length, more: !!document.getElementById('vx-try-more'), over: document.getElementById('vx-try').scrollWidth > document.getElementById('vx-try').clientWidth + 2 }))()");
+    assert(tr.tabs >= 11 && tr.shown > 0 && tr.shown <= 4, 'Try Asking: categories and a few questions first', JSON.stringify(tr));
+    assert(await ev("(() => { document.getElementById('vx-try-more').click(); return document.querySelectorAll('#vx-try .vx-q').length > 4; })()"), 'Try Asking: View all shows the rest');
+    await ev("(() => { const q = document.getElementById('vx-try-q'); q.value = 'gst'; q.dispatchEvent(new Event('input')); return true; })()");
+    assert(await ev("[...document.querySelectorAll('#vx-try .vx-q')].length > 0 && [...document.querySelectorAll('#vx-try .vx-q')].every((b) => /gst|tax|cgst|sgst|igst|itc/i.test(b.textContent))"), 'Try Asking: search narrows the questions');
+    await ev("(() => { const q = document.getElementById('vx-try-q'); q.value = 'cash balance'; q.dispatchEvent(new Event('input')); return true; })()");
+    const tapped = await ev("(() => { const b = [...document.querySelectorAll('#vx-try .vx-q')][0]; window.__tq = b && b.textContent; if (b) b.click(); return !!b; })()");
+    assert(tapped && await until("document.getElementById('vx-log').innerText.length > 20 && document.getElementById('vx-welcome').classList.contains('hidden')", 20000), 'Try Asking: tapping a question asks it at once', await ev("document.getElementById('vx-log').innerText.slice(-200)"));
+    assert(await ev("JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith('vx-recent:'))) || '[]').includes(window.__tq)"), 'Try Asking: the question is remembered as recently asked', await ev("JSON.stringify([window.__tq, Object.keys(sessionStorage), Object.keys(sessionStorage).map((k) => sessionStorage.getItem(k).slice(0, 80))])"));
     let r = await ask('open day book', /Opening/i); assert(r === true, 'Owner: typed "open day book" opens it', r);
     r = await ask(`find customer browser`, /Browser Customer/); assert(r === true, 'Owner: "find customer" lists the customer', r);
     r = await ask('create sales invoice to Browser Customer for 100', /Confirm/); assert(r === true, 'Owner: an entry is prepared with Confirm & save', r);

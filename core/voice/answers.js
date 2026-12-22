@@ -32,9 +32,11 @@ const ASKING = /\b(how much|what|available|in hand|on hand|kitna|kitni|evlo|evva
 /** -> the intent for one of these questions, or null. `intent` is what the general reading made of the words. */
 function detect(text, intent) {
   const t = norm(text);
-  if (!t || intent.kind === 'create_ledger' || intent.kind === 'find_party' || intent.kind === 'history') return null;
+  if (!t || intent.kind === 'create_ledger') return null;
   const money = parseMoney(text);
   const tax = parseTax(text);
+  const lib = require('./library').detect(text);
+  if (lib) return { kind: 'query', topic: 'lib', lib, query: t, concept: 'LIBRARY' };
   if (CALC.test(t) && tax && !tax.none && money.length && /\b(gst|vat|tax|igst|cgst|sgst)\b|ஜிஎஸ்டி|जीएसटी/.test(t)) return { kind: 'query', topic: 'gst_calc', query: t, concept: 'GST' };
   if (RECENT.test(t) && !/\blast (month|year|week|quarter)\b/.test(t)) return { kind: 'query', topic: 'recent_vouchers', query: t, concept: 'VOUCHER' };
   if (intent.kind === 'create_voucher' || money.length) return null; // an entry with an amount stays an entry
@@ -56,7 +58,7 @@ const GENERIC = new Set(('what is the whats a of in on at for to do we i my our 
 const meaningful = (t) => t.split(' ').filter((w) => w && !GENERIC.has(w) && w.replace(/'s$/, '').length > 1 && !GENERIC.has(w.replace(/'s$/, '')));
 
 async function balances() {
-  const rows = await all(`SELECT l.id, l.name, g.name AS group_name, l.opening_balance, l.opening_balance_type,
+  const rows = await all(`SELECT l.id, l.name, l.group_id, l.credit_limit, g.name AS group_name, l.opening_balance, l.opening_balance_type,
       COALESCE((SELECT SUM(e.debit_amount - e.credit_amount) FROM ledger_entries e WHERE e.ledger_id = l.id), 0) AS mv
     FROM ledgers l JOIN account_groups g ON g.id = l.group_id`);
   return rows.map((r) => ({ ...r, balance: r2((r.opening_balance_type === 'Cr' ? -1 : 1) * (Number(r.opening_balance) || 0) + (Number(r.mv) || 0)) }));
@@ -167,4 +169,4 @@ async function answer(topic, text, { perms = null } = {}) {
   return gstCalc(text);
 }
 
-module.exports = { detect, answer, TOPICS };
+module.exports = { detect, answer, balances, TOPICS };

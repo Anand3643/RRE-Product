@@ -91,7 +91,7 @@
   async function run(text, confirmed, extra = {}) {
     text = String(text || '').trim();
     if (!text && !extra.confirm_token) { say('Type or say something first.'); return; }
-    if (busy) return; // one command at a time: a double click never runs it twice
+    if (busy) return; noteRecent(text); // one command at a time: a double click never runs it twice
     const who = currentUser();
     if (who && sessionUser && (who.username !== sessionUser.username || who.role !== sessionUser.role)) { const p = $('vx-panel'); p.classList.add('hidden'); resetSession(null); open(); return; } // someone else signed in
     if (!extra.overrides && !extra.confirm_token) pendingOverrides = {}; // a new command starts with no earlier answers
@@ -388,6 +388,40 @@
     renderProviders();
   }
 
+  /** "Try Asking": suggested questions by category, for this company and this role; a tap asks at once. Recent questions are kept for this sign-in only (not stored). */
+  const TRY = { cat: 'Suggested', all: false, q: '' };
+  const SCREEN_NAMES = { 'view-dashboard': 'this dashboard', 'view-daybook': 'the Day Book', 'view-gst': 'GST', 'view-outstandings': 'Outstandings', 'view-profit-loss': 'Profit & Loss', 'view-balance-sheet': 'the Balance Sheet', 'view-trial-balance': 'the Trial Balance', 'view-stock-summary': 'Stock', 'view-bank-recon': 'Bank', 'view-voucher': 'Vouchers', 'view-quotations': 'Sales', 'view-ratio-analysis': 'Ratios', 'view-report-center': 'Reports' };
+  const recentKey = () => 'vx-recent:' + ((sessionUser && sessionUser.username) || (currentUser() || {}).username || '');
+  const recents = () => { try { return JSON.parse(sessionStorage.getItem(recentKey()) || '[]'); } catch (e) { return []; } };
+  function noteRecent(text) {
+    const t = String(text || '').trim(); if (!t || !caps || !caps.library || !caps.library.questions.some((q) => q.text === t)) return;
+    try { sessionStorage.setItem(recentKey(), JSON.stringify([t, ...recents().filter((x) => x !== t)].slice(0, 6))); } catch (e) { /* storage may be off */ }
+  }
+  function renderTry() {
+    const el = $('vx-try'); if (!el) return;
+    const lib = caps && caps.library;
+    if (!lib || !lib.questions.length) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    let view = ''; try { view = typeof appState !== 'undefined' ? appState.currentView : ''; } catch (e) { /* none */ }
+    const here = lib.questions.filter((q) => (q.screens || []).includes(view));
+    const rec = recents().map((t) => lib.questions.find((q) => q.text === t)).filter(Boolean);
+    const tabs = [...(here.length ? [['Suggested', `For ${SCREEN_NAMES[view] || 'this screen'}`]] : []), ...(rec.length ? [['Recent', 'Recently asked']] : []), ...lib.categories.map((c) => [c, c])];
+    if (!tabs.some((t) => t[0] === TRY.cat)) TRY.cat = tabs[0][0];
+    const term = TRY.q.trim().toLowerCase();
+    let list = term ? lib.questions.filter((q) => (q.text + ' ' + q.cat).toLowerCase().includes(term)) : TRY.cat === 'Suggested' ? here : TRY.cat === 'Recent' ? rec : lib.questions.filter((q) => q.cat === TRY.cat);
+    const LIMIT = 4, more = !term && !TRY.all && list.length > LIMIT, shown = more ? list.slice(0, LIMIT) : list;
+    el.innerHTML = `<div class="aic-row" style="margin-bottom:6px"><b style="font-size:13px">Try Asking</b><span class="aic-muted" style="font-size:11.5px">${lib.questions.length} questions from your books</span></div>
+      <input type="search" id="vx-try-q" class="aic-input" style="width:100%;margin-bottom:8px" maxlength="80" placeholder="Search questions…" aria-label="Search suggested questions" value="${esc(TRY.q)}">
+      ${term ? '' : `<div class="aic-chips scroll" role="tablist" style="padding:2px 0 8px;background:none;border:0">${tabs.map(([k, label]) => `<button type="button" role="tab" aria-selected="${k === TRY.cat}" data-cat="${esc(k)}" class="vx-tab aic-chip${k === TRY.cat ? ' on' : ' alt'}" style="${k === TRY.cat ? 'border-color:var(--aic-accent);color:var(--aic-accent);background:var(--aic-accent-soft)' : ''}">${esc(label)}</button>`).join('')}</div>`}
+      <div class="vx-try-list" style="display:flex;flex-direction:column;gap:6px;text-align:left">${shown.length ? shown.map((q) => `<button type="button" class="vx-q aic-chip" style="white-space:normal;border-radius:12px;width:100%;justify-content:flex-start" data-t="${esc(q.text)}">${esc(q.text)}</button>`).join('') : `<div class="aic-muted" style="font-size:12.5px">${term ? 'No suggested question matches. You can still type it in your own words below.' : 'Nothing here yet.'}</div>`}</div>
+      ${more ? `<button type="button" id="vx-try-more" class="aic-linkbtn" style="margin-top:6px">View all ${list.length} ›</button>` : (!term && TRY.all && list.length > LIMIT ? '<button type="button" id="vx-try-less" class="aic-linkbtn" style="margin-top:6px">Show fewer</button>' : '')}`;
+    el.querySelectorAll('.vx-q').forEach((b) => b.addEventListener('click', () => { const t = b.dataset.t; $('vx-text').value = t; run(t, false); }));
+    el.querySelectorAll('.vx-tab').forEach((b) => b.addEventListener('click', () => { TRY.cat = b.dataset.cat; TRY.all = false; renderTry(); }));
+    const m = $('vx-try-more'); if (m) m.addEventListener('click', () => { TRY.all = true; renderTry(); });
+    const l = $('vx-try-less'); if (l) l.addEventListener('click', () => { TRY.all = false; renderTry(); });
+    const q = $('vx-try-q'); if (q) q.addEventListener('input', () => { TRY.q = q.value; const pos = q.selectionStart; renderTry(); const n = $('vx-try-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+  }
+
   /** what THIS person can ask (from the server: their role, modules, or customer account); a tap puts it in the box */
   function renderCommands() {
     const el = $('vx-cmds'); if (!el || !caps.commands) return;
@@ -465,7 +499,7 @@
     if ($('vx-log')) $('vx-log').innerHTML = '';
     if ($('vx-text')) $('vx-text').value = '';
     if ($('vx-lang')) $('vx-lang').textContent = 'Speak or type in your language';
-    if ($('vx-welcome')) $('vx-welcome').classList.remove('hidden');
+    if ($('vx-welcome')) $('vx-welcome').classList.remove('hidden'); try { renderTry(); } catch (e) { /* not loaded yet */ }
     if ($('vx-confirm')) $('vx-confirm').classList.add('hidden');
   }
 
@@ -498,7 +532,7 @@
       $('vx-mic').disabled = !canRecord; $('vx-mic').classList.toggle('opacity-40', !canRecord);
       if (!canRecord) say('This browser cannot use a microphone here. Type your command instead — everything works the same.', 'text-amber-700');
       if (!('speechSynthesis' in window)) $('vx-speak-row').classList.add('opacity-50');
-      renderCommands(); loadHistory(); listMics(); renderProviders();
+      TRY.q = ''; TRY.all = false; renderTry(); renderCommands(); loadHistory(); listMics(); renderProviders();
       // load the on-device model now, so that the first command does not wait for it
       if (!portalMode && canRecord && (caps.providers.find((p) => p.id === 'local') || {}).available) call('/model/warm', { method: 'POST' }).catch(() => {});
       $('vx-text').focus();
@@ -535,6 +569,7 @@
             <div class="aic-avatar lg" aria-hidden="true">🎙</div>
             <h3>What would you like to do?</h3>
             <p>Tap the mic and speak, or type. Try one of these:</p>
+            <div id="vx-try" class="vx-try hidden"></div>
             <div id="vx-cmds" style="width:100%"></div>
           </div>
           <div id="vx-log" role="log" aria-live="polite" class="flex flex-col gap-3"></div>

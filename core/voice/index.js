@@ -96,7 +96,7 @@ function moduleFor(intent) {
   const k = intent.kind, t = intent.title || '';
   if (k === 'create_voucher' || k === 'create_ledger' || k === 'find_party') return 'accounting';
   if (k === 'history') return 'reports';
-  if (k === 'query') return ['stock', 'low_stock'].includes(intent.topic) ? 'inventory' : 'reports';
+  if (k === 'query') return ['stock', 'low_stock'].includes(intent.topic) || (intent.topic === 'lib' && /^i_/.test(intent.lib || '')) ? 'inventory' : 'reports';
   if (k === 'navigate') {
     if (/^Create .*(Voucher|Note)|Chart of Accounts|Create Ledger|Create Account Group/.test(t)) return 'accounting';
     if (/Stock|Inventory/.test(t)) return 'inventory';
@@ -255,11 +255,12 @@ async function handle(text, context, user, { confirmed = false, confirmToken = n
     // "pending payments" / "who owes" means everyone who has not paid; only "overdue" means past the due date
     const topic = intent.topic === 'overdue' && !/overdue|late|past due|defaulter/i.test(n.text) ? 'receivables' : intent.topic;
     const answers = require('./answers');
-    const r = answers.TOPICS.has(topic) ? await answers.answer(topic, n.normalized, { perms }) : await assistant.ask(intent.query, { perms });
+    const r = topic === 'lib' ? await require('./library').answer(intent.lib, n.text, { perms, hint: n.period && n.period.phrase })
+      : answers.TOPICS.has(topic) ? await answers.answer(topic, n.normalized, { perms }) : await assistant.ask(intent.query, { perms });
     if (!r) { out.status = 'not_understood'; out.reply = withFallback(say('notUnderstood')); }
     else {
       out.status = 'ok'; out.action = { type: 'answer', topic: intent.topic, question_english: intent.query, answer: r.answer, table: r.table || null, restricted: !!r.restricted };
-      out.reply = withFallback(say('answer') + ' ' + (lang === 'en' ? plainFirstLine(r.answer).slice(0, 240) : headlineFigure(r.answer) + say('screen')));
+      out.reply = withFallback(say('answer') + ' ' + (lang === 'en' ? plainFirstLine(r.answer).slice(0, 700) : headlineFigure(r.answer) + say('screen')));
       if (['sales', 'profit', 'expenses'].includes(intent.topic)) out.context.lastQuery = { topic: intent.topic, concept: intent.concept };
     }
   }

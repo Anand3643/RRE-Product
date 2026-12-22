@@ -67,3 +67,11 @@ Microphone starts with immediate feedback; a ring follows the voice; Cancel whil
 ## Tests after the change
 
 `test_asr` 48/0 (it previously ran out of memory and timed out), `test_voice` 136/0, `test_voice_txn` 84/0, `test_voice_upgrade` 45/0, `test_voice_users` 73/0, `test_voice_browser` 35/0, `test_insights` 108/0, `test_accounting_audit` 144/0.
+
+## Try Asking: suggested questions (added later)
+
+- **109 suggested questions in 11 categories** (Business Overview, Sales & Revenue, Purchase & Expenses, Profit & Loss, Cash & Bank, Customers & Outstanding, Suppliers & Creditors, GST & Tax, Inventory & Stock, Vouchers & Accounting, Smart Business Insights), built per company: customer, supplier, bank, item and voucher names come from that company's books; a question is hidden if the company has no such name. Roles that cannot see financial figures do not get the financial questions. A non-India company sees VAT wording and no CGST/SGST/IGST questions.
+- **"Give me today's summary"** (and week, month, quarter, financial year): sales, purchases, receipts, payments, expenses, voucher count, cash, bank, customer collections pending, supplier payments due; a short spoken first line, then the figures.
+- **Panel:** a few questions first with "View all", category tabs, search, "Recently asked" (this browser session only, not stored on the server) and "Suggested" for the screen that is open. Tapping asks at once; the same wording typed or spoken gives the same answer.
+- **Honest limits:** RRE has no cancelled/pending/modified status on vouchers, so those questions answer with what the books do record (reversals, drafts). Cash-flow forecasts are labelled estimates and refuse without enough history. Question labels are English; other languages work only for phrasings the language understanding already knows.
+- **Checked:** `npm run test:voice-library` (64 checks: every suggestion is answered, figures hand-calculated against seeded vouchers, role limits, VAT company, books unchanged) and the browser test (40 checks incl. Try Asking). Existing voice/insight/audit suites unchanged and passing.

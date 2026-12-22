@@ -31,6 +31,7 @@ router.get('/capabilities', any, handle(async (req) => ({
   mode: 'staff',
   user: { username: req.user.username, role: req.user.role, modules: Array.isArray(req.user.modules) ? req.user.modules : null },
   commands: voice.commandsFor(req.user),
+  library: await require('../../core/voice/library').suggestions({ canViewFinancials: require('../../core/db').getRolePermissions(req.user.role).canViewFinancials, modules: Array.isArray(req.user.modules) && !['Owner', 'Administrator'].includes(req.user.role) ? req.user.modules : null }),
   notes: [
     'The assistant understands the languages listed under "understands". Recognising speech from audio depends on the speech provider you use; it can recognise only what that provider supports.',
     'Replies are fixed sentences in each language plus figures shown on screen. Detailed answers are not machine-translated.',
