@@ -101,7 +101,7 @@ async function main() {
   await openDay();
   console.log('\n--- Layout ---');
   assert(await rows() === 3, 'The Day Book lists the vouchers', await table());
-  assert(await shown('#db-panel') && await shown('#db-top') && await shown('#db-bottom') && !(await shown('#tally-right-sidebar')), 'Top bar, right panel and bottom bar are shown; the panel takes the place of the voucher keys');
+  assert(await shown('#db-panel') && await shown('#db-top') && await shown('#db-bottom') && !(await shown('#quick-toolbar')), 'Top bar, right panel and bottom bar are shown; the panel takes the place of the voucher keys');
   const labels = await ev("[...document.querySelectorAll('#db-panel .db-key')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim()).join('|')");
   assert(labels === 'F2 Date|F3 Company|F4 Voucher Type|F5|F6|F7 Show Profit|F8 Columnar|F9|F10|B Basis of Values|H Change View|J Exception Reports|L Save View|F Apply Filter|Alt+F Filter Details|F12 Configure', 'The panel has the options of the reference', labels);
   assert(await ev("(() => { window.scrollTo(0, 99999); const r = document.getElementById('db-panel').getBoundingClientRect(); window.scrollTo(0, 0); return r.top < innerHeight && r.bottom > 0 && r.height > 300; })()"), 'The panel stays in view while scrolling');
@@ -198,7 +198,7 @@ async function main() {
   await act('window.__shot = 1', 100);
   if (process.env.SHOT) { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.SHOT, Buffer.from(r.result.data, 'base64')); }
   await act("showGateway()", 700);
-  assert(!(await shown('#db-panel')) && await shown('#tally-right-sidebar'), 'Leaving the Day Book brings the usual keys back');
+  assert(!(await shown('#db-panel')) && await shown('#quick-toolbar'), 'Leaving the Day Book brings the usual keys back');
   await fkey(8, 0, 900);
   assert(await ev("appState.currentView === 'view-voucher' && appState.currentVoucherType === 'Sales'"), 'and F8 is Sales again outside the Day Book');
   assert(errors.length === 0, 'No script errors', errors.join(' | '));

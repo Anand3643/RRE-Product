@@ -274,6 +274,7 @@
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' && e.key !== 'Esc') return;
     if (e.isComposing) return; // the typing method (IME) uses Esc itself
+    if (window.qtMoreOpen && window.qtMoreOpen()) { e.preventDefault(); e.stopImmediatePropagation(); window.qtCloseMore(true); return; } // the More Actions menu closes first
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat) return; // holding the key down is still one level
     back();

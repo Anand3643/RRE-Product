@@ -30,6 +30,7 @@
     "test:popups": "node test_startup_popups_browser.js",
     "bench:voice": "node bench_voice.js",
     "test:voice-library": "node test_voice_library.js",
+    "test:toolbar": "node test_toolbar_browser.js",
     "test:buttons": "node test_buttons_audit_browser.js",
     "test:shortcuts": "node test_shortcuts_browser.js",
     "test:daybook-panel": "node test_daybook_panel_browser.js",

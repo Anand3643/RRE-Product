@@ -386,7 +386,7 @@
     style.textContent = `
       #db-panel,#db-top,#db-bottom{font-size:11px}
       #db-panel{display:none;width:11rem;flex-shrink:0;overflow-y:auto;padding:6px;gap:3px;flex-direction:column;background:#e2e8f0;border-left:1px solid #cbd5e1}
-      body.rre-on-daybook #db-panel{display:flex} body.rre-on-daybook #tally-right-sidebar{display:none!important}
+      body.rre-on-daybook #db-panel{display:flex} body.rre-on-daybook #tally-right-sidebar,body.rre-on-daybook #quick-toolbar{display:none!important}
       .db-key,.db-act{display:flex;align-items:center;gap:6px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;color:#0f172a;cursor:pointer}
       .db-key{width:100%;text-align:left;padding:4px 6px;font-weight:600;flex-shrink:0} .db-act{padding:4px 10px;font-weight:700}
       .db-key:hover:not(:disabled),.db-act:hover{background:#fde68a;color:#0f172a} .db-key:disabled{opacity:.4;cursor:default}

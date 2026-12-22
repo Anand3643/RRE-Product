@@ -763,3 +763,35 @@ section[id^="view-"]:not(.hidden) {
 
 /* Alt + S saves the form (ext/nav.js marks the Save button of each form): "Save (Alt + S)", drawn here so the button's own text is untouched */
 button[data-alts]::after { content: " (Alt + S)"; font-weight: 500; font-size: .85em; opacity: .85; white-space: nowrap; }
+
+/* Top quick-action toolbar (replaces the permanent right-hand button column) */
+.qt-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 4px 12px; background: #e2e8f0; border-bottom: 1px solid #cbd5e1; color: #1e293b; }
+.qt-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.qt-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 3px 9px; border-radius: 5px; font-size: 11.5px; font-weight: 600; background: #fff; border: 1px solid #cbd5e1; color: #1e293b; cursor: pointer; white-space: nowrap; }
+.qt-btn:hover, .qt-btn[aria-expanded="true"] { background: var(--gateway-hover-bg, #1f3a52); border-color: var(--gateway-hover-bg, #1f3a52); color: #fff; }
+.qt-btn:focus-visible, .qt-item:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+.qt-ic { width: 14px; height: 14px; flex: none; }
+.qt-key { font: 700 9.5px ui-monospace, Consolas, monospace; padding: 1px 4px; border-radius: 3px; background: #f1f5f9; border: 1px solid #cbd5e1; color: #475569; }
+.qt-key:empty { display: none; }
+.qt-btn:hover .qt-key { background: rgba(255,255,255,.22); border-color: rgba(255,255,255,.4); color: #fff; }
+.qt-more { position: relative; }
+.qt-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; min-width: 230px; max-width: calc(100vw - 16px); padding: 4px; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 12px 28px -8px rgba(15,23,42,.35); }
+.qt-menu.hidden { display: none; }
+.qt-cat { padding: 6px 8px 2px; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+.qt-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; color: #1e293b; background: transparent; border: 0; text-align: left; cursor: pointer; }
+.qt-item:hover { background: var(--gateway-hover-bg, #1f3a52); color: #fff; }
+.qt-item:hover .qt-key { background: rgba(255,255,255,.22); border-color: rgba(255,255,255,.4); color: #fff; }
+@media (max-width: 1100px) { .qt-ctx .qt-key, .qt-vouchers .qt-key { display: none; } }
+@media (max-width: 760px) { .qt-bar { justify-content: flex-start; padding: 4px 8px; } .qt-btn { padding: 3px 7px; } }
+@media (max-width: 560px) { .qt-more { position: static; } .qt-menu { left: 8px; right: 8px; min-width: 0; } .qt-ctx .qt-lbl, .qt-vouchers > .qt-btn .qt-lbl { font-size: 10.5px; } .qt-btn { padding: 3px 6px; gap: 3px; } .qt-ic { display: none; } }
+[data-theme="midnight-dark"] .qt-bar, [data-au="dark"] .qt-bar { background: #0f172a; border-color: #1e293b; }
+[data-theme="midnight-dark"] .qt-btn, [data-au="dark"] .qt-btn, [data-theme="midnight-dark"] .qt-menu, [data-au="dark"] .qt-menu { background: #1e293b; border-color: #334155; color: #f1f5f9; }
+[data-theme="midnight-dark"] .qt-item, [data-au="dark"] .qt-item { color: #f1f5f9; }
+[data-theme="midnight-dark"] .qt-key, [data-au="dark"] .qt-key { background: #0f172a; border-color: #334155; color: #cbd5e1; }
+[data-theme="midnight-dark"] .qt-btn:hover, [data-au="dark"] .qt-btn:hover, [data-au="dark"] .qt-item:hover, [data-theme="midnight-dark"] .qt-item:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
+[data-au="light"] .qt-bar { background: rgba(255,255,255,.82); border-color: #d7dcf5; }
+@media print { .qt-bar { display: none; } }
+
+/* the second header row wraps instead of pushing the page sideways on narrow screens */
+#header-ribbon .sub-header-band { flex-wrap: wrap; row-gap: 4px; }
+#header-ribbon .sub-header-band > div { flex-wrap: wrap; min-width: 0; }

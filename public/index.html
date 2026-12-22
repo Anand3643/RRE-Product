@@ -164,6 +164,39 @@
         </button>
       </div>
     </div>
+
+    <!-- Tier 3: quick action toolbar (voucher buttons) and context controls; moved here from the right-hand column, same actions and keys -->
+    <nav id="quick-toolbar" class="qt-bar" aria-label="Quick actions">
+      <div class="qt-group qt-ctx" role="group" aria-label="Date, period, company and gateway">
+        <button type="button" onclick="openChangeDateModal()" class="qt-btn " title="Change Date (F2)"><i data-lucide="calendar" class="qt-ic"></i><span class="qt-lbl">Date</span><span class="qt-key">F2</span></button>
+        <button type="button" onclick="openChangeDateModal()" class="qt-btn " title="Change Period (Alt+F2)"><i data-lucide="clock" class="qt-ic"></i><span class="qt-lbl">Period</span><span class="qt-key">Alt+F2</span></button>
+        <button type="button" onclick="openAlterCompany()" class="qt-btn " title="Select / Alter Company (F3)"><i data-lucide="building" class="qt-ic"></i><span class="qt-lbl">Company</span><span class="qt-key">F3</span></button>
+        <button type="button" onclick="showGateway()" class="qt-btn " title="Gateway / Home (Esc)"><i data-lucide="layout-dashboard" class="qt-ic"></i><span class="qt-lbl">Gateway</span><span class="qt-key">Esc</span></button>
+      </div>
+      <div class="qt-group qt-vouchers" role="group" aria-label="Vouchers">
+        <button type="button" onclick="openVoucherScreen('Contra')" class="qt-btn " title="Contra Voucher (F4)"><i data-lucide="refresh-cw" class="qt-ic"></i><span class="qt-lbl">Contra</span><span class="qt-key">F4</span></button>
+        <button type="button" onclick="openVoucherScreen('Payment')" class="qt-btn " title="Payment Voucher (F5)"><i data-lucide="arrow-up" class="qt-ic"></i><span class="qt-lbl">Payment</span><span class="qt-key">F5</span></button>
+        <button type="button" onclick="openVoucherScreen('Receipt')" class="qt-btn " title="Receipt Voucher (F6)"><i data-lucide="download" class="qt-ic"></i><span class="qt-lbl">Receipt</span><span class="qt-key">F6</span></button>
+        <button type="button" onclick="openVoucherScreen('Journal')" class="qt-btn " title="Journal Voucher (F7)"><i data-lucide="book-open" class="qt-ic"></i><span class="qt-lbl">Journal</span><span class="qt-key">F7</span></button>
+        <button type="button" onclick="openVoucherScreen('Sales')" class="qt-btn " title="Sales Voucher (F8)"><i data-lucide="trending-up" class="qt-ic"></i><span class="qt-lbl">Sales</span><span class="qt-key">F8</span></button>
+        <button type="button" onclick="openVoucherScreen('Purchase')" class="qt-btn " title="Purchase Voucher (F9)"><i data-lucide="package" class="qt-ic"></i><span class="qt-lbl">Purchase</span><span class="qt-key">F9</span></button>
+        <button type="button" onclick="openReport('daybook')" class="qt-btn " title="Vouchers: the Day Book"><i data-lucide="file-text" class="qt-ic"></i><span class="qt-lbl">Vouchers</span><span class="qt-key"></span></button>
+        <div class="qt-more">
+          <button type="button" id="qt-more-btn" class="qt-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="qt-more-menu" onclick="qtToggleMore()" title="More actions"><i data-lucide="layout-grid" class="qt-ic"></i><span class="qt-lbl">More Actions</span><span class="qt-caret" aria-hidden="true">▾</span></button>
+          <div id="qt-more-menu" class="qt-menu hidden" role="menu" aria-label="More actions">
+            <div class="qt-cat">Other vouchers</div>
+            <button type="button" role="menuitem" onclick="qtCloseMore(); openOtherVouchersModal()" class="qt-item" title="Other Vouchers (F10)"><span class="qt-lbl">Other Vouchers</span><span class="qt-key">F10</span></button>
+            <button type="button" role="menuitem" onclick="qtCloseMore(); openVoucherScreen('Debit Note')" class="qt-item" title="Debit Note (Alt+F5)"><span class="qt-lbl">Debit Note</span><span class="qt-key">Alt+F5</span></button>
+            <button type="button" role="menuitem" onclick="qtCloseMore(); openVoucherScreen('Credit Note')" class="qt-item" title="Credit Note (Alt+F6)"><span class="qt-lbl">Credit Note</span><span class="qt-key">Alt+F6</span></button>
+            <div class="qt-cat">Inventory</div>
+            <button type="button" role="menuitem" onclick="qtCloseMore(); openStockJournalModal()" class="qt-item" title="Stock Journal (Alt+F7)"><span class="qt-lbl">Stock Journal</span><span class="qt-key">Alt+F7</span></button>
+            <div class="qt-cat">Company</div>
+            <button type="button" role="menuitem" onclick="qtCloseMore(); openF11FeaturesModal()" class="qt-item" title="Company Features (F11)"><span class="qt-lbl">Features</span><span class="qt-key">F11</span></button>
+            <button type="button" role="menuitem" onclick="qtCloseMore(); openF12ConfigModal()" class="qt-item" title="Configuration (F12)"><span class="qt-lbl">Configure</span><span class="qt-key">F12</span></button>
+          </div>
+        </div>
+      </div>
+    </nav>
   </header>
 
   <!-- ============================================== -->
@@ -2054,99 +2087,9 @@
     <!-- ============================================== -->
     <!-- RIGHT TALLY FUNCTION KEY STRIP (F2 - F12)      -->
     <!-- ============================================== -->
-    <aside id="tally-right-sidebar"
-      class="w-36 md:w-44 bg-slate-200/90 border-l border-slate-300 p-1.5 flex flex-col space-y-1 select-none overflow-y-auto shrink-0 shadow-inner z-20">
-      <button onclick="openChangeDateModal()" class="tally-v-btn" title="Change Date (F2)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F2</span>
-        <span class="truncate">Date</span>
-      </button>
-      <button onclick="openChangeDateModal()" class="tally-v-btn" title="Change Period (Alt+F2)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0"><u>F2</u></span>
-        <span class="truncate">Period</span>
-      </button>
-      <button onclick="openAlterCompany()" class="tally-v-btn" title="Select / Alter Company (F3)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F3</span>
-        <span class="truncate">Company</span>
-      </button>
-      <button onclick="showGateway()" class="tally-v-btn" title="Gateway / Home (Esc)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">Esc</span>
-        <span class="truncate">Gateway</span>
-      </button>
-
-      <div class="h-[1px] bg-slate-300 my-1"></div>
-
-      <button onclick="openVoucherScreen('Contra')" class="tally-v-btn" title="Contra Voucher (F4)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F4</span>
-        <span class="truncate">Contra</span>
-      </button>
-      <button onclick="openVoucherScreen('Payment')" class="tally-v-btn" title="Payment Voucher (F5)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F5</span>
-        <span class="truncate">Payment</span>
-      </button>
-      <button onclick="openVoucherScreen('Receipt')" class="tally-v-btn" title="Receipt Voucher (F6)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F6</span>
-        <span class="truncate">Receipt</span>
-      </button>
-      <button onclick="openVoucherScreen('Journal')" class="tally-v-btn" title="Journal Voucher (F7)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F7</span>
-        <span class="truncate">Journal</span>
-      </button>
-      <button onclick="openVoucherScreen('Sales')" class="tally-v-btn" title="Sales Voucher (F8)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F8</span>
-        <span class="truncate">Sales</span>
-      </button>
-      <button onclick="openVoucherScreen('Purchase')" class="tally-v-btn" title="Purchase Voucher (F9)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F9</span>
-        <span class="truncate">Purchase</span>
-      </button>
-      <button onclick="openOtherVouchersModal()" class="tally-v-btn" title="Other Vouchers (F10)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F10</span>
-        <span class="truncate">Other Vouchers</span>
-      </button>
-
-      <div class="h-[1px] bg-slate-300 my-1"></div>
-
-      <button onclick="openVoucherScreen('Debit Note')" class="tally-v-btn" title="Debit Note (Alt+F5)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0"><u>F5</u></span>
-        <span class="truncate">Debit Note</span>
-      </button>
-      <button onclick="openVoucherScreen('Credit Note')" class="tally-v-btn" title="Credit Note (Alt+F6)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0"><u>F6</u></span>
-        <span class="truncate">Credit Note</span>
-      </button>
-      <button onclick="openStockJournalModal()" class="tally-v-btn" title="Stock Journal (Alt+F7)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0"><u>F7</u></span>
-        <span class="truncate">Stock Journal</span>
-      </button>
-
-      <div class="h-[1px] bg-slate-300 my-1"></div>
-
-      <button onclick="openF11FeaturesModal()" class="tally-v-btn" title="Company Features (F11)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F11</span>
-        <span class="truncate">Features</span>
-      </button>
-      <button onclick="openF12ConfigModal()" class="tally-v-btn" title="Configuration (F12)">
-        <span
-          class="fn-badge bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-300 shrink-0">F12</span>
-        <span class="truncate">Configure</span>
-      </button>
-
-    </aside>
+    <!-- the permanent right-hand button column was moved to the top toolbar (#quick-toolbar) and its More menu;
+         this empty, hidden anchor stays because the Day Book panel attaches itself next to it -->
+    <aside id="tally-right-sidebar" class="hidden" aria-hidden="true"></aside>
   </div>
 
   <!-- ============================================== -->
@@ -4160,6 +4103,7 @@ TOTAL PAYABLE: Rs. 53,100.00"
   <script src="ext/org.js"></script>
   <script src="ext/approvals.js"></script>
   <script src="ext/yearend.js"></script>
+  <script src="ext/quick-toolbar.js"></script>
   <script src="ext/voice.js"></script>
   <script src="ext/support.js"></script>
   <script src="ext/search.js"></script>
