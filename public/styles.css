@@ -819,3 +819,12 @@ button[data-alts]::after { content: " (Alt + S)"; font-weight: 500; font-size: .
 @media (max-width: 899px) { .qt-company { margin-left: 0; flex-wrap: wrap; } }
 @media (min-width: 900px) { .qt-group { flex: none; } .qt-btn { flex: none; } }
 @media (max-width: 1150px) { .qt-company #top-company-badge, .qt-company #btn-top-backup, .qt-company #btn-currency, .qt-company #btn-vat { display: none; } .qt-company #top-company-name { max-width: 8ch; } }
+/* toolbar text a little bolder and clearer */
+.qt-btn { font-weight: 700; color: #0f172a; letter-spacing: .01em; }
+.qt-key { font-weight: 800; color: #1d4ed8; background: #dbeafe; border-color: #93c5fd; }
+.qt-btn:hover .qt-key, .qt-item:hover .qt-key { color: #fff; }
+.qt-item { font-weight: 700; }
+[data-theme="midnight-dark"] .qt-btn, [data-au="dark"] .qt-btn { color: #f8fafc; }
+[data-theme="midnight-dark"] .qt-key, [data-au="dark"] .qt-key { color: #93c5fd; background: #1e3a8a; border-color: #3b82f6; }
+@media (max-width: 1150px) { .qt-btn { font-weight: 600; letter-spacing: 0; } }
+@media (max-width: 1150px) { .qt-company #btn-companies { font-size: 0 !important; padding: 2px 6px !important; } .qt-company #btn-companies::before { content: "\21C4"; font-size: 12px; } }
