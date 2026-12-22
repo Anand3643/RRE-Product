@@ -88,6 +88,10 @@ async function main() {
   assert(expectErr(() => asr.decodeAudio(wav16(tone(31, 16000), 16000), 'audio/wav'), 413), 'A recording over 30 seconds is refused');
   assert(expectErr(() => asr.decodeAudio(Buffer.concat([Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt ', 'binary'), Buffer.alloc(40)]), 'audio/wav'), 400), 'A damaged WAV is refused');
 
+  const ca = asr.checkAmounts;
+  assert(ca('for 2.0Lock 50,000').text === 'for 2 lakh 50,000' && ca('1 crore 20 lock.').corrected.length === 1 && ca('Lock the books').text === 'Lock the books', '"lock" after a figure is read as lakh, and the change is reported');
+  assert(ca('for 2,0050,000').check_amount && ca('4 to LAK 50,000').check_amount && !ca('Paid 2,50,000 and 1,234.50 and 1,000,000').check_amount, 'A figure that cannot be read one way is flagged for checking; normal Indian and western grouping is not');
+
   console.log('\n--- 2. Without a model installed ---');
   process.env.RRE_MODEL_DIR = emptyModels;
   let cap = (await req('GET', '/api/voice/capabilities')).json.data;

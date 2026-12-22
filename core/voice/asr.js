@@ -140,6 +140,26 @@ function decodeAudio(buf, contentType = '') {
   return { samples: out, seconds: out.length / TARGET_RATE, silent: peak < 0.005 };
 }
 
+/** Loads the model ahead of the first command, so that command does not wait for it. */
+async function warm() {
+  const st = status();
+  if (!st.active || (installing && !installing.done)) return { ready: false };
+  await serial(() => call({ cmd: 'warm', modelId: MODELS[st.active].id, dir: dirOf(st.active) }));
+  return { ready: true, model: st.active };
+}
+
+/**
+ * Amounts in the recognised words. "2 lock" after a figure is "2 lakh" misheard: it is rewritten and reported, so the person
+ * sees it. A figure that cannot be read one way ("2,0050,000", "to lakh") is flagged and is not run until it has been checked.
+ */
+function checkAmounts(text) {
+  const corrected = [];
+  const out = String(text || '').replace(/(\d+)(?:\.0)?\s*(lock|lak)\b/gi, (m, n, heard) => { corrected.push({ heard, meant: 'lakh' }); return `${n} lakh`; });
+  const grouped = out.match(/\d+(?:,\d+)+/g) || [];
+  const badGroups = grouped.some((g) => !/^\d{1,3}(,\d{3})+$/.test(g) && !/^\d{1,2}(,\d{2})*,\d{3}$/.test(g));
+  return { text: out, corrected, check_amount: badGroups || /\b(to|too)\s+(lakh|lak|lock|crore)\b/i.test(out) };
+}
+
 async function transcribe(buf, contentType, { hint } = {}) {
   const st = status();
   if (!st.active) throw bad('No on-device speech model is installed. The Owner can install one from the Voice panel.', 409);
@@ -148,7 +168,8 @@ async function transcribe(buf, contentType, { hint } = {}) {
   if (hint && !/^[a-z]{2,3}$/.test(hint)) throw bad('Invalid language hint.');
   const raw = Buffer.from(a.samples.buffer, a.samples.byteOffset, a.samples.byteLength).toString('base64');
   const r = await serial(() => call({ cmd: 'transcribe', modelId: MODELS[st.active].id, dir: dirOf(st.active), samples: raw, hint: hint || null }));
-  return { text: r.text, language: r.language, language_confidence: r.language_confidence, language_candidates: r.language_candidates, no_speech: !!r.no_speech, unreliable: !!r.unreliable, model: st.active, seconds: Math.round(a.seconds * 10) / 10, took_ms: r.took_ms };
+  const c = checkAmounts(r.text);
+  return { text: c.text, amounts_corrected: c.corrected, check_amount: c.check_amount, language: r.language, language_confidence: r.language_confidence, language_candidates: r.language_candidates, no_speech: !!r.no_speech, unreliable: !!r.unreliable, model: st.active, seconds: Math.round(a.seconds * 10) / 10, took_ms: r.took_ms };
 }
 
-module.exports = { status, install, transcribe, decodeAudio, stopWorker, modelDir, MODELS, MAX_SECONDS };
+module.exports = { status, install, warm, checkAmounts, transcribe, decodeAudio, stopWorker, modelDir, MODELS, MAX_SECONDS };

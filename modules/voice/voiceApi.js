@@ -40,6 +40,7 @@ router.get('/capabilities', any, handle(async (req) => ({
 
 // On-device speech model: anyone signed in can see its status; only the Owner can install one (it downloads once).
 router.get('/model', any, handle(async () => asr.status()));
+router.post('/model/warm', any, handle(() => asr.warm()));
 router.post('/model/install', requireAuth('canAlterCompany'), handle(async (req) => {
   const r = await asr.install(String((req.body && req.body.model) || 'small'));
   await logActivity({ user: req.user, action: 'VOICE_MODEL_INSTALL', entity: 'voice', entityId: r.model, details: { model: r.model } });

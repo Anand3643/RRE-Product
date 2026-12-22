@@ -28,6 +28,7 @@
     "test:menus": "node test_tallymenus_browser.js",
     "test:company-users": "node test_companyusers_browser.js",
     "test:popups": "node test_startup_popups_browser.js",
+    "bench:voice": "node bench_voice.js",
     "test:buttons": "node test_buttons_audit_browser.js",
     "test:shortcuts": "node test_shortcuts_browser.js",
     "test:daybook-panel": "node test_daybook_panel_browser.js",

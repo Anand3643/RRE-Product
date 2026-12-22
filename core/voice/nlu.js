@@ -306,7 +306,9 @@ function interpret(text, context = null) {
   const amounts = extractAmounts(original);
   const money = parseMoney(original);
   const period = periodFrom(found);
-  const intent = decideIntent(found, amounts, period, context, money);
+  // questions that name an account, a number of vouchers or a sum are recognised from the words themselves (answers.js)
+  const general = decideIntent(found, amounts, period, context, money);
+  const intent = require('./answers').detect(norm, general) || general;
   const conceptNames = Object.keys(found);
 
   // Text in a script we have no language for (Thai, Hebrew, Cyrillic ...) and nothing we can understand

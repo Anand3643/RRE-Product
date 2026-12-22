@@ -28,15 +28,33 @@
   const say = (h, cls) => { const el = $('vx-msg'); if (el) { el.className = 'text-[10px] ' + (cls || 'text-slate-500'); el.innerHTML = h; } };
 
   // ------------------------------------------------------------------ speaking (text-to-speech)
+  /** amounts as a voice reads them correctly: "₹1,23,456.50" -> "123456 rupees and 50 paise" (the screen keeps the usual form) */
+  const speakable = (text, prefix) => (prefix !== 'en' ? String(text) : String(text).replace(/(-)?(?:₹|Rs\.?)\s?(-)?([\d,]+)(?:\.(\d+))?/g, (m, a, b, whole, frac) => {
+    const p = Number(String(frac || '').padEnd(2, '0').slice(0, 2));
+    return `${a || b ? 'minus ' : ''}${whole.replace(/,/g, '')} rupees${p ? ` and ${p} paise` : ''}`;
+  }));
+  const stopSpeaking = () => { try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } };
+
   function speak(text, locale) {
-    if (!prefs || !prefs.speak_replies || !text) return;
-    if (!('speechSynthesis' in window)) { say('Spoken replies are not available in this window; the reply is shown as text.'); return; }
+    if (!prefs || !prefs.speak_replies || !text) return false;
+    if (!('speechSynthesis' in window)) { say('Spoken replies are not available in this window; the reply is shown as text.'); return false; }
     const voices = window.speechSynthesis.getVoices();
     const prefix = String(locale || 'en').split('-')[0].toLowerCase();
     const v = voices.find((x) => x.lang && x.lang.toLowerCase() === String(locale).toLowerCase()) || voices.find((x) => x.lang && x.lang.toLowerCase().startsWith(prefix));
-    if (!v) { say(`No voice for this language is installed on this computer (${esc(locale)}), so the reply is shown as text only. You can add a voice in Windows Settings → Time & language → Speech.`); return; }
-    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = Number(prefs.speech_rate) || 1;
+    if (!v) { say(`No voice for this language is installed on this computer (${esc(locale)}), so the reply is shown as text only. You can add a voice in Windows Settings → Time & language → Speech.`); return false; }
+    const u = new SpeechSynthesisUtterance(speakable(text, prefix)); u.voice = v; u.lang = v.lang; u.rate = Number(prefs.speech_rate) || 1;
     window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+    return true;
+  }
+  /** "Play again" and "Stop" under a reply that was read out */
+  function playback(bubble, text, locale) {
+    if (!bubble) return;
+    const d = document.createElement('div');
+    d.className = 'aic-bubble-actions';
+    d.innerHTML = '<button type="button" class="vx-play aic-linkbtn">🔊 Play again</button> <button type="button" class="vx-stop aic-linkbtn">■ Stop</button>';
+    bubble.appendChild(d);
+    d.querySelector('.vx-play').addEventListener('click', () => speak(text, locale));
+    d.querySelector('.vx-stop').addEventListener('click', stopSpeaking);
   }
 
   // ------------------------------------------------------------------ doing what was asked
@@ -138,7 +156,9 @@
       }
       say('');
       if (r.status !== 'needs_details') asrConfidence = null;
-      speak(r.reply, (caps.understands.find((l) => l.code === lang.reply) || {}).tts_locale || 'en-IN');
+      const locale = (caps.understands.find((l) => l.code === lang.reply) || {}).tts_locale || 'en-IN';
+      const last = $('vx-log') && $('vx-log').lastElementChild;
+      if (speak(r.reply, locale)) playback(last && last.querySelector('.aic-bubble'), r.reply, locale);
     } catch (e) { thinking(false); say(''); log('bot', `<span class="aic-err">${esc(e.message)}</span>`); }
     finally { busy = false; thinking(false); }
   }
@@ -173,6 +193,9 @@
 
   // ------------------------------------------------------------------ listening
   let recognising = false; // a recording is being turned into text: the mic waits, so one command is never sent twice
+  let cancelled = false, stoppedByHand = false;
+  /** stop and throw the recording away: nothing is recognised or run */
+  function cancelListening() { cancelled = true; stopListening(); }
   function stopListening() { try { if (localRec) localRec.stop(); } catch (e) { /* ignore */ } try { if (recorder && recorder.state === 'recording') recorder.stop(); } catch (e) { /* ignore */ } try { if (recog) recog.stop(); } catch (e) { /* ignore */ } }
   const micState = (s) => { const b = $('vx-mic'); if (!b) return; b.classList.toggle('is-listening', s === 'listening'); b.classList.toggle('is-working', s === 'working'); b.title = s === 'listening' ? 'Listening — tap to stop' : s === 'working' ? 'Recognising…' : 'Tap and speak'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', s === 'listening' ? 'true' : 'false'); const h = $('vx-mic-hint'); if (h) h.textContent = s === 'listening' ? 'Listening… pause when you finish' : s === 'working' ? 'Recognising…' : 'Tap the mic and speak, or type'; };
 
@@ -213,7 +236,7 @@
    * stayed quiet for a moment, so a long command is not cut off and nobody has to press stop. The quiet level is measured from
    * the room first (background noise), so a fan or traffic does not count as speech.
    */
-  function watchSilence(stream, onEnd, { quietMs = 1500, waitMs = 8000 } = {}) {
+  function watchSilence(stream, onEnd, { quietMs = 1100, waitMs = 8000 } = {}) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return { stop() {} };
     const ctx = new Ctx(), an = ctx.createAnalyser(); an.fftSize = 1024;
@@ -224,15 +247,21 @@
       an.getFloatTimeDomainData(buf);
       let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
       const rms = Math.sqrt(s / buf.length);
-      if (Date.now() - t0 < 300) { floor = floor == null ? rms : Math.min(floor, rms); return; } // the room, before speaking
-      const loud = rms > Math.max(0.012, (floor || 0) * 3);
+      // the room is the quietest moment heard so far; the limit is capped so that someone who starts speaking at once is still heard
+      floor = floor == null ? rms : Math.min(floor, rms);
+      level(rms);
+      const loud = rms > Math.max(0.012, Math.min(floor * 3, 0.04));
       if (loud) { heard = true; lastLoud = Date.now(); }
       if (heard && Date.now() - lastLoud > quietMs) end('done');
       else if (!heard && Date.now() - t0 > waitMs) end('nothing');
     }, 100);
-    function end(why) { if (stopped) return; stopped = true; clearInterval(timer); ctx.close().catch(() => {}); onEnd(why); }
-    return { stop() { if (!stopped) { stopped = true; clearInterval(timer); ctx.close().catch(() => {}); } }, heard: () => heard };
+    function end(why) { if (stopped) return; stopped = true; clearInterval(timer); level(0); ctx.close().catch(() => {}); onEnd(why); }
+    return { stop() { if (!stopped) { stopped = true; clearInterval(timer); level(0); ctx.close().catch(() => {}); } }, heard: () => heard };
   }
+  /** a ring around the microphone that follows the voice, so the person can see they are being heard */
+  function level(rms) { const b = $('vx-mic'); if (b) b.style.boxShadow = rms > 0.004 ? `0 0 0 ${Math.min(12, Math.round(rms * 90))}px rgba(99,102,241,.28)` : ''; }
+  const cancelButton = () => ' <button type="button" id="vx-cancel-rec" class="underline font-bold">Cancel</button>';
+  const bindCancel = () => { const b = $('vx-cancel-rec'); if (b) b.addEventListener('click', cancelListening); };
 
   /** after any recogniser: show what was heard, then run it (sensitive steps still wait for confirmation) */
   function heardText(d, provider) {
@@ -241,8 +270,10 @@
     const lang = d.language ? ` in ${esc(langName(d.language))}` : '';
     const conf = typeof d.confidence === 'number' ? ` · confidence ${Math.round(d.confidence * 100)}%` : '';
     if (d.unreliable) { asrConfidence = 0.4; say(`That recognition looks unreliable — check or correct the text above, then press Run.`, 'text-amber-700'); return; }
+    if (d.check_amount) { asrConfidence = 0.4; say('I am not sure of the amount. Check the figure in the box, correct it if needed, then press Run.', 'text-amber-700'); $('vx-text').focus(); return; }
     asrConfidence = typeof d.confidence === 'number' ? d.confidence : null;
-    say(`Heard${lang} (${esc(provider)}${conf}).`);
+    const fixed = (d.amounts_corrected || []).map((c) => `“${esc(c.heard)}” read as <b>${esc(c.meant)}</b>`).join(', ');
+    say(`Heard${lang} (${esc(provider)}${conf}).${fixed ? ' ' + fixed + ' — check the amount.' : ''}`);
     run(d.text, false);
   }
 
@@ -254,7 +285,7 @@
         if (done) return; done = true;
         clearTimeout(cap); vad.stop(); stream.getTracks().forEach((t) => t.stop()); micState(lost ? 'idle' : 'working');
         if (lost) { say('The microphone was disconnected while you were speaking, so nothing was sent (part of the command could be missing). Reconnect it and try again.', 'text-red-700'); return resolve(null); }
-        resolve(vad.heard ? vad.heard() : true);
+        resolve(cancelled ? null : stoppedByHand || (vad.heard ? vad.heard() : true)); // stopped by hand: the person decides there was speech
       };
       const vad = watchSilence(stream, (why) => { if (why === 'nothing') { say('I did not hear anything. Check the microphone is not muted, then try again.', 'text-amber-700'); } stopListening(); });
       const cap = setTimeout(stopListening, maxMs);
@@ -266,6 +297,9 @@
   // On-device recognition: record 16 kHz mono audio in the page, send it to this computer's own server, nothing leaves the PC.
   async function listenLocal() {
     let stream;
+    cancelled = false; stoppedByHand = false;
+    say('Starting the microphone…');
+    if (!portalMode) call('/model/warm', { method: 'POST' }).catch(() => {}); // the model loads while the person is speaking
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() }); }
     catch (e) { say(micError(e), 'text-red-700'); return; }
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -273,25 +307,30 @@
     const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
     proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     src.connect(proc); proc.connect(ctx.destination);
-    micState('listening'); say(`Listening (on-device${speakLang() ? ', ' + esc(langName(speakLang())) : ', language detected automatically'})… speak, then pause — it stops by itself.`);
+    micState('listening'); say(`Listening (on-device${speakLang() ? ', ' + esc(langName(speakLang())) : ', language detected automatically'})… speak, then pause — it stops by itself.` + cancelButton()); bindCancel();
     const got = await record(stream, { maxMs: 25000, onLevel: (h) => { localRec = { stop: () => { localRec = null; h.finish(); } }; } });
     try { proc.disconnect(); src.disconnect(); } catch (e) { /* ignore */ }
     const rate = ctx.sampleRate; await ctx.close().catch(() => {});
-    if (!got) { micState('idle'); return; }
+    if (!got) { micState('idle'); if (cancelled) say('Cancelled. Nothing was recognised or run.'); return; }
     const n = chunks.reduce((t, c) => t + c.length, 0), pcm = new Int16Array(n); let o = 0;
     for (const c of chunks) for (let i = 0; i < c.length; i++) pcm[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
-    recognising = true; say('Recognising on this computer… (this can take several seconds)');
+    recognising = true;
+    const started = Date.now(), tick = () => say(`Recognising on this computer… ${Math.round((Date.now() - started) / 1000)} s` + cancelButton()) || bindCancel();
+    tick(); const ticker = setInterval(() => { if (!cancelled) tick(); }, 1000);
     try {
       const res = await fetch(`${base()}${vpath()}/transcribe?provider=local${speakLang() ? '&language=' + speakLang() : ''}`, { method: 'POST', headers: { 'Content-Type': `audio/pcm;rate=${rate}` }, body: pcm.buffer });
       const j = await res.json().catch(() => ({})); if (!res.ok || !j.success) throw new Error(j.error || 'Recognition failed');
-      heardText(j.data, 'on-device');
+      clearInterval(ticker);
+      if (cancelled) say('Cancelled. Nothing was run.'); else heardText(j.data, 'on-device');
     } catch (e) { say(esc(e.message) + ' Nothing was run. Try again, or type the command.', 'text-red-700'); }
-    finally { recognising = false; micState('idle'); }
+    finally { clearInterval(ticker); recognising = false; micState('idle'); }
   }
 
   async function listenCloud() {
     if (!prefs.cloud_consent) { say('Tick the consent box for the online service first. Nothing is recorded until you do.', 'text-amber-700'); return; }
     let stream;
+    cancelled = false; stoppedByHand = false;
+    say('Starting the microphone…');
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() }); }
     catch (e) { say(micError(e), 'text-red-700'); return; }
     const chunks = [];
@@ -335,7 +374,8 @@
   }
 
   function toggleMic() {
-    if (localRec || (recorder && recorder.state === 'recording') || (recog && $('vx-mic').classList.contains('is-listening'))) { stopListening(); return; }
+    if (localRec || (recorder && recorder.state === 'recording') || (recog && $('vx-mic').classList.contains('is-listening'))) { stoppedByHand = true; stopListening(); return; }
+    stopSpeaking(); // do not record the assistant's own voice
     if (recognising || busy) { say('Still working on the last command…'); return; }
     const local = caps.providers.find((p) => p.id === 'local'), cloud = caps.providers.find((p) => p.id === 'cloud');
     // the accurate recognisers first; the browser's own recognition only when neither is set up AND the person opted in to it
@@ -420,7 +460,7 @@
 
   /** a different person signed in on this browser: nothing of the previous person's conversation is kept or shown */
   function resetSession(u) {
-    stopListening(); try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    cancelListening(); stopSpeaking();
     sessionUser = u; caps = null; prefs = null; context = null; pending = null; pendingOverrides = {}; lastText = ''; asrConfidence = null;
     if ($('vx-log')) $('vx-log').innerHTML = '';
     if ($('vx-text')) $('vx-text').value = '';
@@ -433,7 +473,7 @@
     const panel = $('vx-panel'); if (!panel) return;
     panel.classList.toggle('hidden'); panel.classList.toggle('flex', !panel.classList.contains('hidden'));
     $('vx-btn').setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
-    if (panel.classList.contains('hidden')) { stopListening(); if (window.speechSynthesis) window.speechSynthesis.cancel(); $('vx-btn').focus(); return; }
+    if (panel.classList.contains('hidden')) { cancelListening(); stopSpeaking(); $('vx-btn').focus(); return; }
     const u = currentUser();
     if (!sessionUser || !u || sessionUser.username !== u.username || sessionUser.role !== u.role) resetSession(u ? { username: u.username, role: u.role } : null);
     portalMode = isPortalCustomer();
@@ -459,6 +499,8 @@
       if (!canRecord) say('This browser cannot use a microphone here. Type your command instead — everything works the same.', 'text-amber-700');
       if (!('speechSynthesis' in window)) $('vx-speak-row').classList.add('opacity-50');
       renderCommands(); loadHistory(); listMics(); renderProviders();
+      // load the on-device model now, so that the first command does not wait for it
+      if (!portalMode && canRecord && (caps.providers.find((p) => p.id === 'local') || {}).available) call('/model/warm', { method: 'POST' }).catch(() => {});
       $('vx-text').focus();
     } catch (e) { say(esc(e.message), 'text-red-700'); }
   }

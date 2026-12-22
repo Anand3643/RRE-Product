@@ -10,7 +10,7 @@
 const os = require('os');
 
 const CODES = 'en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su'.split(' ');
-const MAX_NEW_TOKENS = 80;
+const MAX_NEW_TOKENS = 200; // Indian scripts take several tokens a word
 
 let lib = null, asr = null, loadedKey = null, langIds = null, sotId = null;
 
@@ -22,18 +22,25 @@ async function load(modelId, dir, allowRemote, progress) {
   const { pipeline, env } = await tools();
   env.cacheDir = dir; env.localModelPath = dir; env.allowLocalModels = true; env.allowRemoteModels = !!allowRemote; env.useBrowserCache = false;
   const threads = Math.max(2, Math.min(4, Math.floor(os.cpus().length / 2)));
-  asr = await pipeline('automatic-speech-recognition', modelId, { dtype: 'q8', session_options: { intraOpNumThreads: threads }, progress_callback: progress || undefined });
+  // the memory arena holds about 2 GB of this computer's memory (and then swaps); without it the model needs about 0.6 GB
+  asr = await pipeline('automatic-speech-recognition', modelId, { dtype: 'q8', session_options: { intraOpNumThreads: threads, enableCpuMemArena: false }, progress_callback: progress || undefined });
   loadedKey = key;
   const tm = asr.tokenizer.model.tokens_to_ids;
   langIds = CODES.map((c) => tm.get(`<|${c}|>`));
   sotId = tm.get('<|startoftranscript|>');
 }
 
+/** The audio is turned into the model's internal form once; language detection and transcription both use that. */
+async function encode(audio) {
+  const features = (await asr.processor(audio)).input_features;
+  const prepared = await asr.model._prepare_encoder_decoder_kwargs_for_generation({ inputs_tensor: features, model_inputs: { input_features: features }, model_input_name: 'input_features', generation_config: { guidance_scale: null } });
+  return { features, encoded: prepared.encoder_outputs };
+}
+
 /** Which language is being spoken? One decoder step over the language tokens. */
-async function detect(audio) {
+async function detect({ features, encoded }) {
   const { Tensor } = await tools();
-  const inputs = await asr.processor(audio);
-  const out = await asr.model.forward({ input_features: inputs.input_features, decoder_input_ids: new Tensor('int64', BigInt64Array.from([BigInt(sotId)]), [1, 1]) });
+  const out = await asr.model.forward({ input_features: features, encoder_outputs: encoded, decoder_input_ids: new Tensor('int64', BigInt64Array.from([BigInt(sotId)]), [1, 1]) });
   const logits = out.logits.data;
   let best = -1, bestV = -Infinity;
   const vals = [];
@@ -64,9 +71,13 @@ async function transcribe(msg) {
   const buf = Buffer.from(msg.samples, 'base64');
   const audio = new Float32Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 4)).slice(); // copy: alignment-safe
   const t0 = Date.now();
-  const d = hint ? { code: hint, confidence: 1, top: [] } : await detect(audio);
-  const out = await asr(audio, { task: 'transcribe', language: d.code, return_timestamps: false, no_repeat_ngram_size: 3, repetition_penalty: 1.15, max_new_tokens: MAX_NEW_TOKENS });
-  const j = judge(out.text);
+  const a = await encode(audio);
+  const d = hint ? { code: hint, confidence: 1, top: [] } : await detect(a);
+  // Forbidding repetition from the start cuts sentences off before the amount and garbles Indian scripts, so it is applied
+  // only on a second attempt, when the first one has visibly looped on a phrase.
+  const write = async (extra) => judge(asr.tokenizer.batch_decode(await asr.model.generate({ inputs: a.features, encoder_outputs: a.encoded, task: 'transcribe', language: d.code, return_timestamps: false, max_new_tokens: MAX_NEW_TOKENS, ...extra }), { skip_special_tokens: true })[0]);
+  let j = await write({});
+  if (j.unreliable) j = await write({ no_repeat_ngram_size: 3, repetition_penalty: 1.15 });
   return { ...j, language: d.code, language_confidence: d.confidence, language_candidates: d.top, took_ms: Date.now() - t0 };
 }
 
@@ -74,6 +85,7 @@ process.on('message', async (m) => {
   const reply = (o) => process.send && process.send({ id: m.id, ...o });
   try {
     if (m.cmd === 'ping') return reply({ ok: true });
+    if (m.cmd === 'warm') { await load(m.modelId, m.dir, false); return reply({ ok: true }); } // ready before the person has finished speaking
     if (m.cmd === 'install') {
       let last = -1;
       await load(m.modelId, m.dir, true, (p) => {

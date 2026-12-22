@@ -103,14 +103,18 @@ async function periodProfit(from, to) {
   const sum = (a) => a.reduce((s, x) => s + x.net_credit, 0);
   const cost = await costPerUnitMap(to);
   const sold = await netSoldByItem(from, to);
-  const cogs = sold.reduce((s, x) => s + x.qty * (cost.get(x.id) || 0), 0);
+  // goods bought without stock items are not held in stock, so their cost belongs to the period they were bought in
+  const direct = await get(`SELECT COALESCE(SUM(e.debit_amount - e.credit_amount), 0) AS n FROM ledger_entries e JOIN vouchers v ON v.id = e.voucher_id
+    JOIN ledgers l ON l.id = e.ledger_id JOIN account_groups g ON g.id = l.group_id
+    WHERE g.name = 'Purchase Accounts' AND v.date >= ? AND v.date <= ? AND NOT EXISTS (SELECT 1 FROM inventory_entries i WHERE i.voucher_id = v.id)`, [from, to]);
+  const cogs = sold.reduce((s, x) => s + x.qty * (cost.get(x.id) || 0), 0) + Number(direct.n || 0);
   const revenue = sum(sales), directInc = sum(dInc), indirectInc = sum(iInc), directExp = -sum(dExp), indirectExp = -sum(iExp);
   const gross = revenue + directInc - cogs - directExp;
   const net = gross + indirectInc - indirectExp;
   return { from, to, revenue: r2(revenue), cogs: r2(cogs), direct_expenses: r2(directExp), direct_incomes: r2(directInc), gross_profit: r2(gross),
     indirect_incomes: r2(indirectInc), indirect_expenses: r2(indirectExp), net_profit: r2(net), net_margin_pct: revenue > 0 ? r2((net / revenue) * 100) : null };
 }
-const PROFIT_METHOD = 'Net profit = sales + other incomes − cost of goods sold − direct and indirect expenses for the period. Cost of goods sold = units sold (net of sales returns) × weighted-average purchase cost, so stock bought but not yet sold is not treated as an expense. It will differ from the Profit & Loss report, which values closing stock for the whole year.';
+const PROFIT_METHOD = 'Net profit = sales + other incomes − cost of goods sold − direct and indirect expenses for the period. Cost of goods sold = units sold (net of sales returns) × weighted-average purchase cost, so stock bought but not yet sold is not treated as an expense; purchases recorded without stock items count in the period they were made. It will differ from the Profit & Loss report, which values closing stock for the whole year.';
 
 async function expensesByLedger(from, to) {
   const rows = await groupNet(from, to, ['Direct Expenses', 'Indirect Expenses']);

@@ -252,7 +252,10 @@ async function handle(text, context, user, { confirmed = false, confirmToken = n
     out.reply = withFallback(intent.title === 'Calculator' && /\b(gst|vat|tax)\b/i.test(n.text) ? say('calculator') : say('opening', { target: targetName(intent, lang) }));
     if (intent.amount) out.action.amount_heard = intent.amount;
   } else if (intent.kind === 'query') {
-    const r = await assistant.ask(intent.query, { perms });
+    // "pending payments" / "who owes" means everyone who has not paid; only "overdue" means past the due date
+    const topic = intent.topic === 'overdue' && !/overdue|late|past due|defaulter/i.test(n.text) ? 'receivables' : intent.topic;
+    const answers = require('./answers');
+    const r = answers.TOPICS.has(topic) ? await answers.answer(topic, n.normalized, { perms }) : await assistant.ask(intent.query, { perms });
     if (!r) { out.status = 'not_understood'; out.reply = withFallback(say('notUnderstood')); }
     else {
       out.status = 'ok'; out.action = { type: 'answer', topic: intent.topic, question_english: intent.query, answer: r.answer, table: r.table || null, restricted: !!r.restricted };
