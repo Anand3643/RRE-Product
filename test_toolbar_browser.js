@@ -168,6 +168,22 @@ async function main() {
   await ev("document.getElementById('qt-more-btn').click(); true");
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
+  console.log('\n--- 5b. One line, and it stays put while scrolling ---');
+  for (const [w, h] of [[1920, 1080], [1536, 864], [1366, 768], [1280, 720], [1100, 700]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await wait(250);
+    const bh = await ev("document.getElementById('quick-toolbar').getBoundingClientRect().height");
+    assert(bh < 44, `${w}px: the toolbar is one line (height ${Math.round(bh)})`);
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false }); await wait(250);
+  await ev("(() => { const s = document.createElement('div'); s.id = 'qt-spacer'; s.style.cssText = 'height:3000px;width:10px'; (document.querySelector('main') || document.body).appendChild(s); return true; })()");
+  const top0 = await ev("document.getElementById('quick-toolbar').getBoundingClientRect().top");
+  await ev("(() => { window.scrollTo(0, 2000); document.querySelectorAll('main, #view-gateway, body > div').forEach((e) => { e.scrollTop = 2000; }); return true; })()"); await wait(300);
+  const top1 = await ev("document.getElementById('quick-toolbar').getBoundingClientRect().top");
+  const vis = await ev("(() => { const r = document.getElementById('quick-toolbar').getBoundingClientRect(); const e = document.elementFromPoint(r.left + 40, r.top + r.height / 2); return !!e && !!e.closest('#quick-toolbar'); })()");
+  assert(Math.abs(top1 - top0) < 2 && vis, 'Scrolling down: the toolbar stays where it is and stays visible', top0 + ' -> ' + top1);
+  await ev("window.scrollTo(0, 0); document.querySelectorAll('main, body > div').forEach((e) => { e.scrollTop = 0; }); document.getElementById('qt-spacer').remove(); true");
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
   console.log('\n--- 6. Day Book keeps its own bar; AI button not covered ---');
   await ev(`window.__orig && Object.keys(window.__orig).forEach((n) => { window[n] = window.__orig[n]; }); true`);
   await ev("openReport('daybook'); true"); await wait(1500);

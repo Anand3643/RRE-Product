@@ -781,7 +781,9 @@ button[data-alts]::after { content: " (Alt + S)"; font-weight: 500; font-size: .
 .qt-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; color: #1e293b; background: transparent; border: 0; text-align: left; cursor: pointer; }
 .qt-item:hover { background: var(--gateway-hover-bg, #1f3a52); color: #fff; }
 .qt-item:hover .qt-key { background: rgba(255,255,255,.22); border-color: rgba(255,255,255,.4); color: #fff; }
-@media (max-width: 1100px) { .qt-ctx .qt-key, .qt-vouchers .qt-key { display: none; } }
+@media (max-width: 1599px) { .qt-ctx .qt-key, .qt-vouchers .qt-key { display: none; } }
+@media (min-width: 1000px) { .qt-bar, .qt-group { flex-wrap: nowrap; } .qt-bar { gap: 4px 8px; } }
+@media (max-width: 1250px) { .qt-ic { display: none; } }
 @media (max-width: 760px) { .qt-bar { justify-content: flex-start; padding: 4px 8px; } .qt-btn { padding: 3px 7px; } }
 @media (max-width: 560px) { .qt-more { position: static; } .qt-menu { left: 8px; right: 8px; min-width: 0; } .qt-ctx .qt-lbl, .qt-vouchers > .qt-btn .qt-lbl { font-size: 10.5px; } .qt-btn { padding: 3px 6px; gap: 3px; } .qt-ic { display: none; } }
 [data-theme="midnight-dark"] .qt-bar, [data-au="dark"] .qt-bar { background: #0f172a; border-color: #1e293b; }
@@ -795,3 +797,6 @@ button[data-alts]::after { content: " (Alt + S)"; font-weight: 500; font-size: .
 /* the second header row wraps instead of pushing the page sideways on narrow screens */
 #header-ribbon .sub-header-band { flex-wrap: wrap; row-gap: 4px; }
 #header-ribbon .sub-header-band > div { flex-wrap: wrap; min-width: 0; }
+
+/* the header (with the quick-action toolbar) stays at the top while the page scrolls; a theme file had set it to 'relative' */
+#header-ribbon { position: sticky !important; top: 0; }
