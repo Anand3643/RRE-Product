@@ -244,6 +244,7 @@ async function createWindow() {
     },
     autoHideMenuBar: false
   });
+  try { mainWindow.maximize(); } catch (e) { /* the window keeps its normal size */ } // opens filling the screen (taskbar and window controls stay); Ctrl+Shift+F is full screen
 
   // Native application menu
   const menuTemplate = [

@@ -827,3 +827,25 @@ button[data-alts]::after { content: " (Alt + S)"; font-weight: 500; font-size: .
 [data-theme="midnight-dark"] .qt-btn, [data-au="dark"] .qt-btn { color: #f8fafc; }
 [data-theme="midnight-dark"] .qt-key, [data-au="dark"] .qt-key { color: #93c5fd; background: #1e3a8a; border-color: #3b82f6; }
 @media (max-width: 1150px) { .qt-btn { font-weight: 600; letter-spacing: 0; } }
+
+/* ---- Gateway fills the whole workspace: no centred 896px card, no empty side margins, menu groups flow into columns ---- */
+main:has(> #view-gateway:not(.hidden)) { padding: 6px !important; align-items: stretch !important; }
+#view-gateway { max-width: none !important; width: 100% !important; border-radius: 4px !important; }
+#view-gateway:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+#view-gateway > .grid { flex: 1 1 auto; grid-template-columns: minmax(280px, 24%) minmax(0, 1fr) !important; align-items: stretch; }
+#view-gateway > .grid > div:first-child { padding: 14px 18px !important; overflow: auto; }
+#view-gateway > .grid > div:last-child { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(clamp(250px, 16vw, 400px), 1fr)); gap: 10px 18px; align-content: start; padding: 12px 16px !important; overflow: auto; }
+#view-gateway > .grid > div:last-child > * { margin: 0 !important; min-width: 0; }
+#view-gateway > .grid > div:last-child > .pt-1 { grid-column: 1 / -1; }
+@media (max-width: 900px) { #view-gateway > .grid { grid-template-columns: 1fr !important; } }
+#view-gateway:not(.hidden) { height: 100%; max-height: 100%; }
+#view-gateway > .grid { min-height: 0; overflow: hidden; }
+#view-gateway > .grid > div { min-height: 0; }
+@media (max-height: 860px) {
+  #view-gateway > .grid > div:first-child { padding: 8px 14px !important; }
+  #view-gateway > .grid > div:first-child.space-y-4 > * + * { margin-top: 6px !important; }
+  #view-gateway > .grid > div:first-child .pb-3 { padding-bottom: 5px !important; }
+  #view-gateway > .grid > div:first-child .mt-3 { margin-top: 6px !important; }
+  #view-gateway > .grid > div:first-child .py-2\.5 { padding-top: 6px !important; padding-bottom: 6px !important; }
+  #view-gateway > .grid > div:first-child p { display: none; }
+}
