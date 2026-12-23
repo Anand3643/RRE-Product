@@ -20,12 +20,12 @@ const bad = (m, s = 400) => Object.assign(new Error(m), { status: s });
 
 let flag = false; // of the open company
 const env = () => process.env.RRE_ENFORCE_AUTH;
-// A copy of the server running on its own (node server.js: the website) asks for sign-in by default; the desktop application and the tests do not set this.
-// Emergency override on the server: RRE_ENFORCE_AUTH=0 (or RRE_SKIP_LOGIN=1) opens it again.
-const webServer = () => process.env.RRE_WEB_SERVER === '1' && process.env.RRE_SKIP_LOGIN !== '1';
-const required = () => (env() === '1' ? true : env() === '0' ? false : flag || webServer());
+// A copy of the server running on its own (node server.js: the website) always asks for sign-in; the desktop application and the tests do not set this.
+// Older switches left in the server's .env (RRE_SKIP_LOGIN=1, RRE_ENFORCE_AUTH=0) no longer open it to everybody. Emergency override: RRE_WEB_OPEN=1.
+const webServer = () => process.env.RRE_WEB_SERVER === '1' && process.env.RRE_WEB_OPEN !== '1';
+const required = () => (webServer() ? true : env() === '1' ? true : env() === '0' ? false : flag);
 /** This company itself asks for sign-in (its people are then kept away from the other companies' data). */
-const isolated = () => (flag || webServer()) && env() !== '0';
+const isolated = () => webServer() || (flag && env() !== '0');
 
 async function table() { await db.run('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)'); }
 async function read(key) { await table(); const r = await db.get('SELECT value FROM app_settings WHERE key = ?', [key]); return r ? r.value : null; }

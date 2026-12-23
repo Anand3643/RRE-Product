@@ -39,4 +39,4 @@ Limits: the owner of a request signs in as a *Customer* of that private company;
 
 ### The website asks for sign-in by default
 `node server.js` (the website / EC2 copy) now sets `RRE_WEB_SERVER=1`, so every visitor must sign in. The desktop application and the tests are unaffected.
-Emergency override on the server (e.g. locked out): start with `RRE_SKIP_LOGIN=1` (or `RRE_ENFORCE_AUTH=0`); to set or reset the administrator password run `node scripts/set-admin-password.js`. First-time setup of the administrator password is only possible on the server computer itself (not through the tunnel).
+Emergency override on the server (e.g. locked out): start with `RRE_WEB_OPEN=1` (the older `RRE_SKIP_LOGIN=1` / `RRE_ENFORCE_AUTH=0` no longer open the website); to set or reset the administrator password run `node scripts/set-admin-password.js`. First-time setup of the administrator password is only possible on the server computer itself (not through the tunnel).
