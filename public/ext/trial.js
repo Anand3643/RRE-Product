@@ -47,13 +47,16 @@
   function draw() {
     if (!pill) return;
     var remain = left - (performance.now() - at); // counted from the server's answer with the browser's own stopwatch, not the date
-    pill.textContent = 'Free trial · ' + fmt(remain) + ' left';
-    pill.style.background = remain < 3600e3 ? '#e11d48' : remain < 6 * 3600e3 ? '#d97706' : '#1a2a44';
+    pill.textContent = '\u23F1 Free trial · ' + fmt(remain) + ' left';
+    pill.style.background = remain < 3600e3 ? '#e11d48' : remain < 6 * 3600e3 ? '#f59e0b' : '#2563eb';
+    pill.style.color = remain >= 3600e3 && remain < 6 * 3600e3 ? '#1a1305' : '#fff';
+    pill.style.animation = remain < 6 * 3600e3 ? 'rreTrialPulse 1.6s ease-in-out infinite' : 'none';
   }
   function show() {
     if (pill) return;
     pill = document.createElement('div'); pill.id = 'rre-trial-pill'; pill.setAttribute('role', 'status');
-    pill.style.cssText = 'position:fixed;left:calc(var(--au-rail-w,68px) + 16px);transition:left .35s;bottom:12px;z-index:70;padding:6px 12px;border-radius:999px;color:#fff;font:700 12px Inter,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35);pointer-events:none;opacity:.92';
+    pill.style.cssText = 'position:fixed;left:calc(var(--au-rail-w,68px) + 16px);transition:left .35s;bottom:12px;z-index:70;padding:9px 18px;border-radius:999px;color:#fff;border:2px solid #fff;font:800 15px Inter,system-ui,sans-serif;letter-spacing:.01em;box-shadow:0 0 0 3px rgba(37,99,235,.35),0 8px 22px rgba(0,0,0,.4);pointer-events:none;opacity:1';
+    if (!document.getElementById('rre-trial-css')) { var st = document.createElement('style'); st.id = 'rre-trial-css'; st.textContent = '@keyframes rreTrialPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}'; document.head.appendChild(st); }
     document.body.appendChild(pill); setInterval(draw, 30000);
   }
 
