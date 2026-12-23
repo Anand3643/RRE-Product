@@ -35,7 +35,7 @@ router.get('/mode.js', async (req, res) => {
 router.get('/config', async (req, res) => {
   try {
     const co = (await db.get('SELECT name FROM company_info LIMIT 1')) || {};
-    res.json({ success: true, data: { company_sign_in: require('../../core/companyLogin').isolated(), company_name: co.name || '', login_types: identity.LOGIN_TYPES, mail_configured: mailer.isConfigured(), signup_enabled: mailer.isConfigured(), setup_required: await db.isSetupRequired(), guest_access: await db.guestAccessEnabled() } });
+    res.json({ success: true, data: { company_sign_in: require('../../core/companyLogin').isolated(), company_name: co.name || '', login_types: identity.LOGIN_TYPES, mail_configured: mailer.isConfigured(), signup_enabled: true, setup_required: await db.isSetupRequired(), guest_access: await db.guestAccessEnabled() } });
   } catch (e) { fail(res, e, 500); }
 });
 

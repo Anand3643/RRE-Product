@@ -347,8 +347,9 @@ async function signup(b = {}, meta = {}) {
   if (!PHONE.test(phone)) throw bad('Enter a valid mobile number (digits, optionally with + and a country code).', 422);
   if (b.confirm !== undefined && b.confirm !== b.password) throw bad('The two passwords do not match.', 422);
   const pw = String(b.password || '').trim(), weak = checkPassword(pw, { username: email.split('@')[0] }); if (weak) throw bad(weak, 422, 'WEAK_PASSWORD');
-  const plan = b.plan === 'license' ? 'license' : 'trial', licenseKey = String(b.license_key || '').trim(), companyName = String(b.company_name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  const plan = b.plan === 'license' ? 'license' : b.plan === 'company' ? 'company' : 'trial', licenseKey = String(b.license_key || '').trim(), companyName = String(b.company_name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
   if (plan === 'license' && !licenseKey) throw bad('Enter your license key, or choose the 2-day free trial.', 422, 'LICENSE_REQUIRED');
+  if (plan === 'company' && companyName.length < 2) throw bad('Enter the company name.', 422, 'COMPANY_REQUIRED');
   const generic = { success: true, message: 'Almost done: we sent a message to that e-mail address. Open the link in it to activate your account.' };
   const existing = await all('SELECT * FROM users WHERE email = ? COLLATE NOCASE', [email]);
   if (existing.length && noMail) throw bad('An account with this e-mail address already exists. Sign in, or ask the business to help you.', 409);
@@ -361,14 +362,21 @@ async function signup(b = {}, meta = {}) {
     return generic;
   }
   const trial = require('./trial');
-  if (plan === 'trial') await trial.assertEligible({ email, companyName }); else await trial.peekKey(licenseKey); // refused before anything is created
+  if (plan === 'trial') await trial.assertEligible({ email, companyName }); else if (plan === 'license') await trial.peekKey(licenseKey); // refused before anything is created
   const username = await uniqueUsername(email.split('@')[0]);
   const r = await run(`INSERT INTO users (username, password, full_name, role, email, phone, status, allow_backdated_entries, must_change_password, party_id, email_verified) VALUES (?, ?, ?, 'Customer', ?, ?, ?, 1, 0, NULL, 0)`, [username, hashPassword(pw), name, email, phone, noMail ? 'Active' : 'Pending']);
   // the customer's private books: a company of their own, created beside the owner's without touching it
-  try { if (plan === 'trial') await trial.createPending(r.lastID, { email, companyName }); else await trial.redeemKey(licenseKey, r.lastID); }
+  try { if (plan === 'trial') await trial.createPending(r.lastID, { email, companyName }); else if (plan === 'license') await trial.redeemKey(licenseKey, r.lastID); }
   catch (e) { await run('DELETE FROM users WHERE id = ?', [r.lastID]); throw e; } // lost a race for the same trial / key: nothing is left behind
   const companyNo = await require('./companies').createForUser({ id: r.lastID, username, full_name: name, email, company_name: companyName || null });
   await run('UPDATE users SET company_id = ? WHERE id = ?', [companyNo, r.lastID]);
+  if (plan === 'company') { // a company request: the books exist but stay closed until the RRE administrator approves them
+    const reg = require('./platformRegistry'), tid = (v, n) => String(v || '').trim().slice(0, n);
+    try {
+      await require('./db').withCompany(companyNo, () => require('./db').run('UPDATE company_info SET country_code = COALESCE(NULLIF(?, \'\'), country_code), state = COALESCE(NULLIF(?, \'\'), state), address = COALESCE(NULLIF(?, \'\'), address), gstin = COALESCE(NULLIF(?, \'\'), gstin)', [tid(b.country_code, 2).toUpperCase(), tid(b.state, 40), tid(b.address, 200), tid(b.gstin, 40)]));
+      if (await reg.enabled()) await reg.recordRequest({ number: companyNo, name: companyName, user: { username, email }, body: { ...b, contact_email: b.contact_email || email, contact_phone: b.contact_phone || phone }, source: /Electron/i.test(meta.agent || '') ? 'desktop' : 'website' });
+    } catch (e) { await run('DELETE FROM users WHERE id = ?', [r.lastID]); throw e; }
+  }
   const created = await get('SELECT * FROM users WHERE id = ?', [r.lastID]);
   await audit('AUTH_SIGNUP', { user: created, ip: meta.ip, details: { activated_without_email: noMail } });
   if (noMail) { // no confirmation step: the new customer is signed straight in and lands in the application

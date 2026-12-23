@@ -151,6 +151,26 @@ async function main() {
   await reg._close(); reg.forget();
   assert((await reg.effectiveStatus(gNo)) === 'PENDING_APPROVAL' && (await reg.effectiveStatus(betaNo)) === 'APPROVED', 'The registry is on disk: statuses are still there after reopening it');
 
+  console.log('\n--- 11. "Create new account" on the sign-in page: company request ---');
+  const cfg = (await req('GET', '/api/auth/config')).json.data;
+  assert(cfg.signup_enabled === true, 'Create new account is offered even without e-mail set up');
+  const sup = await req('POST', '/api/auth/signup', { body: { plan: 'company', company_name: 'Signup Traders', country_code: 'AE', state: 'Dubai', address: 'Deira', gstin: 'TRN123', requested_users: 7, full_name: 'Sam Owner', email: 'sam@signup.test', phone: '+971500000001', password: 'Zq#Strong-2026w', confirm: 'Zq#Strong-2026w' }, ua: 'Mozilla/5.0 Electron/45' });
+  assert(sup.status < 300 && sup.json.success && sup.json.data && (sup.json.data.token || (sup.json.data.session && sup.json.data.session.token)), 'The request creates the owner login and signs them in', sup.raw);
+  if (!sup.json.data) console.log(sup.raw);
+  const sTok = sup.json.data.token || (sup.json.data.session && sup.json.data.session.token);
+  const sst = (await req('GET', '/api/company-status', { token: sTok })).json.data;
+  assert(sst.status === 'PENDING_APPROVAL' && sst.request && sst.request.request_no, 'Their company waits for approval and the request records where it came from', JSON.stringify(sst).slice(0, 300));
+  const blocked = await req('GET', '/api/vouchers?limit=1', { token: sTok });
+  assert(blocked.status === 403 && blocked.json.code === 'COMPANY_NOT_APPROVED', 'Their books stay closed until approved', blocked.raw);
+  const sReq = (await PA('GET', '/requests?status=PENDING_APPROVAL', pa)).json.data.find((x) => x.name === 'Signup Traders');
+  assert(!!sReq && sReq.source === 'desktop' && sReq.requested_users === 7 && sReq.country_code === 'AE' && sReq.tax_id === 'TRN123' && sReq.requested_email === 'sam@signup.test', 'The administrator sees it with the details entered', JSON.stringify(sReq));
+  const dup2 = await req('POST', '/api/auth/signup', { body: { plan: 'company', company_name: 'signup traders', full_name: 'Other Person', email: 'other@signup.test', phone: '+971500000002', password: 'Xv#Strong-2026w', confirm: 'Xv#Strong-2026w' } });
+  assert(dup2.status === 409, 'A second request with the same company name is refused', dup2.raw);
+  assert(!(await db.get("SELECT 1 FROM users WHERE email = 'other@signup.test'")), 'and leaves no half-made login behind');
+  assert((await req('POST', '/api/auth/signup', { body: { plan: 'company', full_name: 'No Name', email: 'nn@signup.test', phone: '+971500000003', password: 'Kd#Strong-2026w', confirm: 'Kd#Strong-2026w' } })).status === 422, 'A company request needs a company name');
+  await PA('POST', `/companies/${sst.number}/approve`, pa, { user_limit: 7 });
+  assert((await req('GET', '/api/company-status', { token: sTok })).json.data.status === 'APPROVED', 'After approval the company opens');
+
   console.log(`\n=== ${passed} passed, ${failed} failed ===`);
   process.exit(failed ? 1 : 0);
 }

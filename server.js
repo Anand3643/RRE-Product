@@ -1092,6 +1092,7 @@ if (require.main === module) {
   };
   process.on('uncaughtException', (err) => crashLog('uncaughtException', err));
   process.on('unhandledRejection', (err) => crashLog('unhandledRejection', err));
+  if (!process.versions.electron) process.env.RRE_WEB_SERVER = '1'; // the website asks for sign-in by default
   startServer();
 }
 

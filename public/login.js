@@ -25,7 +25,7 @@
   }
 
   // ---------------------------------------------------------------- views
-  const VIEWS = ['signin', 'signup', 'signup-sent', 'verified', 'verifybad', 'forgot', 'sent', 'reset', 'badlink', 'done', 'setup', 'change'];
+  const VIEWS = ['signin', 'choose', 'company', 'signup', 'signup-sent', 'verified', 'verifybad', 'forgot', 'sent', 'reset', 'badlink', 'done', 'setup', 'change'];
   function show(name, focusId) {
     for (const v of VIEWS) { const el = $('v-' + v); if (el) el.hidden = v !== name; }
     document.querySelectorAll('.msg').forEach((m) => m.classList.remove('show'));
@@ -119,6 +119,22 @@
     finally { busy('sg-go', false); }
   });
   document.querySelectorAll('input[name=sg-plan]').forEach((r) => r.addEventListener('change', () => { const lic = r.value === 'license' && r.checked; if (r.checked) { $('sg-key-w').hidden = !lic; if (lic) $('sg-key').focus(); } }));
+  $('v-company').addEventListener('submit', async (e) => {
+    e.preventDefault(); err('m-company', '');
+    const v = (id) => $(id).value.trim();
+    const body = { plan: 'company', company_name: v('cq-name'), country_code: v('cq-country'), state: v('cq-state'), address: v('cq-address'), gstin: v('cq-tax'), requested_users: v('cq-users'), full_name: v('cq-owner'), email: v('cq-email'), phone: v('cq-phone'), password: $('cq-pw').value, confirm: $('cq-pw2').value };
+    if (!body.company_name) return err('m-company', 'Enter the company name.');
+    if (!body.full_name || !body.email || !body.phone) return err('m-company', 'Please fill in the owner name, e-mail address and mobile number.');
+    if (body.password !== body.confirm) return err('m-company', 'The two passwords are not the same.');
+    busy('cq-go', true);
+    try {
+      const r = await api('POST', '/auth/signup', body); $('cq-pw').value = ''; $('cq-pw2').value = '';
+      if (r.claim) store.set('rre_signup_claim', r.claim);
+      if (r.activated && r.data) { saveSession(r.data, false); enter(r.data); return; }
+      $('signup-sent-text').textContent = r.message; show('signup-sent');
+    } catch (x) { err('m-company', x.message); }
+    finally { busy('cq-go', false); }
+  });
   $('si-guest').addEventListener('click', async () => {
     err('m-signin', '');
     try { const j = await api('POST', '/auth/guest', {}); saveSession(j.data, false); enter(j.data); } catch (x) { err('m-signin', x.message); }
@@ -177,8 +193,9 @@
     if (cfg.company_sign_in) head.querySelector('h2').textContent = cfg.company_name || 'Company sign-in';
     head.querySelector('p').textContent = 'Enter your username and password.';
     // a plain sign-in: no login types, self-registration or e-mail links (the administrator gives out IDs and passwords)
-    ['seg', 'si-create', 'si-emp-note', 'si-adm-note', 'si-guest', 'si-resend'].forEach((id) => { $(id).hidden = true; $(id).style.display = 'none'; });
+    ['seg', 'si-emp-note', 'si-adm-note', 'si-guest', 'si-resend'].forEach((id) => { $(id).hidden = true; $(id).style.display = 'none'; });
     ['#v-signin [data-go=forgot]', '#v-signin .fine'].forEach((q) => { const el = document.querySelector(q); if (el) el.style.display = 'none'; });
+    $('si-create').hidden = false; $('si-create').style.display = '';
     $('si-id').closest('label').querySelector('span').textContent = 'Username';
     $('si-id').placeholder = 'Your username';
     $('si-id').setAttribute('inputmode', 'text');
@@ -249,7 +266,7 @@
     if (cfg.setup_required && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname)) { show('setup', 'su-pw'); return; }
     $('si-guest').classList.toggle('hidden', !cfg.guest_access);
     const h = location.hash.replace('#', '');
-    if (h === 'forgot') show('forgot', 'fg-email'); else if (h === 'signup') show('signup', 'sg-name'); else show('signin', 'si-id');
+    if (h === 'forgot') show('forgot', 'fg-email'); else if (h === 'signup') show('signup', 'sg-name'); else if (h === 'choose') show('choose'); else if (h === 'company') show('company', 'cq-name'); else show('signin', 'si-id');
   }
   start();
 })();

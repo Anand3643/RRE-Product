@@ -27,3 +27,16 @@ Tests: `node test_platform_approval.js` (48 checks, real HTTP and sign-ins), `no
 - **Supabase**: not used; this server's own registry is the single source of truth. Company approval requests are not copied to a cloud database.
 - A company is created (its books and its administrator) when it is *requested*; a rejected company keeps its closed books on disk. Nothing is deleted.
 - The registry is a SQLite file on the server: back up `platform.db` with the data folder.
+
+## Create new account (sign-in page, website and desktop)
+
+The sign-in page shows **Create new account**. It opens one screen with two choices:
+
+* **Request a new company** – company name, country, state, address, tax ID, users needed and the owner's name, e-mail, mobile and password. The company's books are created but stay closed (status *Waiting for approval*) until the RRE administrator approves it on `/platform-admin.html`. If no platform administrator exists yet, approval is not switched on and the company opens at once.
+* **Customer login** – the existing customer registration (works without e-mail set up; the account is active at once).
+
+Limits: the owner of a request signs in as a *Customer* of that private company; full company-administrator rights after approval are part of Phase 2.
+
+### The website asks for sign-in by default
+`node server.js` (the website / EC2 copy) now sets `RRE_WEB_SERVER=1`, so every visitor must sign in. The desktop application and the tests are unaffected.
+Emergency override on the server (e.g. locked out): start with `RRE_SKIP_LOGIN=1` (or `RRE_ENFORCE_AUTH=0`); to set or reset the administrator password run `node scripts/set-admin-password.js`. First-time setup of the administrator password is only possible on the server computer itself (not through the tunnel).
