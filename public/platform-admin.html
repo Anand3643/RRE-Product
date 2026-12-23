@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RRE Platform Administration</title>
+<style>
+  :root { --ink:#0f172a; --mut:#64748b; --line:#cbd5e1; --bg:#f1f5f9; --navy:#1f3a52; --ok:#047857; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--navy); color:#fff; padding:10px 18px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; flex:1; }
+  main { max-width:1200px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .stat { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .stat b { display:block; font-size:24px; }
+  .stat span { color:var(--mut); font-size:12px; }
+  nav.tabs { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:#fff; border-radius:6px; padding:6px 12px; font-weight:600; }
+  button:hover { border-color:var(--navy); }
+  button.on { background:var(--navy); color:#fff; border-color:var(--navy); }
+  button.ok { background:var(--ok); color:#fff; border-color:var(--ok); }
+  button.bad { background:var(--bad); color:#fff; border-color:var(--bad); }
+  button.warn { background:var(--warn); color:#fff; border-color:var(--warn); }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; }
+  th { background:#f8fafc; font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  .wrap { overflow-x:auto; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:700; color:#fff; background:var(--mut); }
+  .pill.APPROVED { background:var(--ok); } .pill.PENDING_APPROVAL, .pill.MORE_INFO { background:var(--warn); } .pill.REJECTED, .pill.SUSPENDED { background:var(--bad); }
+  input, textarea, select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; width:100%; }
+  label { display:block; font-weight:600; margin:8px 0 3px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  #login { max-width:380px; margin:8vh auto; }
+  .err { color:var(--bad); min-height:1.3em; } .muted { color:var(--mut); }
+  dialog { border:1px solid var(--line); border-radius:10px; padding:16px; max-width:520px; width:92vw; }
+  dialog::backdrop { background:rgba(15,23,42,.5); }
+  dl { display:grid; grid-template-columns:150px 1fr; gap:4px 10px; margin:0; } dt { color:var(--mut); } dd { margin:0; word-break:break-word; }
+  @media (max-width:640px) { dl { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><h1>RRE Platform Administration</h1><span id="who" class="muted" style="color:#cbd5e1"></span><button id="out" style="display:none">Sign out</button></header>
+
+<main id="login" class="card">
+  <h2 style="margin-top:0">Platform administrator sign-in</h2>
+  <p class="muted">This area is for the central RRE administrator only. Company administrators cannot sign in here.</p>
+  <form id="lf" autocomplete="off">
+    <label for="u">Username</label><input id="u" required autocomplete="username">
+    <label for="p">Password</label><input id="p" type="password" required autocomplete="current-password">
+    <p id="le" class="err" role="alert"></p>
+    <button class="on" type="submit">Sign in</button>
+  </form>
+</main>
+
+<main id="app" style="display:none">
+  <div class="stats" id="stats"></div>
+  <p></p>
+  <nav class="tabs" id="tabs">
+    <button data-t="requests" class="on">Company approval requests</button>
+    <button data-t="companies">Companies</button>
+    <button data-t="history">Approval history</button>
+  </nav>
+  <section class="card" id="v-requests">
+    <div class="row" style="margin-bottom:8px" id="filters"></div>
+    <div class="wrap"><table><thead><tr><th>Request</th><th>Company</th><th>Company ID</th><th>Requested by</th><th>Country</th><th>Requested</th><th>Users</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rq"></tbody></table></div>
+  </section>
+  <section class="card" id="v-companies" style="display:none">
+    <div class="wrap"><table><thead><tr><th>Company ID</th><th>Name</th><th>Status</th><th>User limit</th><th>Created</th><th>Actions</th></tr></thead><tbody id="cs"></tbody></table></div>
+  </section>
+  <section class="card" id="v-history" style="display:none">
+    <div class="wrap"><table><thead><tr><th>When</th><th>Company ID</th><th>Action</th><th>From</th><th>To</th><th>By</th><th>Note</th></tr></thead><tbody id="hs"></tbody></table></div>
+  </section>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="df"><h3 id="dt" style="margin-top:0"></h3><div id="db"></div>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button value="cancel" type="button" id="dc">Cancel</button><button id="dok" class="on" value="ok">Confirm</button></div></form></dialog>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let token = sessionStorage.getItem('rre_pa_token') || '', filter = 'PENDING_APPROVAL', tab = 'requests', timer = null;
+  const label = (s) => String(s || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  const when = (s) => (s ? new Date(s).toLocaleString() : '');
+
+  async function api(method, path, body) {
+    const r = await fetch('/api/platform-admin' + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && token && path !== '/login') { signOut(); throw new Error('Please sign in again.'); }
+    if (!r.ok || j.success === false) throw new Error(j.error || 'Request failed');
+    return j.data;
+  }
+  function signOut() { token = ''; sessionStorage.removeItem('rre_pa_token'); clearInterval(timer); $('app').style.display = 'none'; $('login').style.display = ''; $('out').style.display = 'none'; $('who').textContent = ''; }
+  async function enter(me) { $('login').style.display = 'none'; $('app').style.display = ''; $('out').style.display = ''; $('who').textContent = 'Signed in as ' + me.username; await refresh(); clearInterval(timer); timer = setInterval(() => refresh().catch(() => {}), 20000); }
+
+  $('lf').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('le').textContent = '';
+    try { const r = await api('POST', '/login', { username: $('u').value, password: $('p').value }); token = r.token; sessionStorage.setItem('rre_pa_token', token); $('p').value = ''; await enter(r.admin); }
+    catch (err) { $('le').textContent = err.message; }
+  });
+  $('out').addEventListener('click', signOut);
+  $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (!b) return; tab = b.dataset.t; [...$('tabs').children].forEach((x) => x.classList.toggle('on', x === b)); refresh(); });
+
+  const btn = (cls, act, no, txt) => `<button class="${cls}" data-act="${act}" data-no="${esc(no)}">${txt}</button>`;
+  const actionsFor = (status, no) => ({
+    PENDING_APPROVAL: btn('ok', 'approve', no, 'Approve') + btn('bad', 'reject', no, 'Reject') + btn('warn', 'more-info', no, 'Ask for information'),
+    MORE_INFO: btn('ok', 'approve', no, 'Approve') + btn('bad', 'reject', no, 'Reject'),
+    APPROVED: btn('bad', 'suspend', no, 'Suspend'),
+    SUSPENDED: btn('ok', 'reactivate', no, 'Reactivate'),
+    REJECTED: btn('', 'reopen', no, 'Reopen')
+  }[status] || '') + btn('', 'view', no, 'View details');
+
+  async function refresh() {
+    const ov = await api('GET', '/overview'); const s = ov.stats;
+    $('stats').innerHTML = [['Total companies', s.total_companies], ['Approved', s.approved], ['Pending approval', s.pending], ['Rejected', s.rejected], ['Suspended', s.suspended]].map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+    ['requests', 'companies', 'history'].forEach((t) => { $('v-' + t).style.display = t === tab ? '' : 'none'; });
+    if (tab === 'requests') {
+      $('filters').innerHTML = [['PENDING_APPROVAL', 'New / pending'], ['MORE_INFO', 'More information'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected'], ['', 'All']].map(([k, t]) => `<button data-f="${k}" class="${k === filter ? 'on' : ''}">${t}</button>`).join('');
+      const rows = await api('GET', '/requests' + (filter ? '?status=' + filter : ''));
+      $('rq').innerHTML = rows.map((r) => `<tr><td>${esc(r.request_no)}</td><td><b>${esc(r.name)}</b><br><span class="muted">${esc(r.source)}</span></td><td>${esc(r.company_number)}</td><td>${esc(r.requested_by)}<br><span class="muted">${esc(r.requested_email || r.contact_email)}</span></td><td>${esc(r.country_code)}</td><td>${esc(when(r.created_at))}</td><td>${r.requested_users}${r.approved_users ? ' → ' + r.approved_users : ''}</td><td><span class="pill ${r.status}">${esc(label(r.status))}</span></td><td class="row">${r.status === 'APPROVED' ? btn('', 'view', r.company_number, 'View details') : actionsFor(r.status, r.company_number)}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Nothing here.</td></tr>';
+    } else if (tab === 'companies') {
+      const rows = await api('GET', '/companies');
+      $('cs').innerHTML = rows.map((c) => `<tr><td>${esc(c.number)}</td><td><b>${esc(c.name)}</b></td><td><span class="pill ${c.status}">${esc(label(c.status))}</span></td><td>${c.user_limit || '—'}</td><td>${esc(when(c.created_at))}</td><td class="row">${c.request_no ? actionsFor(c.status, c.number) : btn('', 'view', c.number, 'View details') + (c.status === 'APPROVED' ? '<span class="muted">existing company</span>' : '')}</td></tr>`).join('');
+    } else {
+      const rows = await api('GET', '/history');
+      $('hs').innerHTML = rows.map((h) => `<tr><td>${esc(when(h.at))}</td><td>${esc(h.company_number)}</td><td>${esc(label(h.action))}</td><td>${esc(label(h.from_status))}</td><td>${esc(label(h.to_status))}</td><td>${esc(h.by_admin)}</td><td>${esc(h.note)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No history yet.</td></tr>';
+    }
+  }
+  $('app').addEventListener('click', async (e) => {
+    const f = e.target.closest('button[data-f]'); if (f) { filter = f.dataset.f; return refresh(); }
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const act = b.dataset.act, no = b.dataset.no;
+    try {
+      if (act === 'view') return details(no);
+      const needNote = ['reject', 'more-info', 'suspend'].includes(act);
+      const title = { approve: 'Approve this company', reject: 'Reject this request', 'more-info': 'Ask for more information', suspend: 'Suspend this company', reactivate: 'Reactivate this company', reopen: 'Reopen for review' }[act];
+      const fields = (act === 'approve' ? '<label>Approved number of users</label><input id="f-lim" type="number" min="1" max="500" value="5">' : '') +
+        (needNote ? '<label>Reason / message to the company (they will see it)</label><textarea id="f-note" rows="3" maxlength="500"></textarea>' : '<label>Note (optional)</label><textarea id="f-note" rows="2" maxlength="500"></textarea>') +
+        (act === 'reject' ? '<label><input id="f-re" type="checkbox" style="width:auto"> Allow the company to resubmit</label>' : '');
+      const v = await ask(title + ' (' + no + ')', fields); if (!v) return;
+      await api('POST', `/companies/${no}/${act}`, { note: v.note, user_limit: v.limit, can_resubmit: v.re });
+      await refresh();
+    } catch (err) { alert(err.message); }
+  });
+  function ask(title, html) {
+    return new Promise((resolve) => {
+      $('dt').textContent = title; $('db').innerHTML = html; const d = $('dlg'); let done = false;
+      const fin = (v) => { if (done) return; done = true; d.close(); resolve(v); };
+      $('dok').onclick = (e) => { e.preventDefault(); fin({ note: ($('f-note') || {}).value || '', limit: ($('f-lim') || {}).value, re: !!($('f-re') || {}).checked }); };
+      $('dc').onclick = () => fin(null); d.oncancel = () => fin(null); d.showModal();
+    });
+  }
+  async function details(no) {
+    const c = await api('GET', '/companies/' + no), r = c.request_full || {};
+    const rows = [['Company', r.name || ''], ['Company ID', c.number], ['Status', label(c.status)], ['Request', r.request_no || 'existing company'], ['Requested by', (r.requested_by || '') + ' ' + (r.requested_email || '')], ['Source', r.source || ''], ['Country / state', (r.country_code || '') + ' ' + (r.state || '')], ['Address', r.address || ''], ['Tax registration', r.tax_id || ''], ['Contact', (r.contact_email || '') + ' ' + (r.contact_phone || '')], ['Financial year from', r.financial_year_from || ''], ['Base currency', r.base_currency || ''], ['Users requested / approved', (r.requested_users || '') + ' / ' + (r.approved_users || c.user_limit || '')], ['Reason / note', c.reason || '']];
+    $('dt').textContent = 'Company details'; $('db').innerHTML = '<dl>' + rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') + '</dl><h4>History</h4>' + (c.history.map((h) => `<div class="muted">${esc(when(h.at))} · ${esc(label(h.action))} · ${esc(h.by_admin)}${h.note ? ' · ' + esc(h.note) : ''}</div>`).join('') || '<div class="muted">None</div>');
+    $('dok').onclick = (e) => { e.preventDefault(); $('dlg').close(); }; $('dc').onclick = () => $('dlg').close(); $('dlg').showModal();
+  }
+  if (token) api('GET', '/me').then(enter).catch(signOut);
+})();
+</script>
+</body>
+</html>

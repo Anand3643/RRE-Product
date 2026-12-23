@@ -84,7 +84,7 @@ function routeGuard(req, res, next) {
   if (req.method === 'POST' && /^\/(tally-xml\/?)?$/i.test(url) && !(user && !user.pwc && getRolePermissions(user.role).canViewFinancials)) {
     return res.status(401).json({ success: false, error: 'Sign in to use the XML gateway of this company.', code: 'AUTH_REQUIRED' });
   }
-  if (!url.startsWith('/api/') || url.startsWith('/api/platform/')) return next();
+  if (!url.startsWith('/api/') || url.startsWith('/api/platform/') || url.startsWith('/api/platform-admin/')) return next();
   if (req.method === 'OPTIONS') return next();
   if (PUBLIC.some(([m, re]) => m === req.method && re.test(url))) return next();
 

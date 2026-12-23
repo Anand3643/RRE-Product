@@ -56,7 +56,7 @@ async function list() {
   const active = db.getCompanyNumber();
   const out = [];
   for (const c of reg.companies) {
-    out.push({ number: c.number, name: c.number === active ? await liveName() : c.name, created_at: c.created_at || null, created_by: c.created_by || null, active: c.number === active });
+    out.push({ number: c.number, name: c.number === active ? await liveName() : c.name, created_at: c.created_at || null, created_by: c.created_by || null, active: c.number === active, status: await require('./platformRegistry').effectiveStatus(c.number) });
   }
   return { active, can_create: !db.singleFolderMode, companies: out };
 }

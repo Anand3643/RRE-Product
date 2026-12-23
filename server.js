@@ -164,6 +164,7 @@ app.use(liveEvents.announce);
 app.use(require('./core/rowVersion').middleware);
 // Vouchers that trigger an approval rule are held for an approver instead of being posted
 app.use(approvals.gate);
+app.use(require('./core/companyGate').middleware); // a company that is pending, rejected or suspended is closed for normal work, on the website and in the connected desktop app alike
 // A newly posted voucher is tagged with the poster's default branch/department (if they set one). The response waits for the tag
 // so the voucher is never visible untagged; a tagging problem never blocks or fails the posting.
 app.use((req, res, next) => {
@@ -627,6 +628,8 @@ app.use('/api/backup/company', require('./modules/backup/companyBackupApi')); //
 app.use('/api/currency', require('./modules/currency/currencyApi')); // countries, currencies, exchange rates
 app.use('/api/vat', require('./modules/vat/vatApi')); // UAE VAT invoices and return figures
 app.use('/api/companies', companiesRouter); // new: list / create / switch companies
+app.use('/api/platform-admin', require('./modules/platformadmin/platformAdminApi')); // the central administrator: company approval, suspension, history
+app.get('/api/company-status', require('./core/auth').requireAuth(), async (req, res) => { try { res.json({ success: true, data: await require('./core/platformRegistry').describe(require('./core/db').getCompanyNumber()) }); } catch (e) { res.status(500).json({ success: false, error: e.message }); } }); // what state is this company in? (every signed-in user, both platforms)
 app.use('/api/company-admin', require('./modules/companies/companyAdminApi'));
 app.use('/api/ocr', ocrRouter); // new: offline invoice scanning (OCR) -> reviewed draft
 app.use('/api/insights', insightsRouter); // new: assistant, forecasts, trends, health score, daily summary
@@ -987,6 +990,7 @@ function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1', opti
       await settings.seedDefaults();
       companyBackup.startSession();
       await require('./core/identity').preload();
+      await require('./core/platformRegistry').bootstrapFromEnv().then((made) => { if (made) console.log('[Platform] The first platform administrator was created from the environment.'); }).catch((e) => console.warn('[Platform] bootstrap:', e.message));
       startScheduler();
     } catch (err) {
       console.error('[Tally Core DB] Database warning during startup:', err.stack || err.message);

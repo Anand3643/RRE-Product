@@ -23,7 +23,8 @@
       box.innerHTML = d.companies.map((c) => `
         <div class="flex items-center justify-between border ${c.active ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'} rounded p-2">
           <div><strong>${esc(c.name)}</strong> <span class="text-slate-500">· No. ${esc(c.number)}${c.created_at ? ' · created ' + esc(c.created_at.slice(0, 10)) : ''}</span>
-            ${c.active ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold">OPEN NOW</span>' : ''}</div>
+            ${c.active ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold">OPEN NOW</span>' : ''}
+            ${c.status && c.status !== 'APPROVED' ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">${esc(c.status.replace('_', ' '))}</span>` : ''}</div>
           ${c.active ? '' : `<button type="button" data-switch="${esc(c.number)}" data-name="${esc(c.name)}" class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold">Switch to this company</button>`}
         </div>`).join('');
       box.querySelectorAll('[data-switch]').forEach((b) => b.addEventListener('click', () => doSwitch(b.dataset.switch, b.dataset.name)));
@@ -53,12 +54,16 @@
       const country = window.RRECountry && window.RRECountry.selected($('co-country-box'));
       if (window.RRECountry && !country) return msg('Choose a country from the list.', 'text-red-700');
       const payload = { country_code: country ? country.code : undefined, name: g('co-name'), financial_year_from: g('co-fy') || undefined, state: g('co-state') || undefined, state_code: g('co-state-code') || undefined,
-        gstin: g('co-gstin') || undefined };
+        gstin: g('co-gstin') || undefined, contact_email: g('co-email') || undefined, contact_phone: g('co-phone') || undefined, requested_users: parseInt(g('co-users'), 10) || undefined };
       if (!g('co-user').trim() || !g('co-pass')) return msg('Enter the administrator username and password for the new company.', 'text-red-700');
       if (g('co-pass') !== g('co-pass2')) return msg('The two passwords are not the same.', 'text-red-700');
       Object.assign(payload, { owner_username: g('co-user').trim(), owner_full_name: g('co-fullname') || undefined, owner_password: g('co-pass') });
       const r = await call('', { method: 'POST', body: JSON.stringify(payload) });
-      ['co-name', 'co-gstin', 'co-user', 'co-fullname', 'co-pass', 'co-pass2'].forEach((id) => { if ($(id)) $(id).value = ''; });
+      ['co-name', 'co-gstin', 'co-email', 'co-phone', 'co-user', 'co-fullname', 'co-pass', 'co-pass2'].forEach((id) => { if ($(id)) $(id).value = ''; });
+      if (r.status === 'PENDING_APPROVAL') { // the RRE administrator decides first: nothing to open yet
+        msg(`Request ${esc(r.request_no)} sent for "${esc(r.name)}" (No. ${esc(r.number)}). It is waiting for approval by the RRE administrator; you will see its status here and it can be used as soon as it is approved.`, 'text-amber-700');
+        render(); return;
+      }
       msg(`Created "${esc(r.name)}" (No. ${esc(r.number)}). Use "Switch to this company" to open it, then sign in as "${esc(r.credentials.username)}" with the password you chose.`, 'text-emerald-700');
       render();
       // the features of the new company, then it is opened
@@ -86,6 +91,9 @@
                 <div class="col-span-2" id="co-country-box"></div>
                 <label class="text-[10px] text-slate-500">Financial year starts<input id="co-fy" type="date" class="w-full border border-slate-300 rounded p-1.5 bg-white"></label>
                 <input id="co-gstin" maxlength="15" placeholder="GSTIN (optional)" class="border border-slate-300 rounded p-1.5 bg-white font-mono self-end">
+                <input id="co-email" type="email" maxlength="120" placeholder="Contact e-mail (optional)" class="border border-slate-300 rounded p-1.5 bg-white">
+                <input id="co-phone" maxlength="30" placeholder="Contact phone (optional)" class="border border-slate-300 rounded p-1.5 bg-white">
+                <input id="co-users" type="number" min="1" max="500" value="5" title="How many people will use this company" placeholder="Number of users" class="border border-slate-300 rounded p-1.5 bg-white">
                 <input id="co-state" placeholder="State (default Tamil Nadu)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-state-code" maxlength="2" placeholder="State code (33)" class="border border-slate-300 rounded p-1.5 bg-white">
                 <input id="co-user" maxlength="30" placeholder="Administrator username" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-fullname" maxlength="80" placeholder="Administrator full name" class="border border-slate-300 rounded p-1.5 bg-white">
                 <input id="co-pass" type="password" autocomplete="new-password" maxlength="100" placeholder="Password (10+, letters and numbers)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-pass2" type="password" autocomplete="new-password" maxlength="100" placeholder="Confirm password" class="border border-slate-300 rounded p-1.5 bg-white">

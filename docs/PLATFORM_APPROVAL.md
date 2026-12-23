@@ -1,0 +1,29 @@
+# Company approval and the platform administrator (Phase 1)
+
+## What it does
+- One **central registry** on the server (`<data root>/platform.db`, a file of its own, apart from every company's books) holds the platform administrators, company requests, the status of each company and the approval history.
+- The **website and the desktop application connected to that server** use the same API, so a request made on one appears on the other and one decision applies to both.
+- When a **platform admin exists**, every new company is a *request*: the company is built but stays **PENDING APPROVAL** and the server refuses normal accounting work for it (`core/companyGate.js`). Statuses: `PENDING_APPROVAL`, `MORE_INFO`, `APPROVED`, `REJECTED`, `SUSPENDED`.
+- Without a platform admin nothing changes: companies are created and usable at once. Every company that existed before counts as APPROVED. No company data is touched.
+- Decisions (approve, reject, ask for more information, suspend, reactivate, reopen) are made only by a platform admin, run in one transaction from an allowed status only (a second click cannot decide twice), and are written to the history with who and when. Approving applies the approved **user limit** inside that company; the user-creation check already enforces it.
+- Company administrators and every other company user are refused on `/api/platform-admin/*`; a platform-admin token does not work as a company session.
+- The open screens follow a decision by themselves: a banner explains the state, the server is asked every 15 seconds (and when the window returns or the connection comes back), and the page reloads when the company becomes approved. The requester is e-mailed when e-mail is set up.
+
+## Setting it up on the website server
+1. On the server, in the program folder, create the first platform admin (the password comes from the environment, not the command line):
+   `RRE_PA_PASSWORD='a strong password' node scripts/platform-admin.js create rre.root you@example.com`
+   or set `RRE_PLATFORM_ADMIN_USER` and `RRE_PLATFORM_ADMIN_PASSWORD` before the first start.
+2. Open `https://<your address>/platform-admin.html` and sign in. Dashboard, **Company approval requests**, **Companies** (suspend / reactivate / details) and **Approval history** are there.
+3. **Turn on sign-in for the website** (company administrator passwords) before putting real books on it. A server with sign-in off is open to anyone who has its address.
+
+## Files
+`core/platformRegistry.js`, `core/companyGate.js`, `modules/platformadmin/platformAdminApi.js`, `public/platform-admin.html`, `public/ext/company-status.js`, `scripts/platform-admin.js`; changed: `server.js`, `core/routeGuard.js`, `core/companies.js`, `modules/companies/companiesApi.js`, `public/ext/companies.js`, `public/index.html`.
+Tests: `node test_platform_approval.js` (48 checks, real HTTP and sign-ins), `node test_platform_browser.js` (13 checks in Edge).
+
+## Not done yet (Phase 2)
+- **One account for every company.** Users still live inside each company's own books (each company has its own users and roles). A person who belongs to two companies has two accounts. Global accounts, memberships, a password change that applies everywhere, and platform-wide user management need a redesign of sign-in and are not built.
+- **Platform-wide user lists and "active users" counts** (they need those global accounts).
+- **Instant push** of status changes: today it is a 15-second check, not a pushed event.
+- **Supabase**: not used; this server's own registry is the single source of truth. Company approval requests are not copied to a cloud database.
+- A company is created (its books and its administrator) when it is *requested*; a rejected company keeps its closed books on disk. Nothing is deleted.
+- The registry is a SQLite file on the server: back up `platform.db` with the data folder.
