@@ -190,7 +190,7 @@
   // ---------------------------------------------------------------- one plain sign-in page: username and password, everywhere
   function plainSignIn() {
     const head = document.querySelector('#v-signin header');
-    if (cfg.company_sign_in) head.querySelector('h2').textContent = cfg.company_name || 'Company sign-in';
+    if (cfg.company_sign_in) head.querySelector('h2').textContent = cfg.company_name || 'Sign in';
     head.querySelector('p').textContent = 'Enter your username and password.';
     // a plain sign-in: no login types, self-registration or e-mail links (the administrator gives out IDs and passwords)
     ['seg', 'si-emp-note', 'si-adm-note', 'si-guest', 'si-resend'].forEach((id) => { $(id).hidden = true; $(id).style.display = 'none'; });
