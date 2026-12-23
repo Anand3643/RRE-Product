@@ -73,7 +73,7 @@ async function main() {
   await ev("document.querySelector('#si-create a').click(); document.getElementById('ch-company').click(); true");
   assert(await until("!document.getElementById('v-company').hidden"), 'Request a new company opens the company form');
   const set = (id, v) => ev(`(function(){var e=document.getElementById(${F(id)});e.value=${F(v)};e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
-  await set('cq-name', 'Browser Traders'); await set('cq-state', 'Kerala'); await set('cq-address', 'MG Road'); await set('cq-users', '3');
+  await set('cq-name', 'Browser Traders'); await set('cq-state', 'Kerala'); await set('cq-addr1', 'MG Road'); await set('cq-addr2', 'Kochi 682001'); await set('cq-users', '3');
   await set('cq-owner', 'Bob Builder'); await set('cq-email', 'bob@browser.test'); await set('cq-phone', '+919876543210'); await set('cq-pw', 'Zq#Strong-2026w'); await set('cq-pw2', 'Zq#Strong-2026w');
   await ev("document.getElementById('cq-go').click(); true");
   assert(await until("/index\\.html/.test(location.pathname) || /customer|dashboard/i.test(location.pathname)", 15000) || (await reg.listRequests()).some((r) => r.name === 'Browser Traders'), 'Sending the request signs the owner in and records it');
@@ -85,12 +85,16 @@ async function main() {
   await ev("document.getElementById('sg-go').click(); true");
   assert(await until("!document.getElementById('v-mycompany').hidden", 15000), 'After the account is created, the Create your company screen opens before going in');
   assert(await ev("document.getElementById('mc-name').value === 'Carol Stores'"), 'The company name typed at registration is filled in');
-  await set('mc-name', 'Carol Stores Pvt'); await set('mc-state', 'Goa'); await set('mc-address', 'Beach Road');
+  assert(await ev("!document.getElementById('mc-skip') && !document.querySelector('#v-mycompany [id*=skip]')"), 'There is no way to skip creating the company');
+  await set('mc-name', 'Carol Stores Pvt'); await set('mc-state', 'Goa'); await set('mc-addr1', 'Beach Road');
+  await ev("document.getElementById('mc-go').click(); true");
+  assert(await until("/Address Line 2/.test(document.getElementById('m-mycompany').textContent)", 5000) && !/index\\.html/.test(await ev('location.pathname')), 'Without Address Line 2 it asks for it and stays on this screen');
+  await set('mc-addr2', 'Panaji 403001');
   await ev("document.getElementById('mc-go').click(); true");
   assert(await until("/index\\.html/.test(location.pathname)", 20000), 'Creating the company takes the owner into the application');
   const carol = await db.get("SELECT id, company_id FROM users WHERE email = 'carol@browser.test'");
   const info = await db.withCompany(carol.company_id, () => db.get('SELECT name, state, address FROM company_info LIMIT 1'));
-  assert(info.name === 'Carol Stores Pvt' && info.state === 'Goa' && info.address === 'Beach Road', 'The company details are saved in that account\'s own books', JSON.stringify(info));
+  assert(info.name === 'Carol Stores Pvt' && info.state === 'Goa' && info.address === 'Beach Road\nPanaji 403001', 'The company details are saved in that account\'s own books', JSON.stringify(info));
   assert((await reg.listRequests()).some((r) => r.name === 'Carol Stores Pvt' && r.status === 'PENDING_APPROVAL'), 'and the company is sent for approval');
   assert(errors.length === 0, 'No script errors', errors.join(' | '));
 

@@ -290,6 +290,8 @@ async function main() {
   const SC = samLogin.json.data.token;
   assert((await login('pend@shop.example', good.password, 'employee')).status === 401 && (await login('pend@shop.example', good.password, 'admin')).status === 401, 'a customer cannot enter through the Employee or Admin option');
   assert((await g(SC, '/api/auth/users')).status === 403 && (await g(SC, '/api/companies')).status === 403 && (await g(SC, '/api/auth/login-activity')).status === 403 && (await g(SC, '/api/portal/me')).status === 403, 'a customer cannot reach user management, the company list, login activity or the owner\'s portal');
+  assert((await g(SC, '/api/vouchers')).status === 403, 'until the company is created a new account has no access to the books');
+  assert((await req('POST', '/api/auth/my-company', { token: SC, body: { company_name: 'Sam Shop', country_code: 'IN', state: 'Tamil Nadu', address_line1: '12 Main Street', address_line2: 'Chennai 600001' } })).status === 200, 'the new account creates its company');
   assert((await g(SC, '/api/vouchers')).status === 200 && (await g(SC, '/api/inv/items')).status === 200 && (await g(SC, '/api/reports/trial-balance')).status === 200, 'but has the whole accounting, inventory and reports application, in their own company');
   require('./core/identity')._resetLimits(); const forgotC = await forgotFor('pend@shop.example'); assert(!!forgotC.mail, 'a self-registered customer can use Forgot password');
 
@@ -306,6 +308,7 @@ async function main() {
   const cl3 = await signup({ ...good, email: 'claim3@shop.example', full_name: 'Claim Three' }); const tk_3 = vTok(outbox[outbox.length - 1]);
   const right = await req('POST', '/api/auth/verify-email', { body: { token: tk_3, claim: cl3.json.claim } });
   assert(right.json.success && right.json.data && right.json.data.token && right.json.data.user.role === 'Customer' && right.json.data.home === 'app', 'the browser that created the account is signed in when it confirms: straight into the application');
+  await req('POST', '/api/auth/my-company', { token: right.json.data.token, body: { company_name: 'Right Shop', country_code: 'IN', state: 'Tamil Nadu', address_line1: '12 Main Street', address_line2: 'Chennai 600001' } });
   assert((await req('GET', '/api/auth/me', { token: right.json.data.token })).status === 200 && (await req('GET', '/api/vouchers', { token: right.json.data.token })).status === 200, 'and that session works in the application');
   assert((await req('POST', '/api/auth/verify-email', { body: { token: tk_3, claim: cl3.json.claim } })).status === 400, 'the link and claim work only once');
 

@@ -37,7 +37,7 @@ const getJson = (url) => new Promise((res, rej) => http.get(url, (r) => { let b 
   assert(await until("!!document.getElementById('btn-companies') && !!document.getElementById('btn-currency')"), 'the application opens');
   assert(!(await ev("!!document.getElementById('btn-vat')")), 'no VAT button for an Indian company');
   await click('#btn-companies'); await until("!!document.querySelector('#co-country-box [data-country]')");
-  await type('#co-name', 'Dubai Screen LLC'); await type('#co-country-box [data-country]', 'United Arab Emirates');
+  await type('#co-name', 'Dubai Screen LLC'); await type('#co-addr1', 'Office 1, Main Street'); await type('#co-addr2', 'City Centre'); await type('#co-country-box [data-country]', 'United Arab Emirates');
   assert(/AED.*Tax: VAT/.test(await text('#co-country-box [data-info]')) && await ev("document.querySelector('#co-country-box [data-warn]').classList.contains('hidden')"), 'UAE shows AED and VAT, with no "not supported" warning');
   for (const [sel, v] of [['#co-user', 'dubai.owner'], ['#co-pass', 'Screen#Pass2026x'], ['#co-pass2', 'Screen#Pass2026x']]) await type(sel, v);
   await click('#co-create'); assert(await until("document.getElementById('co-msg').textContent.includes('Created')"), 'the company is created');

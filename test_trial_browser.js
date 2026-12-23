@@ -41,7 +41,7 @@ async function main() {
   await ev("document.querySelector('input[name=sg-plan][value=trial]').click()");
   await type('#sg-company', 'UI Test Traders'); await type('#sg-name', 'Uma Tester'); await type('#sg-email', 'uma@example.com'); await type('#sg-phone', '+91 98765 43210'); await type('#sg-pw', CUS); await type('#sg-pw2', CUS);
   await shot('1-signup'); await ev("document.getElementById('sg-go').click()");
-  assert(await until("!document.getElementById('v-mycompany').hidden", 15000), 'a new account is first asked to create its company'); await ev("document.getElementById('mc-skip').click()");
+  assert(await until("!document.getElementById('v-mycompany').hidden", 15000), 'a new account is first asked to create its company'); await type('#mc-state', 'Goa'); await type('#mc-addr1', 'Beach Road'); await type('#mc-addr2', 'Panaji 403001'); await ev("document.getElementById('mc-go').click()");
 
   console.log('\n--- Inside the application on a trial ---');
   assert(await until("location.pathname.endsWith('index.html')", 20000), 'registering with the trial opens the application');

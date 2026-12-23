@@ -196,7 +196,7 @@ async function main() {
 
   console.log('\n--- A new company ---');
   await top('Company'); await item('#rre-topmenu-drop', 'Create');
-  await type('#co-name', 'Feature Traders'); await type('#co-user', 'feat.owner'); await type('#co-pass', 'Zq7-long-Pass-2026'); await type('#co-pass2', 'Zq7-long-Pass-2026');
+  await type('#co-name', 'Feature Traders'); await type('#co-addr1', 'Office 1, Main Street'); await type('#co-addr2', 'City Centre'); await type('#co-user', 'feat.owner'); await type('#co-pass', 'Zq7-long-Pass-2026'); await type('#co-pass2', 'Zq7-long-Pass-2026');
   await click('#co-create', 500);
   assert(await until("/Company created successfully/.test((document.getElementById('cf-done') || {}).textContent || '') && !document.getElementById('cf-done').classList.contains('hidden')", 40000), 'After creating a company its features are offered', await text('#co-msg'));
   assert(await text('#cf-company') === 'Feature Traders', 'for that company');

@@ -40,3 +40,10 @@ Limits: the owner of a request signs in as a *Customer* of that private company;
 ### The website asks for sign-in by default
 `node server.js` (the website / EC2 copy) now sets `RRE_WEB_SERVER=1`, so every visitor must sign in. The desktop application and the tests are unaffected.
 Emergency override on the server (e.g. locked out): start with `RRE_WEB_OPEN=1` (the older `RRE_SKIP_LOGIN=1` / `RRE_ENFORCE_AUTH=0` no longer open the website); to set or reset the administrator password run `node scripts/set-admin-password.js`. First-time setup of the administrator password is only possible on the server computer itself (not through the tunnel).
+
+## Create company is the mandatory first step
+A newly registered account must create its company before anything else opens: the server refuses every API call with `403 COMPANY_SETUP_REQUIRED`
+(sign-in, company status and the setup call itself stay open) and the application sends the person to *Create your company*.
+Required: company name, country, state, **Address Line 1** and **Address Line 2** (tax ID optional). There is no skip. After saving, the company opens.
+The mark (`company_setup_pending` in that company's `app_settings`) is only set for new accounts, so existing companies open as before.
+The in-app *Create a new company* form also requires both address lines. Addresses are stored as two lines and printed that way on invoices.

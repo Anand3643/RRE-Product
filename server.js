@@ -629,7 +629,7 @@ app.use('/api/currency', require('./modules/currency/currencyApi')); // countrie
 app.use('/api/vat', require('./modules/vat/vatApi')); // UAE VAT invoices and return figures
 app.use('/api/companies', companiesRouter); // new: list / create / switch companies
 app.use('/api/platform-admin', require('./modules/platformadmin/platformAdminApi')); // the central administrator: company approval, suspension, history
-app.get('/api/company-status', require('./core/auth').requireAuth(), async (req, res) => { try { res.json({ success: true, data: await require('./core/platformRegistry').describe(require('./core/db').getCompanyNumber()) }); } catch (e) { res.status(500).json({ success: false, error: e.message }); } }); // what state is this company in? (every signed-in user, both platforms)
+app.get('/api/company-status', require('./core/auth').requireAuth(), async (req, res) => { try { res.json({ success: true, data: { ...(await require('./core/platformRegistry').describe(require('./core/db').getCompanyNumber())), setup_required: await require('./core/companyGate').setupPending(require('./core/db').getCompanyNumber()) } }); } catch (e) { res.status(500).json({ success: false, error: e.message }); } }); // what state is this company in? (every signed-in user, both platforms)
 app.use('/api/company-admin', require('./modules/companies/companyAdminApi'));
 app.use('/api/ocr', ocrRouter); // new: offline invoice scanning (OCR) -> reviewed draft
 app.use('/api/insights', insightsRouter); // new: assistant, forecasts, trends, health score, daily summary

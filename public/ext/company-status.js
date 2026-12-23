@@ -29,6 +29,7 @@
       const r = await fetch('/api/company-status', { cache: 'no-store' });
       if (!r.ok) return;
       const d = (await r.json()).data; if (!d) return;
+      if (d.setup_required) { location.replace('login.html#mycompany'); return; } // a new account creates its company before anything else opens
       banner(d);
       if (last && last !== d.status) { // the administrator decided: refresh what is on screen from the server
         const was = last; last = d.status;

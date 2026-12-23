@@ -122,8 +122,11 @@
   $('v-company').addEventListener('submit', async (e) => {
     e.preventDefault(); err('m-company', '');
     const v = (id) => $(id).value.trim();
-    const body = { plan: 'company', company_name: v('cq-name'), country_code: v('cq-country'), state: v('cq-state'), address: v('cq-address'), gstin: v('cq-tax'), requested_users: v('cq-users'), full_name: v('cq-owner'), email: v('cq-email'), phone: v('cq-phone'), password: $('cq-pw').value, confirm: $('cq-pw2').value };
+    const body = { plan: 'company', company_name: v('cq-name'), country_code: v('cq-country'), state: v('cq-state'), address_line1: v('cq-addr1'), address_line2: v('cq-addr2'), gstin: v('cq-tax'), requested_users: v('cq-users'), full_name: v('cq-owner'), email: v('cq-email'), phone: v('cq-phone'), password: $('cq-pw').value, confirm: $('cq-pw2').value };
     if (!body.company_name) return err('m-company', 'Enter the company name.');
+    if (!body.state) return err('m-company', 'Enter the state.');
+    if (!body.address_line1) return err('m-company', 'Enter Address Line 1.');
+    if (!body.address_line2) return err('m-company', 'Enter Address Line 2.');
     if (!body.full_name || !body.email || !body.phone) return err('m-company', 'Please fill in the owner name, e-mail address and mobile number.');
     if (body.password !== body.confirm) return err('m-company', 'The two passwords are not the same.');
     busy('cq-go', true);
@@ -138,14 +141,17 @@
   $('v-mycompany').addEventListener('submit', async (e) => {
     e.preventDefault(); err('m-mycompany', ''); if (!newAccount) return show('signin', 'si-id');
     const v = (id) => $(id).value.trim();
-    const body = { company_name: v('mc-name'), country_code: v('mc-country'), state: v('mc-state'), address: v('mc-address'), gstin: v('mc-tax'), requested_users: v('mc-users') };
+    const body = { company_name: v('mc-name'), country_code: v('mc-country'), state: v('mc-state'), address_line1: v('mc-addr1'), address_line2: v('mc-addr2'), gstin: v('mc-tax'), requested_users: v('mc-users') };
     if (!body.company_name) return err('m-mycompany', 'Enter the company name.');
+    if (!body.state) return err('m-mycompany', 'Enter the state.');
+    if (!body.address_line1) return err('m-mycompany', 'Enter Address Line 1.');
+    if (!body.address_line2) return err('m-mycompany', 'Enter Address Line 2.');
     busy('mc-go', true);
     try { await api('POST', '/auth/my-company', body, newAccount.token); const d = newAccount; newAccount = null; saveSession(d, false); enter(d); }
     catch (x) { err('m-mycompany', x.message); }
     finally { busy('mc-go', false); }
   });
-  $('mc-skip').addEventListener('click', (e) => { e.preventDefault(); if (!newAccount) return show('signin', 'si-id'); const d = newAccount; newAccount = null; saveSession(d, false); enter(d); });
+  $('mc-out').addEventListener('click', () => { const raw = store.get(SESSION); if (raw) { try { api('POST', '/auth/logout', {}, JSON.parse(raw).token).catch(() => {}); } catch (e) { /* ignore */ } } store.del(SESSION); newAccount = null; });
   $('si-guest').addEventListener('click', async () => {
     err('m-signin', '');
     try { const j = await api('POST', '/auth/guest', {}); saveSession(j.data, false); enter(j.data); } catch (x) { err('m-signin', x.message); }
@@ -242,6 +248,10 @@
         show('verified');
       } catch (e) { show('verifybad'); }
       return;
+    }
+    if (location.hash === '#mycompany') { // signed in but the company is not created yet: this is the only screen open
+      const raw = store.get(SESSION);
+      if (raw) { try { newAccount = JSON.parse(raw); $('mc-name').value = ''; show('mycompany', 'mc-name'); return; } catch (e) { store.del(SESSION); } }
     }
     const token = params.get('reset');
     if (token) {

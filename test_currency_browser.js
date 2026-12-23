@@ -49,7 +49,7 @@ const getJson = (url) => new Promise((res, rej) => http.get(url, (r) => { let b 
   console.log('\n--- A company in another country ---');
   await click('#btn-companies');
   assert(await until("!!document.querySelector('#co-country-box [data-country]')"), 'the Companies window has the country box');
-  await type('#co-name', 'Boston Test LLC'); await type('#co-country-box [data-country]', 'United States');
+  await type('#co-name', 'Boston Test LLC'); await type('#co-addr1', 'Office 1, Main Street'); await type('#co-addr2', 'City Centre'); await type('#co-country-box [data-country]', 'United States');
   assert(/USD/.test(await text('#co-country-box [data-info]')) && (await ev("document.getElementById('co-fy').value")).endsWith('-01-01'), 'USD and a January financial year are filled in');
   await shot('2-company');
   for (const [sel, v] of [['#co-user', 'boston.owner'], ['#co-pass', 'Screen#Pass2026x'], ['#co-pass2', 'Screen#Pass2026x']]) await type(sel, v);

@@ -81,8 +81,17 @@ function validateNew(b) {
   const gstin = String(b.gstin || '').trim().toUpperCase();
   if (gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw bad('GSTIN format is invalid.');
   if (!india && gstin) throw bad('GSTIN applies to companies in India only.');
+  // the screen sends Address Line 1 and 2 (both mandatory); the old single "address" still works for other callers
+  const tl = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  let address = String(b.address || '').slice(0, 200);
+  if (b.address_line1 !== undefined || b.address_line2 !== undefined) {
+    const l1 = tl(b.address_line1), l2 = tl(b.address_line2);
+    if (l1.length < 3) throw bad('Enter Address Line 1.', 422);
+    if (l2.length < 3) throw bad('Enter Address Line 2.', 422);
+    address = `${l1.slice(0, 100)}\n${l2.slice(0, 100)}`;
+  }
   return { name, username, password, country, fy, gstin, pan: String(b.pan || '').trim().toUpperCase().slice(0, 10), state: String(b.state || (india ? 'Tamil Nadu' : '')).slice(0, 40),
-    state_code: String(india ? b.state_code || '33' : '').slice(0, 2), full_name: String(b.owner_full_name || username).trim().slice(0, 80), address: String(b.address || '').slice(0, 200) };
+    state_code: String(india ? b.state_code || '33' : '').slice(0, 2), full_name: String(b.owner_full_name || username).trim().slice(0, 80), address };
 }
 
 function nextNumber(reg) {
