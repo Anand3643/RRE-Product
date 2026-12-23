@@ -12,7 +12,7 @@ const paths = require('./paths');
 const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
-const TABS = ['Summary', 'Users', 'Companies', 'Ledgers', 'Stock_Items', 'Vouchers', 'Quotations'];
+const TABS = ['Summary', 'Users', 'Companies', 'Login_History', 'Ledgers', 'Stock_Items', 'Vouchers', 'Ledger_Entries', 'Quotations'];
 
 const bad = (m, s = 400) => Object.assign(new Error(m), { status: s });
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -214,15 +214,18 @@ const cell = (v) => (v === null || v === undefined ? '' : (typeof v === 'number'
 
 async function collectData() {
   const mainCompany = db.getActiveCompanyNumber();
-  const [company, users, ledgers, items, vouchers, quotations] = await db.withCompany(mainCompany, () => Promise.all([
+  const [company, users, logins, ledgers, items, vouchers, entries, quotations] = await db.withCompany(mainCompany, () => Promise.all([
     db.get('SELECT company_number, name, financial_year_from, books_beginning_from, gstin, state, state_code, currency_symbol, formal_currency_name FROM company_info LIMIT 1').catch(() => null),
     db.all('SELECT id, username, full_name, role, email, phone, status, company_id, password, created_at, last_login FROM users ORDER BY id ASC').catch(() => []),
+    db.all('SELECT id, user_id, username, role, ip_address, login_time FROM user_logins ORDER BY id DESC LIMIT 500').catch(() => []),
     db.all(`SELECT l.id, l.name, g.name AS group_name, g.nature, l.opening_balance, l.opening_balance_type, l.gstin, l.state, l.state_code, l.is_active
             FROM ledgers l LEFT JOIN account_groups g ON g.id = l.group_id ORDER BY l.id ASC`).catch(() => []),
     db.all(`SELECT s.id, s.name, sg.name AS stock_group, u.symbol AS uom, s.hsn_code, s.gst_rate, s.opening_qty, s.opening_rate, s.opening_val, s.standard_cost, s.standard_price, s.is_active
             FROM stock_items s LEFT JOIN stock_groups sg ON sg.id = s.stock_group_id LEFT JOIN units_of_measure u ON u.id = s.uom_id ORDER BY s.id ASC`).catch(() => []),
     db.all(`SELECT v.id, v.date, v.voucher_no, v.voucher_type, l.name AS party_name, v.total_amount, v.reference_no, v.narration, v.created_at
             FROM vouchers v LEFT JOIN ledgers l ON l.id = v.party_ledger_id ORDER BY v.date DESC, v.id DESC`).catch(() => []),
+    db.all(`SELECT le.id, le.voucher_id, v.voucher_no, v.date, l.name AS ledger_name, le.entry_type, le.debit_amount, le.credit_amount, le.particulars
+            FROM ledger_entries le LEFT JOIN vouchers v ON v.id = le.voucher_id LEFT JOIN ledgers l ON l.id = le.ledger_id ORDER BY le.voucher_id DESC, le.sort_order ASC, le.id ASC`).catch(() => []),
     db.all(`SELECT id, quote_no, date, expiry_date, customer_name, status, total, next_followup_date, converted_voucher_id
             FROM quotations ORDER BY id DESC`).catch(() => [])
   ]));
@@ -254,9 +257,11 @@ async function collectData() {
   const counts = {
     users: users.length,
     companies: companies.length,
+    logins: logins.length,
     ledgers: ledgers.length,
     stock_items: items.length,
     vouchers: vouchers.length,
+    ledger_entries: entries.length,
     quotations: quotations.length
   };
 
@@ -271,9 +276,11 @@ async function collectData() {
     ['Currency', cell(co.formal_currency_name || co.currency_symbol || 'INR')],
     ['Users Count', counts.users],
     ['Companies Count', counts.companies],
+    ['Login Events Count', counts.logins],
     ['Ledgers Count', counts.ledgers],
     ['Stock Items Count', counts.stock_items],
     ['Vouchers Count', counts.vouchers],
+    ['Ledger Entries Count', counts.ledger_entries],
     ['Quotations Count', counts.quotations],
     ['Last Synced (UTC)', syncedAt]
   ];
@@ -286,6 +293,11 @@ async function collectData() {
   const companyRows = [
     ['Company No', 'Name', 'Approval / Status', 'Requested By', 'Email', 'Phone', 'Created At'],
     ...companies.map((c) => [cell(c.number), cell(c.name), cell(c.status), cell(c.owner), cell(c.email), cell(c.phone), cell(c.created_at)])
+  ];
+
+  const loginRows = [
+    ['ID', 'User ID', 'Username', 'Role', 'IP Address', 'Login Time'],
+    ...logins.map((l) => [l.id, l.user_id || '', cell(l.username), cell(l.role), cell(l.ip_address), cell(l.login_time)])
   ];
 
   const ledgerRows = [
@@ -303,6 +315,11 @@ async function collectData() {
     ...vouchers.map((v) => [v.id, cell(v.date), cell(v.voucher_no), cell(v.voucher_type), cell(v.party_name), Number(v.total_amount || 0), cell(v.reference_no), cell(v.narration), cell(v.created_at)])
   ];
 
+  const entryRows = [
+    ['ID', 'Voucher ID', 'Voucher No', 'Date', 'Ledger', 'Dr/Cr', 'Debit', 'Credit', 'Particulars'],
+    ...entries.map((e) => [e.id, e.voucher_id, cell(e.voucher_no), cell(e.date), cell(e.ledger_name), cell(e.entry_type), Number(e.debit_amount || 0), Number(e.credit_amount || 0), cell(e.particulars)])
+  ];
+
   const quoteRows = [
     ['ID', 'Quote No', 'Date', 'Expiry Date', 'Customer', 'Status', 'Total', 'Next Follow-up', 'Converted Voucher ID'],
     ...quotations.map((q) => [q.id, cell(q.quote_no), cell(q.date), cell(q.expiry_date), cell(q.customer_name), cell(q.status), Number(q.total || 0), cell(q.next_followup_date), q.converted_voucher_id || ''])
@@ -315,9 +332,11 @@ async function collectData() {
       Summary: summaryRows,
       Users: userRows,
       Companies: companyRows,
+      Login_History: loginRows,
       Ledgers: ledgerRows,
       Stock_Items: itemRows,
       Vouchers: voucherRows,
+      Ledger_Entries: entryRows,
       Quotations: quoteRows
     }
   };

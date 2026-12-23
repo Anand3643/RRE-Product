@@ -186,6 +186,7 @@ async function issueLogin(user, meta = {}, { remember = false } = {}) {
   const sess = await createSession(user, meta, remember);
   const token = createSessionToken(user, sess.hours, sess.sid);
   await audit('AUTH_LOGIN', { user, ip: meta.ip, details: { remember: !!remember, must_change_password: !!user.must_change_password } });
+  syncSheets();
   const fresh = await get('SELECT * FROM users WHERE id = ?', [user.id]);
   return { success: true, data: { user: await profileOf(fresh), permissions: permissionsOf(user.role), token, must_change_password: !!user.must_change_password, login_type: TYPE_OF[user.role] || 'employee', home: 'app', expires_at: sess.expires_at } };
 }

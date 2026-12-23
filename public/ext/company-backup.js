@@ -143,7 +143,7 @@
                     <input id="cb-gs-id" class="w-full ${INPUT} font-mono text-slate-900" placeholder="13sTO7... or https://docs.google.com/spreadsheets/d/.../edit"></label>
                   <label class="block text-[10px] text-slate-500">Service Account JSON key (saved privately on this server, leave blank to keep existing key)
                     <textarea id="cb-gs-json" rows="3" class="w-full ${INPUT} font-mono text-[10px] text-slate-900" placeholder='{"type":"service_account","client_email":"...","private_key":"..."}'></textarea></label>
-                  <label class="flex items-center space-x-2 text-slate-700"><input type="checkbox" id="cb-gs-auto"><span>Auto-sync tabs (Summary, Users, Ledgers, Stock, Vouchers, Quotations) after every save</span></label>
+                  <label class="flex items-center space-x-2 text-slate-700"><input type="checkbox" id="cb-gs-auto"><span>Auto-sync tabs (Summary, Users, Companies, Login History, Ledgers, Stock, Vouchers, Entries, Quotations) after every save or sign-in</span></label>
                   <div class="flex flex-wrap items-center gap-2">
                     <button type="button" id="cb-gs-save" class="${BTN} bg-blue-600 hover:bg-blue-700">Save &amp; Connect</button>
                     <button type="button" id="cb-gs-clear" class="${SMALL} bg-rose-100 hover:bg-rose-200 text-rose-800 hidden">Disconnect</button>

@@ -103,13 +103,16 @@ async function main() {
   assert(syn.status === 200 && syn.json.data.ok === true && syn.json.data.title === 'Test Books Sheet', 'Syncs company tabs to Google Sheet');
 
   const batchAdd = requests.find((r) => r.kind === 'sheets' && r.url.endsWith(':batchUpdate') && r.body && r.body.requests);
-  assert(batchAdd && batchAdd.body.requests.length === 6, 'Creates missing tabs (Users, Companies, Ledgers, Stock_Items, Vouchers, Quotations)');
+  assert(batchAdd && batchAdd.body.requests.length === 8, 'Creates missing tabs (Users, Companies, Login_History, Ledgers, Stock_Items, Vouchers, Ledger_Entries, Quotations)');
 
   const batchVal = requests.find((r) => r.kind === 'sheets' && r.url.endsWith('/values:batchUpdate'));
   const usersTab = batchVal && batchVal.body.data.find((d) => d.range === 'Users!A1');
   const companiesTab = batchVal && batchVal.body.data.find((d) => d.range === 'Companies!A1');
+  const loginsTab = batchVal && batchVal.body.data.find((d) => d.range === 'Login_History!A1');
+  const entriesTab = batchVal && batchVal.body.data.find((d) => d.range === 'Ledger_Entries!A1');
   assert(usersTab && !JSON.stringify(usersTab).includes('SETUP_MARKER') && !JSON.stringify(usersTab).includes('argon2id'), 'Users tab never exports password hashes');
   assert(companiesTab && companiesTab.values[0][0] === 'Company No', 'Companies tab includes company details');
+  assert(loginsTab && loginsTab.values[0][0] === 'ID' && entriesTab && entriesTab.values[0][0] === 'ID', 'Login_History and Ledger_Entries tabs are included');
 
   const del = await callApi('DELETE', '/api/backup/company/sheets/config');
   assert(del.status === 200 && del.json.data.configured === false, 'Disconnects Google Sheet cleanly');
