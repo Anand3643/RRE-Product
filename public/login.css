@@ -181,3 +181,24 @@ header p { margin: 0; color: var(--ink2); font-size: 14px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } }
 .view { grid-template-columns: minmax(0, 1fr); } .view > *, .grid2 > * { min-width: 0; }
 .grid2 { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* ---- plain sign-in: one white card on a light page, no brand panel, no glow, no animation ---- */
+.bg, .brand, .card::before, .btn.primary::after { display: none !important; }
+html, body { background: #eef1f5 !important; }
+.shell { display: flex !important; justify-content: center; align-items: center; max-width: 520px; }
+.panel { width: 100%; }
+.card { background: #fff !important; color: #1f2937; border: 1px solid #d5dbe3 !important; border-radius: 8px !important; box-shadow: 0 2px 10px rgba(0, 0, 0, .08) !important; animation: none !important; backdrop-filter: none !important; }
+.card h2, .card label, .card .fld span { color: #1f2937 !important; }
+.card p, .card .fine { color: #5b6573 !important; }
+.card input, .card select { background: #fff !important; color: #111 !important; border-color: #b8c1cc !important; }
+.btn.primary { background: #1d4ed8 !important; color: #fff !important; box-shadow: none !important; border-radius: 6px !important; }
+.btn.primary:hover { background: #1e40af !important; transform: none !important; }
+.card a, .card .lnk, .create a { color: #1d4ed8 !important; }
+.theme-btn { display: none !important; }
+.card .inp { background: #fff !important; border: 1px solid #b8c1cc !important; box-shadow: none !important; border-radius: 6px !important; }
+.card .inp:focus-within { border-color: #1d4ed8 !important; box-shadow: 0 0 0 2px rgba(29, 78, 216, .18) !important; }
+.card .inp svg { fill: #6b7280 !important; color: #6b7280 !important; }
+.card .inp button, .card .inp .eye { background: transparent !important; color: #6b7280 !important; }
+.card .inp input { background: transparent !important; }
+.card header h2 { color: #111827 !important; }
+.card input[type=checkbox] { accent-color: #1d4ed8; background: #fff !important; }
