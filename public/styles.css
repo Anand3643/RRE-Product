@@ -834,7 +834,7 @@ main:has(> #view-gateway:not(.hidden)) { padding: 6px !important; align-items: s
 #view-gateway:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 #view-gateway > .grid { flex: 1 1 auto; grid-template-columns: minmax(280px, 24%) minmax(0, 1fr) !important; align-items: stretch; }
 #view-gateway > .grid > div:first-child { padding: 14px 18px !important; overflow: auto; }
-#view-gateway > .grid > div:last-child { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(clamp(250px, 16vw, 400px), 1fr)); gap: 10px 18px; align-content: start; padding: 12px 16px !important; overflow: auto; }
+#view-gateway > .grid > div:last-child { display: grid !important; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; padding: 12px 16px !important; overflow: auto; }
 #view-gateway > .grid > div:last-child > * { margin: 0 !important; min-width: 0; }
 #view-gateway > .grid > div:last-child > .pt-1 { grid-column: 1 / -1; }
 @media (max-width: 900px) { #view-gateway > .grid { grid-template-columns: 1fr !important; } }
