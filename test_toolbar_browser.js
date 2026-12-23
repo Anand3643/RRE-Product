@@ -90,8 +90,8 @@ async function main() {
   assert(mw >= iw - 20, 'The dashboard now uses the full width (main is ' + wide + ')');
 
   assert(!(await visible('.sub-header-band')), 'The line above the buttons (workspace, Esc: Gateway, calculator, period) is gone');
-  assert(await ev("(() => { const e = document.getElementById('top-company-name'); const r = e.getBoundingClientRect(); const b = document.getElementById('quick-toolbar').getBoundingClientRect(); return !!e.closest('#quick-toolbar') && r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; })()"), 'The company name is on the same line as the buttons');
-  assert(await ev("!!document.getElementById('btn-companies') && !!document.getElementById('btn-companies').closest('#quick-toolbar')"), 'The company switch button is on that line too');
+  assert(await ev("(() => { const e = document.getElementById('top-company-number'); const bar = document.querySelector('.rre-brand-bar'); const r = e.getBoundingClientRect(); const b = bar.getBoundingClientRect(); return !!e.closest('.rre-brand-bar') && r.height > 0 && r.left < b.left + b.width * 0.65 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; })()"), 'The company details sit beside the company name on the brand bar');
+  assert(await ev("!!document.getElementById('btn-companies') && !!document.getElementById('btn-companies').closest('.rre-brand-bar')"), 'The company switch button sits beside the company name too');
   console.log('\n--- 2. Every relocated button does what it did ---');
   const expect = {
     Date: 'openChangeDateModal()', Period: 'openChangeDateModal()', Company: 'openAlterCompany()', Gateway: 'showGateway()',

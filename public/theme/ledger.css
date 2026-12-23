@@ -58,6 +58,7 @@ html[data-au="light"] {
 
   /* Header, gateway selection, modals and side rail */
   & #rre-gs-input { background-color: #fff !important; color: var(--ink) !important; border: 1px solid #C9D0D0 !important; }
+  & .rre-brand-bar .qt-company { border-left-color: var(--line) !important; }
   & #au-mode { background-color: var(--panel) !important; border-color: var(--line) !important; border-radius: 6px !important; }
   & #au-rail .item { color: var(--muted) !important; }
   & #au-rail .item svg { color: inherit !important; }

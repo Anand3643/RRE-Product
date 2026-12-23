@@ -58,9 +58,9 @@
   <!-- ============================================== -->
   <header id="header-ribbon" class="bg-[#1f3a52] text-white border-b border-slate-700 shadow-md sticky top-0 z-40">
     <!-- Tier 1: Canonical TallyPrime Top Ribbon (Company, Data, Go To, Exchange, Help) -->
-    <div class="px-4 py-1.5 flex items-center justify-between border-b border-slate-700/70 text-xs">
-      <!-- Left: Logo & Product Title -->
-      <div class="flex items-center space-x-3">
+    <div class="rre-brand-bar px-4 py-1.5 border-b border-slate-700/70 text-xs">
+      <!-- Left: Logo, Company/Product Title & Company Controls -->
+      <div class="rre-brand-left">
         <img src="rre_icon.png" alt="Logo" class="w-6 h-6 object-contain rounded bg-white/10 p-0.5 shadow-sm">
         <div class="flex items-center space-x-1.5">
           <span class="font-black text-sm tracking-wide text-white uppercase">RRE Entries</span>
@@ -70,6 +70,15 @@
             title="100% Offline Standalone Desktop - All Data Stored on this PC">
             <i data-lucide="hard-drive" class="w-2.5 h-2.5 text-emerald-400"></i>
             <span>Local PC (Offline)</span>
+          </span>
+        </div>
+        <div class="qt-company" aria-label="Company">
+          <span class="hidden" id="top-breadcrumb">Gateway of RRE Entries</span>
+          <span class="rre-sr-only" id="top-company-name">—</span>
+          <span class="text-slate-400 font-mono text-[11px]" id="top-company-number">(No: 100000)</span>
+          <span id="top-company-badge"
+            class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            Clean Slate
           </span>
         </div>
       </div>
@@ -184,17 +193,6 @@
             <button type="button" role="menuitem" onclick="qtCloseMore(); openF12ConfigModal()" class="qt-item" title="Configuration (F12)"><span class="qt-lbl">Configure</span><span class="qt-key">F12</span></button>
           </div>
         </div>
-      </div>
-
-      <div class="qt-company" aria-label="Company">
-        <span class="hidden" id="top-breadcrumb">Gateway of RRE Entries</span>
-        
-        <span class="font-bold text-white tracking-wide" id="top-company-name">—</span>
-        <span class="text-slate-400 font-mono text-[11px]" id="top-company-number">(No: 100000)</span>
-        <span id="top-company-badge"
-          class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-          Clean Slate
-        </span>
       </div>
     </nav>
   </header>
