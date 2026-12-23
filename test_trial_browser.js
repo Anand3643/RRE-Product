@@ -48,6 +48,11 @@ async function main() {
   await ev("document.body.style.setProperty('--au-rail-w','224px'); true"); await wait(600);
   assert(await ev("document.getElementById('rre-trial-pill').getBoundingClientRect().left >= 224"), 'with the side bar fully open the countdown badge sits beside it, not behind it');
   await ev("document.body.style.removeProperty('--au-rail-w'); true");
+  for (const mode of ['dark', 'light']) {
+    await ev(`document.documentElement.setAttribute('data-au', '${mode}'); true`); await wait(500);
+    assert(await ev("(function(){var p=document.getElementById('rre-trial-pill');p.style.pointerEvents='auto';var r=p.getBoundingClientRect(),e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!e&&(e===p||p.contains(e))&&r.width>60&&getComputedStyle(p).visibility==='visible'&&getComputedStyle(p).display!=='none'&&getComputedStyle(p).borderTopColor!==getComputedStyle(document.body).backgroundColor})()"), `the countdown badge is on top and visible in ${mode} mode`);
+    await shot('dark-' + mode);
+  }
   const pill = await ev("document.getElementById('rre-trial-pill').textContent"); assert(/Free trial · 1d 2\dh left|Free trial · 2d/.test(pill) || /left/.test(pill), 'it shows the time left: ' + pill);
   await wait(1500); await shot('2-app');
 
