@@ -75,7 +75,8 @@ function validateNew(b) {
   const country = b.country_code ? countries.country(String(b.country_code).toUpperCase()) : null;
   if (b.country_code && !country) throw bad('Choose a country from the list.');
   const india = !country || country.code === 'IN';
-  const fy = b.financial_year_from ? String(b.financial_year_from) : `${new Date().getFullYear()}-04-01`;
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const fy = b.financial_year_from ? String(b.financial_year_from) : today(); // a new company's period starts on the day it is created
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fy) || Number.isNaN(Date.parse(fy))) throw bad('financial_year_from must be YYYY-MM-DD.');
   const gstin = String(b.gstin || '').trim().toUpperCase();
   if (gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw bad('GSTIN format is invalid.');
@@ -174,7 +175,7 @@ async function createForUser(u) {
     await db.run("INSERT INTO cost_centres (name, category) VALUES ('Primary Cost Centre', 'Default')");
     await db.run("INSERT INTO stock_groups (name) VALUES ('Primary')");
     for (const n of ['Input CGST 9%', 'Input SGST 9%', 'Input IGST 18%', 'Output CGST 9%', 'Output SGST 9%', 'Output IGST 18%']) await db.run('INSERT OR IGNORE INTO ledgers (name, group_id, opening_balance, opening_balance_type) VALUES (?, 20, 0, ?)', [n, n.startsWith('Output') ? 'Cr' : 'Dr']);
-    const fy = `${new Date().getFullYear() - (new Date().getMonth() < 3 ? 1 : 0)}-04-01`;
+    const fy = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(); // the period starts on the day the company is created
     await db.run('UPDATE ledgers SET state = ?, state_code = ?', ['Tamil Nadu', '33']);
     await db.run("UPDATE company_info SET company_number = ?, name = ?, formal_name = ?, financial_year_from = ?, books_beginning_from = ?, state = 'Tamil Nadu', state_code = '33' WHERE id = (SELECT MIN(id) FROM company_info)", [number, u.company_name || `${u.full_name}'s Company`, u.company_name || `${u.full_name}'s Company`, fy, fy]);
     await db.run('DELETE FROM user_logins'); await db.run('DELETE FROM users');

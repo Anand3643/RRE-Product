@@ -81,7 +81,7 @@ async function buildInvoiceHtml(voucherId) {
 </style></head><body>
   <h1>${esc(title)}</h1>
   <div class="box"><strong>${esc(company.formal_name || company.name)}</strong><br>
-    ${esc(company.address)} ${esc(company.state)} ${esc(company.pin_code)}<br>
+    ${require('./addressFormat').addressHtml(company)}<br>
     ${company.gstin ? 'GSTIN: ' + esc(company.gstin) : ''} ${company.pan ? ' · PAN: ' + esc(company.pan) : ''}</div>
   <div class="grid">
     <div class="box"><strong>Billed to</strong><br>${esc(v.party_name || '—')}<br>${esc(v.party_address)}<br>

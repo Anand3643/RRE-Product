@@ -79,6 +79,19 @@ async function main() {
   assert(await until("/index\\.html/.test(location.pathname) || /customer|dashboard/i.test(location.pathname)", 15000) || (await reg.listRequests()).some((r) => r.name === 'Browser Traders'), 'Sending the request signs the owner in and records it');
   const rq = (await reg.listRequests()).find((r) => r.name === 'Browser Traders');
   assert(!!rq && rq.status === 'PENDING_APPROVAL' && rq.state === 'Kerala' && rq.requested_users === 3 && rq.source === 'website', 'The request waits for approval with the details typed', JSON.stringify(rq));
+  console.log('\n--- After creating a customer account: create your company ---');
+  await ev('localStorage.clear(); sessionStorage.clear(); true'); await cdp('Page.navigate', { url: base + '/login.html#signup' }); await wait(800);
+  await set('sg-name', 'Carol Customer'); await set('sg-email', 'carol@browser.test'); await set('sg-phone', '+919876543211'); await set('sg-pw', 'Zq#Strong-2026w'); await set('sg-pw2', 'Zq#Strong-2026w'); await set('sg-company', 'Carol Stores');
+  await ev("document.getElementById('sg-go').click(); true");
+  assert(await until("!document.getElementById('v-mycompany').hidden", 15000), 'After the account is created, the Create your company screen opens before going in');
+  assert(await ev("document.getElementById('mc-name').value === 'Carol Stores'"), 'The company name typed at registration is filled in');
+  await set('mc-name', 'Carol Stores Pvt'); await set('mc-state', 'Goa'); await set('mc-address', 'Beach Road');
+  await ev("document.getElementById('mc-go').click(); true");
+  assert(await until("/index\\.html/.test(location.pathname)", 20000), 'Creating the company takes the owner into the application');
+  const carol = await db.get("SELECT id, company_id FROM users WHERE email = 'carol@browser.test'");
+  const info = await db.withCompany(carol.company_id, () => db.get('SELECT name, state, address FROM company_info LIMIT 1'));
+  assert(info.name === 'Carol Stores Pvt' && info.state === 'Goa' && info.address === 'Beach Road', 'The company details are saved in that account\'s own books', JSON.stringify(info));
+  assert((await reg.listRequests()).some((r) => r.name === 'Carol Stores Pvt' && r.status === 'PENDING_APPROVAL'), 'and the company is sent for approval');
   assert(errors.length === 0, 'No script errors', errors.join(' | '));
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===`);

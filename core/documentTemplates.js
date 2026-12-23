@@ -156,12 +156,11 @@ function wrap(title, body, { toolbarHtml = '' } = {}) {
 
 function orgBlock(company) {
   const lines = [
-    company.address,
-    [company.state, company.pin_code].filter(Boolean).join(' - '),
-    company.gstin ? `GSTIN ${company.gstin}` : '',
-    company.pan ? `PAN ${company.pan}` : ''
-  ].filter(Boolean).join('\n');
-  return `<div><div class="org-name">${esc(company.formal_name || company.name || 'Company')}</div><div class="org-meta">${esc(lines)}</div></div>`;
+    require('./addressFormat').addressHtml(company),
+    esc(company.gstin ? `GSTIN ${company.gstin}` : ''),
+    esc(company.pan ? `PAN ${company.pan}` : '')
+  ].filter(Boolean).join('<br>');
+  return `<div><div class="org-name">${esc(company.formal_name || company.name || 'Company')}</div><div class="org-meta">${lines}</div></div>`;
 }
 
 /** The GST of one quotation line: its amount after the quotation-level discount, times its rate (2 decimals). */

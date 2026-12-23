@@ -14,7 +14,7 @@ body{font:12px/1.45 "Segoe UI",Arial,sans-serif;color:#111;margin:24px}h1{font-s
 table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #999;padding:5px 7px;vertical-align:top}th{background:#eee;text-align:left}.n{text-align:right;white-space:nowrap}
 .two{display:flex;justify-content:space-between;gap:24px}.two>div{flex:1}.tot{width:46%;margin-left:auto}@page{margin:12mm}</style></head><body>
 <h1>${esc(title)}</h1>
-<div class="two"><div><strong>${esc(co.name)}</strong><br>${esc(co.address || '')}<br>${inv.company_trn ? 'TRN: ' + esc(inv.company_trn) : ''}<br>United Arab Emirates</div>
+<div class="two"><div><strong>${esc(co.name)}</strong><br>${require('../addressFormat').addressHtml(co)}<br>${inv.company_trn ? 'TRN: ' + esc(inv.company_trn) : ''}<br>United Arab Emirates</div>
 <div><strong>${sales ? 'Customer' : 'Supplier'}: ${esc(inv.party_name)}</strong><br>${esc(inv.party_address || '')}<br>${inv.party_trn ? 'TRN: ' + esc(inv.party_trn) : ''}</div>
 <div class="n">No: <strong>${esc(inv.voucher_no)}</strong><br>Date: ${esc(inv.date)}<br>${inv.reference_no ? 'Reference: ' + esc(inv.reference_no) + '<br>' : ''}${inv.emirate ? 'Place of supply: ' + esc(inv.emirate) : ''}</div></div>
 <table><thead><tr><th>#</th><th>Description</th><th class="n">Qty</th><th class="n">Unit price (AED)${inv.inclusive ? '<br>incl. VAT' : ''}</th><th>VAT category</th><th class="n">Net (AED)</th><th class="n">VAT %</th><th class="n">VAT (AED)</th><th class="n">Total (AED)</th></tr></thead><tbody>

@@ -251,11 +251,11 @@ body.compact .hdr { border-bottom-width: 1px; } body.compact h2.title { margin: 
 
 function header(c, company, extra) {
   const contact = [extra.phone && `Phone: ${extra.phone}`, extra.email && `Email: ${extra.email}`, extra.website].filter(Boolean).join(' · ');
-  const address = [company.address, [company.state, company.pin_code].filter(Boolean).join(' - '), extra.country].filter(Boolean).join('\n');
+  const address = require('./addressFormat').addressHtml(company, extra);
   const tax = [company.gstin && `GSTIN: ${company.gstin}`, company.pan && `PAN: ${company.pan}`].filter(Boolean).join(' · ');
   return `<div class="hdr">${c.show.logo && c.logo ? `<div><img src="${esc(c.logo)}" alt="logo"></div>` : ''}<div class="org">
 <h1>${esc(company.formal_name || company.name || '')}</h1>
-${c.show.companyAddress && address ? `<div class="muted">${esc(address)}</div>` : ''}
+${c.show.companyAddress && address ? `<div class="muted">${address}</div>` : ''}
 ${c.show.companyContact && contact ? `<div class="muted">${esc(contact)}</div>` : ''}
 ${c.show.companyGstin && tax ? `<div class="muted">${esc(tax)}</div>` : ''}
 ${c.headerText ? `<div class="muted">${esc(c.headerText)}</div>` : ''}</div></div>`;

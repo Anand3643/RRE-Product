@@ -108,7 +108,7 @@
       m.addEventListener('click', (e) => { if (e.target === m) m.classList.add('hidden'); });
       $('co-close').addEventListener('click', () => m.classList.add('hidden'));
       $('co-create').addEventListener('click', create);
-      const fy = $('co-fy'); const y = new Date().getFullYear(); fy.value = `${new Date().getMonth() >= 3 ? y : y - 1}-04-01`;
+      const fy = $('co-fy'); const n = new Date(); fy.value = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; // the period starts on the day the company is created
       if (window.RRECountry) window.RRECountry.mount($('co-country-box'), (k) => {
         fy.value = window.RRECountry.fyStart(k);
         ['co-gstin', 'co-state-code'].forEach((id) => { $(id).classList.toggle('hidden', k.code !== 'IN'); $(id).value = ''; });

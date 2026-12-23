@@ -394,6 +394,20 @@ async function signup(b = {}, meta = {}) {
   if (!sent.sent) throw bad('We could not send the confirmation e-mail. Please try again in a few minutes.', 502);
   return { ...generic, claim };
 }
+/** Right after registering: the new account fills in its own company (name, country, state, address, tax ID). With approval switched on it also becomes a request. */
+async function setupMyCompany(user, b = {}, meta = {}) {
+  const no = user && (user.companyId || user.company_id); if (!no) throw bad('This account has no company of its own to set up.', 409);
+  const t = (v, n) => String(v || '').trim().replace(/\s+/g, ' ').slice(0, n);
+  const name = t(b.company_name, 80); if (name.length < 2) throw bad('Enter the company name.', 422, 'COMPANY_REQUIRED');
+  const d = require('./db');
+  await d.withCompany(no, () => d.run("UPDATE company_info SET name = ?, formal_name = ?, country_code = COALESCE(NULLIF(?, ''), country_code), state = COALESCE(NULLIF(?, ''), state), address = COALESCE(NULLIF(?, ''), address), gstin = COALESCE(NULLIF(?, ''), gstin)", [name, name, t(b.country_code, 2).toUpperCase(), t(b.state, 40), t(b.address, 200), t(b.gstin, 40)]));
+  const reg = require('./platformRegistry'); let request = null;
+  if (await reg.enabled()) {
+    const cur = await reg.describe(no);
+    if (!cur.request) request = await reg.recordRequest({ number: no, name, user: { username: user.username, email: user.email }, body: { ...b, contact_email: b.contact_email || user.email, contact_phone: b.contact_phone || user.phone }, source: /Electron/i.test(meta.agent || '') ? 'desktop' : 'website' });
+  }
+  return { company: name, number: String(no), request };
+}
 async function verifyEmail(token, meta = {}, claim = null) {
   const t = await tokenRow(token);
   if (!t || t.purpose !== 'verify') throw bad('This confirmation link is no longer valid. Request a new one.', 400, 'VERIFY_INVALID');
@@ -572,6 +586,7 @@ async function updateOwnProfile(userId, b = {}) {
 }
 
 module.exports = {
+  setupMyCompany,
   TYPE_OF, EMPLOYEE_ROLES, LOGIN_TYPES, MODULES, EXTRAS, MODULE_PATHS, moduleOf, parseModules, GENERIC_FAIL,
   autoLogin, preload, upgradeSelfRegistered, refreshAll, liveSession, refreshUser, onRevoke, onChange, createSession, revokeSession, revokeUserSessions,
   authenticate, issueLogin, activateLicense, logout, me, findAccount,

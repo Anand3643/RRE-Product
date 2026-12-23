@@ -130,6 +130,24 @@
           <a href="#choose" class="lnk center" data-go="choose">&larr; Back</a>
         </form>
 
+        <!-- AFTER REGISTERING: CREATE YOUR COMPANY -->
+        <form class="view" id="v-mycompany" novalidate hidden autocomplete="on">
+          <header><h2>Create your company</h2><p>Your account is ready. Enter your company details to go in.</p></header>
+          <div class="msg err" id="m-mycompany" role="alert"></div>
+          <label class="fld"><span>Company name</span><div class="inp"><input id="mc-name" type="text" maxlength="80" autocomplete="organization" placeholder="Company name"></div></label>
+          <div class="grid2">
+            <label class="fld"><span>Country</span><div class="inp"><select id="mc-country"><option value="IN">India</option><option value="AE">United Arab Emirates</option><option value="SA">Saudi Arabia</option><option value="OM">Oman</option><option value="QA">Qatar</option><option value="KW">Kuwait</option><option value="BH">Bahrain</option><option value="GB">United Kingdom</option><option value="US">United States</option></select></div></label>
+            <label class="fld"><span>State / region</span><div class="inp"><input id="mc-state" type="text" maxlength="40" placeholder="State"></div></label>
+          </div>
+          <label class="fld"><span>Address</span><div class="inp"><input id="mc-address" type="text" maxlength="200" placeholder="Business address"></div></label>
+          <div class="grid2">
+            <label class="fld"><span>Tax ID <small style="font-weight:500">(GSTIN / TRN, optional)</small></span><div class="inp"><input id="mc-tax" type="text" maxlength="40" autocapitalize="characters"></div></label>
+            <label class="fld"><span>Users needed</span><div class="inp"><input id="mc-users" type="number" min="1" max="500" value="5"></div></label>
+          </div>
+          <button class="btn primary" type="submit" id="mc-go"><span>Create company &amp; go in</span><i class="spin" aria-hidden="true"></i></button>
+          <a href="#" class="lnk center" id="mc-skip">Skip for now</a>
+        </form>
+
         <!-- SIGNUP SENT -->
         <div class="view center" id="v-signup-sent" hidden>
           <div class="ok-ring"><svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm8 7L4 6.5V8l8 5 8-5V6.5L12 11Z"/></svg></div>

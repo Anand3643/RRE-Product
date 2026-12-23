@@ -92,7 +92,7 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 .result td { font-weight: bold; border-top: 1px solid #000; border-bottom: 1px solid #000; }
 </style></head><body><table>
 <colgroup><col class="p"><col class="a"><col class="a"></colgroup>
-<thead><tr><th class="title" colspan="3"><h1>${esc(co.formal_name || co.name)}</h1>${co.address ? `<div>${esc(co.address)}</div>` : ''}<h2>Profit &amp; Loss Account</h2>
+<thead><tr><th class="title" colspan="3"><h1>${esc(co.formal_name || co.name)}</h1>${co.address ? `<div>${require('./addressFormat').addressHtml(co)}</div>` : ''}<h2>Profit &amp; Loss Account</h2>
 <div>For ${esc(day(periodFrom))}${periodTo ? ' to ' + esc(day(periodTo)) : ''} · Financial year ${y}-${String(y + 1).slice(2)} · ${narration ? 'With narration' : 'Without narration'}</div></th></tr>
 <tr><th>Particulars</th><th class="n">Detail</th><th class="n">Amount</th></tr></thead>
 <tbody>${rows.join('')}</tbody></table></body></html>`;

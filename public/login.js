@@ -12,7 +12,7 @@
   const TYPES = ['customer', 'employee', 'admin'];
   const COMMON = /^(password|passw0rd|qwerty|letmein|welcome|admin|administrator|changeme|iloveyou|123456|abcdef)/i;
   let loginType = 'customer'; // Customer login is the default every time
-  let resetToken = null, pending = null, cfg = { mail_configured: true, setup_required: false, guest_access: false };
+  let newAccount = null, resetToken = null, pending = null, cfg = { mail_configured: true, setup_required: false, guest_access: false };
 
   async function api(method, path, body, token) {
     const headers = {}; if (body) headers['Content-Type'] = 'application/json'; if (token) headers.Authorization = 'Bearer ' + token;
@@ -25,7 +25,7 @@
   }
 
   // ---------------------------------------------------------------- views
-  const VIEWS = ['signin', 'choose', 'company', 'signup', 'signup-sent', 'verified', 'verifybad', 'forgot', 'sent', 'reset', 'badlink', 'done', 'setup', 'change'];
+  const VIEWS = ['signin', 'choose', 'company', 'mycompany', 'signup', 'signup-sent', 'verified', 'verifybad', 'forgot', 'sent', 'reset', 'badlink', 'done', 'setup', 'change'];
   function show(name, focusId) {
     for (const v of VIEWS) { const el = $('v-' + v); if (el) el.hidden = v !== name; }
     document.querySelectorAll('.msg').forEach((m) => m.classList.remove('show'));
@@ -114,7 +114,7 @@
     body.company_name = $('sg-company').value.trim();
     if (body.plan === 'license') { body.license_key = $('sg-key').value.trim(); if (!body.license_key) return err('m-signup', 'Enter your license key, or choose the 2-day free trial.'); }
     busy('sg-go', true);
-    try { const r = await api('POST', '/auth/signup', body); $('sg-pw').value = ''; $('sg-pw2').value = ''; if (r.claim) store.set('rre_signup_claim', r.claim); if (r.activated && r.data) { saveSession(r.data, false); enter(r.data); return; } if (r.activated) { $('si-id').value = body.email; show('verified'); $('v-verified').querySelector('h2').textContent = 'Account created'; $('v-verified').querySelector('p').textContent = 'Your account is ready. Sign in to open your customer dashboard.'; } else { $('signup-sent-text').textContent = r.message; show('signup-sent'); } }
+    try { const r = await api('POST', '/auth/signup', body); $('sg-pw').value = ''; $('sg-pw2').value = ''; if (r.claim) store.set('rre_signup_claim', r.claim); if (r.activated && r.data) { newAccount = r.data; $('mc-name').value = body.company_name || ''; show('mycompany', 'mc-name'); return; } if (r.activated) { $('si-id').value = body.email; show('verified'); $('v-verified').querySelector('h2').textContent = 'Account created'; $('v-verified').querySelector('p').textContent = 'Your account is ready. Sign in to open your customer dashboard.'; } else { $('signup-sent-text').textContent = r.message; show('signup-sent'); } }
     catch (x) { err('m-signup', x.message); }
     finally { busy('sg-go', false); }
   });
@@ -135,6 +135,17 @@
     } catch (x) { err('m-company', x.message); }
     finally { busy('cq-go', false); }
   });
+  $('v-mycompany').addEventListener('submit', async (e) => {
+    e.preventDefault(); err('m-mycompany', ''); if (!newAccount) return show('signin', 'si-id');
+    const v = (id) => $(id).value.trim();
+    const body = { company_name: v('mc-name'), country_code: v('mc-country'), state: v('mc-state'), address: v('mc-address'), gstin: v('mc-tax'), requested_users: v('mc-users') };
+    if (!body.company_name) return err('m-mycompany', 'Enter the company name.');
+    busy('mc-go', true);
+    try { await api('POST', '/auth/my-company', body, newAccount.token); const d = newAccount; newAccount = null; saveSession(d, false); enter(d); }
+    catch (x) { err('m-mycompany', x.message); }
+    finally { busy('mc-go', false); }
+  });
+  $('mc-skip').addEventListener('click', (e) => { e.preventDefault(); if (!newAccount) return show('signin', 'si-id'); const d = newAccount; newAccount = null; saveSession(d, false); enter(d); });
   $('si-guest').addEventListener('click', async () => {
     err('m-signin', '');
     try { const j = await api('POST', '/auth/guest', {}); saveSession(j.data, false); enter(j.data); } catch (x) { err('m-signin', x.message); }

@@ -93,6 +93,7 @@ router.get('/me', async (req, res) => {
   if (!needUser(req, res)) return;
   try { res.json({ success: true, data: await identity.me(req.user.userId) }); } catch (e) { fail(res, e); }
 });
+router.post('/my-company', async (req, res) => { if (!needUser(req, res)) return; try { res.json({ success: true, data: await identity.setupMyCompany(req.user, req.body || {}, meta(req)) }); } catch (e) { fail(res, e); } });
 router.put('/me', async (req, res) => { if (!needUser(req, res)) return; try { res.json({ success: true, data: await identity.updateOwnProfile(req.user.userId, req.body || {}) }); } catch (e) { fail(res, e); } });
 // ---- free trial (RRE Tally customers): the customer's own state, the public contact + license activation for the "trial expired" page
 router.get('/trial', (req, res) => { if (!needUser(req, res)) return; res.json({ success: true, data: require('../../core/trial').statusOf(req.user.userId) }); });
