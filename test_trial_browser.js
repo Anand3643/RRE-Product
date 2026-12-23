@@ -45,6 +45,9 @@ async function main() {
   console.log('\n--- Inside the application on a trial ---');
   assert(await until("location.pathname.endsWith('index.html')", 20000), 'registering with the trial opens the application');
   assert(await until("!!document.getElementById('rre-trial-pill')", 25000), 'the countdown badge appears');
+  await ev("document.body.style.setProperty('--au-rail-w','224px'); true"); await wait(600);
+  assert(await ev("document.getElementById('rre-trial-pill').getBoundingClientRect().left >= 224"), 'with the side bar fully open the countdown badge sits beside it, not behind it');
+  await ev("document.body.style.removeProperty('--au-rail-w'); true");
   const pill = await ev("document.getElementById('rre-trial-pill').textContent"); assert(/Free trial · 1d 2\dh left|Free trial · 2d/.test(pill) || /left/.test(pill), 'it shows the time left: ' + pill);
   await wait(1500); await shot('2-app');
 

@@ -53,7 +53,7 @@
   function show() {
     if (pill) return;
     pill = document.createElement('div'); pill.id = 'rre-trial-pill'; pill.setAttribute('role', 'status');
-    pill.style.cssText = 'position:fixed;left:84px;bottom:12px;z-index:60;padding:6px 12px;border-radius:999px;color:#fff;font:700 12px Inter,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35);pointer-events:none;opacity:.92';
+    pill.style.cssText = 'position:fixed;left:calc(var(--au-rail-w,68px) + 16px);transition:left .35s;bottom:12px;z-index:70;padding:6px 12px;border-radius:999px;color:#fff;font:700 12px Inter,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35);pointer-events:none;opacity:.92';
     document.body.appendChild(pill); setInterval(draw, 30000);
   }
 
