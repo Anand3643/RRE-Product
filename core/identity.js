@@ -68,6 +68,7 @@ const state = { company: null, sessions: new Map(), users: new Map(), revokeHook
 const onRevoke = (fn) => state.revokeHooks.push(fn);
 const onChange = (fn) => state.changeHooks.push(fn); // an account's role / name / status changed: other modules (inventory) follow
 const changed = (id) => { for (const f of state.changeHooks) { try { f(id); } catch (e) { /* best effort */ } } };
+const syncSheets = () => { try { require('./googleSheets').scheduleSync(); } catch (e) { /* optional */ } };
 async function refreshUser(id) {
   const u = await get('SELECT id, username, role, status, module_access, extra_access, company_id, party_id, must_change_password FROM users WHERE id = ?', [id]);
   if (u) state.users.set(id, { status: u.status, role: u.role, modules: parseModules(u.module_access), extras: parseModules(u.extra_access, true) || [], party_id: u.party_id, company_id: u.company_id || null, username: u.username }); else state.users.delete(id);
@@ -379,6 +380,7 @@ async function signup(b = {}, meta = {}) {
   }
   const created = await get('SELECT * FROM users WHERE id = ?', [r.lastID]);
   await audit('AUTH_SIGNUP', { user: created, ip: meta.ip, details: { activated_without_email: noMail } });
+  syncSheets();
   if (noMail) { // no confirmation step: the new customer is signed straight in and lands in the application
     await refreshUser(created.id);
     if (plan === 'trial') await trial.activate(created.id); // the 48 hours start now
@@ -402,6 +404,7 @@ async function verifyEmail(token, meta = {}, claim = null) {
   await refreshUser(user.id);
   await require('./trial').activate(user.id).catch(() => {}); // registration is complete: the 48-hour trial starts (once)
   await audit('AUTH_EMAIL_VERIFIED', { user, ip: meta.ip });
+  syncSheets();
   if (claim && t.claim_hash && typeof claim === 'string' && sha256(claim) === t.claim_hash) {
     const fresh = await get('SELECT * FROM users WHERE id = ?', [user.id]);
     return { success: true, data: (await issueLogin(fresh, meta)).data };
@@ -481,6 +484,7 @@ async function createUser(b = {}, actor) {
   await refreshUser(r.lastID);
   const created = await get('SELECT * FROM users WHERE id = ?', [r.lastID]);
   await audit('AUTH_USER_CREATE', { userId: actor && actor.userId, username: actor && actor.username, role: actor && actor.role, details: { created: created.username, role, how: temp ? 'temporary_password' : 'invitation' } });
+  syncSheets();
   let invite = null;
   if (!temp) { const token = await makeToken(created.id, 'invite', INVITE_HOURS * 60, actor && actor.userId); invite = await mailLink(created, token, 'invite'); }
   return { id: created.id, username: created.username, email, role, invited: !!(invite && invite.sent), invitation_error: invite && !invite.sent ? invite.reason : null };
@@ -516,6 +520,7 @@ async function updateUser(id, b = {}, actor) {
   if (revoke) await revokeUserSessions(id, revoke);
   changed(id);
   await audit('AUTH_USER_UPDATE', { userId: actor && actor.userId, username: actor && actor.username, role: actor && actor.role, details: { user: u.username, fields: Object.keys(b).filter((k) => k !== 'password') } });
+  syncSheets();
   return (await listUsers({})).find((x) => x.id === id);
 }
 
@@ -534,6 +539,7 @@ async function deleteUser(id, actor) {
   state.users.delete(id);
   changed(id);
   await audit('AUTH_USER_DELETE', { userId: actor && actor.userId, username: actor && actor.username, role: actor && actor.role, details: { deleted: u.username, role: u.role } });
+  syncSheets();
   return { deleted: u.username };
 }
 

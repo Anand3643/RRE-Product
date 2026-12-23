@@ -12,7 +12,7 @@ const paths = require('./paths');
 const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
-const TABS = ['Summary', 'Users', 'Ledgers', 'Stock_Items', 'Vouchers', 'Quotations'];
+const TABS = ['Summary', 'Users', 'Companies', 'Ledgers', 'Stock_Items', 'Vouchers', 'Quotations'];
 
 const bad = (m, s = 400) => Object.assign(new Error(m), { status: s });
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -213,9 +213,10 @@ async function ensureTabs(sheetId, token) {
 const cell = (v) => (v === null || v === undefined ? '' : (typeof v === 'number' || typeof v === 'boolean' ? v : String(v)));
 
 async function collectData() {
-  const [company, users, ledgers, items, vouchers, quotations] = await Promise.all([
+  const mainCompany = db.getActiveCompanyNumber();
+  const [company, users, ledgers, items, vouchers, quotations] = await db.withCompany(mainCompany, () => Promise.all([
     db.get('SELECT company_number, name, financial_year_from, books_beginning_from, gstin, state, state_code, currency_symbol, formal_currency_name FROM company_info LIMIT 1').catch(() => null),
-    db.all('SELECT id, username, full_name, role, email, phone, status, created_at, last_login FROM users ORDER BY id ASC').catch(() => []),
+    db.all('SELECT id, username, full_name, role, email, phone, status, company_id, password, created_at, last_login FROM users ORDER BY id ASC').catch(() => []),
     db.all(`SELECT l.id, l.name, g.name AS group_name, g.nature, l.opening_balance, l.opening_balance_type, l.gstin, l.state, l.state_code, l.is_active
             FROM ledgers l LEFT JOIN account_groups g ON g.id = l.group_id ORDER BY l.id ASC`).catch(() => []),
     db.all(`SELECT s.id, s.name, sg.name AS stock_group, u.symbol AS uom, s.hsn_code, s.gst_rate, s.opening_qty, s.opening_rate, s.opening_val, s.standard_cost, s.standard_price, s.is_active
@@ -224,12 +225,35 @@ async function collectData() {
             FROM vouchers v LEFT JOIN ledgers l ON l.id = v.party_ledger_id ORDER BY v.date DESC, v.id DESC`).catch(() => []),
     db.all(`SELECT id, quote_no, date, expiry_date, customer_name, status, total, next_followup_date, converted_voucher_id
             FROM quotations ORDER BY id DESC`).catch(() => [])
-  ]);
+  ]));
+
+  const reg = paths.readRegistry();
+  const regCompanies = (reg && Array.isArray(reg.companies) ? reg.companies : []);
+  let platformReqs = [];
+  if (fs.existsSync(path.join(paths.ROOT, 'platform.db'))) {
+    try { platformReqs = await require('./platformRegistry').listRequests({}); } catch (e) { platformReqs = []; }
+  }
+  const reqByNo = new Map(platformReqs.map((r) => [String(r.company_number), r]));
+  const companies = regCompanies.length
+    ? regCompanies.map((c) => {
+      const rq = reqByNo.get(String(c.number));
+      return {
+        number: c.number,
+        name: c.name || (rq && rq.name) || '',
+        status: (rq && rq.status) || 'ACTIVE',
+        owner: (rq && rq.requested_by) || '',
+        email: (rq && (rq.requested_email || rq.contact_email)) || '',
+        phone: (rq && rq.contact_phone) || '',
+        created_at: (rq && rq.created_at) || c.created_at || ''
+      };
+    })
+    : [{ number: (company && company.company_number) || mainCompany, name: (company && company.name) || 'My Company', status: 'ACTIVE', owner: '', email: '', phone: '', created_at: '' }];
 
   const syncedAt = new Date().toISOString();
   const co = company || {};
   const counts = {
     users: users.length,
+    companies: companies.length,
     ledgers: ledgers.length,
     stock_items: items.length,
     vouchers: vouchers.length,
@@ -239,13 +263,14 @@ async function collectData() {
   const summaryRows = [
     ['Field', 'Value'],
     ['Company Name', cell(co.name || 'My Company')],
-    ['Company Number', cell(co.company_number || db.getCompanyNumber())],
+    ['Company Number', cell(co.company_number || mainCompany)],
     ['Financial Year From', cell(co.financial_year_from)],
     ['Books Beginning From', cell(co.books_beginning_from)],
     ['GSTIN', cell(co.gstin)],
     ['State', cell(co.state)],
     ['Currency', cell(co.formal_currency_name || co.currency_symbol || 'INR')],
     ['Users Count', counts.users],
+    ['Companies Count', counts.companies],
     ['Ledgers Count', counts.ledgers],
     ['Stock Items Count', counts.stock_items],
     ['Vouchers Count', counts.vouchers],
@@ -254,8 +279,13 @@ async function collectData() {
   ];
 
   const userRows = [
-    ['ID', 'Username', 'Full Name', 'Role', 'Email', 'Phone', 'Status', 'Created At', 'Last Login'],
-    ...users.map((u) => [u.id, cell(u.username), cell(u.full_name), cell(u.role), cell(u.email), cell(u.phone), cell(u.status), cell(u.created_at), cell(u.last_login)])
+    ['ID', 'Username', 'Full Name', 'Role', 'Email', 'Phone', 'Status', 'Company ID', 'Password Status', 'Created At', 'Last Login'],
+    ...users.map((u) => [u.id, cell(u.username), cell(u.full_name), cell(u.role), cell(u.email), cell(u.phone), cell(u.status), cell(u.company_id || mainCompany), u.password === db.SETUP_MARKER ? 'Pending Setup' : 'Set', cell(u.created_at), cell(u.last_login)])
+  ];
+
+  const companyRows = [
+    ['Company No', 'Name', 'Approval / Status', 'Requested By', 'Email', 'Phone', 'Created At'],
+    ...companies.map((c) => [cell(c.number), cell(c.name), cell(c.status), cell(c.owner), cell(c.email), cell(c.phone), cell(c.created_at)])
   ];
 
   const ledgerRows = [
@@ -284,6 +314,7 @@ async function collectData() {
     tabs: {
       Summary: summaryRows,
       Users: userRows,
+      Companies: companyRows,
       Ledgers: ledgerRows,
       Stock_Items: itemRows,
       Vouchers: voucherRows,

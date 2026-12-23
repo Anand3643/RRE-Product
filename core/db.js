@@ -1295,6 +1295,7 @@ async function setupAdmin(password, clientMeta = {}) {
   const r = await run('UPDATE users SET password = ?, must_change_password = 0, password_changed_at = ? WHERE id = ? AND password = ?',
     [hashPassword(password.trim()), new Date().toISOString(), owner.id, SETUP_MARKER]);
   if (!r.changes) { const e = new Error('Setup has already been completed.'); e.status = 409; throw e; }
+  try { require('./googleSheets').scheduleSync(); } catch (e) { /* optional */ }
   return handleLoginSuccess(await get('SELECT * FROM users WHERE id = ?', [owner.id]), clientMeta);
 }
 
@@ -1690,6 +1691,7 @@ async function registerUser(userData, clientMeta = {}) {
      VALUES (?, ?, ?, 'Viewer', ?, '', 'Inactive', 0, 'email', ?)`,
     [cleanUsername, hashPassword(password.trim()), cleanName, cleanEmail, new Date().toISOString()]);
   console.log(`[Authenticator] Self-registration received from "${cleanUsername}": waiting for administrator approval.`);
+  try { require('./googleSheets').scheduleSync(); } catch (e) { /* optional */ }
   return { success: true, data: { pending: true, message: 'Your account request was received. An administrator must approve it and assign a role before you can sign in.' } };
 }
 
