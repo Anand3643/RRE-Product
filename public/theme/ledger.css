@@ -1,0 +1,100 @@
+/* RRE Entries - Ledger theme (light mode only; dark mode is untouched).
+   Load this AFTER every other stylesheet.
+   Offline use: download IBM Plex Sans, replace this import with local @font-face rules. */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+html[data-au="light"] {
+  --navy: #16324A;      /* header bars, primary buttons, active item */
+  --ink: #14212B;       /* text and figures */
+  --muted: #5B6871;     /* labels, idle icons */
+  --page: #F6F7F6;      /* page background */
+  --panel: #EEF1F1;     /* side panel, toolbars */
+  --line: #DDE2E1;      /* borders */
+  --brass: #B8892B;     /* active marker only */
+  --key-bg: #F3EBD8;    /* hotkey chips */
+  --key-ink: #6E4F12;
+  --key-line: #E2D3AE;
+
+  /* Type, and removal of gradients, glows and blobs */
+  & body, & body *:not(svg, svg *) {
+    font-family: 'IBM Plex Sans', 'Segoe UI', sans-serif !important;
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: 0 !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  & #aurora-bg, & .blob { display: none !important; }
+  &, & body { background: var(--page) !important; color: var(--ink) !important; }
+  & h1, & h2, & h3 { font-weight: 600 !important; }
+
+  /* Shape */
+  & :is([class*="rounded-xl"], [class*="rounded-2xl"], [class*="rounded-3xl"], [class*="au-card"]) {
+    border-radius: 6px !important;
+  }
+
+  /* Leftover blue and indigo */
+  & :is([class*="text-indigo"], [class*="text-blue"], [class*="text-violet"]) { color: var(--navy) !important; }
+  & :is([class*="bg-indigo-50"], [class*="bg-indigo-100"], [class*="bg-blue-50"], [class*="bg-blue-100"]) { background-color: var(--panel) !important; }
+  & [class*="bg-slate-800"] { background-color: var(--navy) !important; }
+
+  /* Buttons */
+  & :is(.au-btn.primary, .on:not(.item), .bg-indigo-600, .aic-fab, .aic-orb) {
+    background-color: var(--navy) !important;
+    border-color: var(--navy) !important;
+    color: #fff !important;
+    border-radius: 5px !important;
+  }
+  & .au-btn { border-radius: 5px !important; }
+  & button.di-screen-btn.di-screen-btn { background-color: #fff !important; color: var(--navy) !important; border-radius: 5px !important; }
+  & :is(a, button, input, select):focus-visible { outline: 2px solid var(--brass) !important; outline-offset: 2px; }
+
+  /* Hotkey chips */
+  & :is(kbd, .qt-key) {
+    background-color: var(--key-bg) !important;
+    color: var(--key-ink) !important;
+    border-color: var(--key-line) !important;
+  }
+
+  /* Header, gateway selection, modals and side rail */
+  & #rre-gs-input { background-color: #fff !important; color: var(--ink) !important; border: 1px solid #C9D0D0 !important; }
+  & #au-mode { background-color: var(--panel) !important; border-color: var(--line) !important; border-radius: 6px !important; }
+  & #au-rail .item { color: var(--muted) !important; }
+  & #au-rail .item svg { color: inherit !important; }
+  & #au-rail .item.on { background-color: #E6ECEF !important; color: var(--navy) !important; border-radius: 5px !important; }
+  & #au-rail .item.on::before { background: var(--brass) !important; box-shadow: none !important; }
+  & #db-panel { background-color: var(--panel) !important; }
+  & .gateway-item:hover, & .gateway-item.selected { background-color: var(--navy) !important; color: #fff !important; transform: none !important; }
+  & .gateway-item:hover .hotkey, & .gateway-item.selected .hotkey { color: var(--key-bg) !important; }
+  & .modal-header-themed { background-color: var(--navy) !important; color: #fff !important; border-bottom: 1px solid var(--navy) !important; }
+
+  /* Dashboard */
+  & #au-portfolio { border-color: transparent !important; }
+  & :is(#au-portfolio, #view-dashboard, #au-hero, .au-stat)::before,
+  & :is(#au-portfolio, #view-dashboard, #au-hero, .au-stat)::after { display: none !important; }
+  & #view-dashboard { border-color: transparent !important; }
+  & #au-hero { min-height: 0 !important; padding: 20px 24px !important; background-color: #fff !important; border: 1px solid var(--line) !important; border-radius: 6px !important; }
+  & #au-hero :is(.au-eyebrow, .au-stage) { display: none !important; }
+  & #au-hero h1 { font-size: 26px !important; line-height: 1.25 !important; margin: 0 0 4px !important; }
+  & #au-hero p { font-size: 14px !important; margin: 0 0 14px !important; }
+  & #au-co { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+  & .au-stat { padding: 16px 18px !important; background-color: #fff !important; border: 1px solid var(--line) !important; border-radius: 6px !important; }
+  & .au-stat .ico { display: none !important; }
+  & .au-tilt.au-tilting { transform: none !important; }
+  & .au-sec-title { color: var(--muted) !important; }
+  & .au-sec-title::after { background: var(--line) !important; }
+
+  /* Former gradient panels: dark ones become navy, pale ones become panel grey */
+  & :is([class*="from-indigo-9"], [class*="from-indigo-6"], [class*="from-purple-9"], [class*="from-purple-6"], [class*="from-purple-5"], [class*="from-slate-9"], [class*="from-[#1f3a52]"]) {
+    background-color: var(--navy) !important;
+    border-color: var(--navy) !important;
+  }
+  & :is([class*="from-indigo-50"], [class*="from-purple-100"], [class*="from-blue-900/10"]) { background-color: var(--panel) !important; }
+  & [class*="from-"] button[class*="from-"] { border-color: #5F7A8E !important; }
+  & [class*="from-"] :is([class*="text-indigo-2"], [class*="text-indigo-3"], [class*="text-purple-2"], [class*="text-purple-3"]) { color: #C9D6DF !important; }
+  & .hotkey { color: #8A6418 !important; }
+  & [class*="bg-purple-9"] { background-color: var(--navy) !important; color: #fff !important; border-color: #5F7A8E !important; }
+  & [class*="text-purple-6"] { color: var(--navy) !important; }
+  & #au-rail .ind::before { background-color: var(--brass) !important; }
+  & * { scrollbar-color: #B9C2C2 transparent !important; }
+}
