@@ -51,7 +51,13 @@ function announce(req, res, next) {
   const company = String(db.getCompanyNumber()); // the company THIS request works in (a customer's own books, or the active company)
   const from = String(req.get('X-RRE-Client') || '');
   const area = areaOf(req.path);
-  res.on('finish', () => { if (res.statusCode < 400) publish(company, area, from); });
+  const skipSheet = /^\/api\/backup\/company\/sheets(\/|$)/.test(req.path);
+  res.on('finish', () => {
+    if (res.statusCode < 400) {
+      publish(company, area, from);
+      if (!skipSheet) { try { require('./googleSheets').scheduleSync(); } catch (e) { /* optional */ } }
+    }
+  });
   next();
 }
 

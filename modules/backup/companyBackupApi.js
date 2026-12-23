@@ -12,6 +12,7 @@ const router = express.Router();
 const backup = require('../../core/companyBackup');
 const db = require('../../core/db');
 const tools = require('../../core/dataTools');
+const googleSheets = require('../../core/googleSheets');
 const { logActivity } = require('../../core/auth');
 
 const bad = (m, s = 400) => Object.assign(new Error(m), { status: s });
@@ -239,5 +240,25 @@ router.put('/settings', handle(async (req) => {
 }));
 
 router.post('/recovery/dismiss', handle(async () => { backup.dismissRecovery(); return {}; }));
+
+// Google Sheets live mirror sync
+router.get('/sheets/status', handle(() => googleSheets.status()));
+router.post('/sheets/config', handle(async (req) => {
+  const b = req.body || {};
+  const r = googleSheets.saveConfig({ sheetId: b.sheetId, serviceAccountJson: b.serviceAccountJson, autoSync: b.autoSync });
+  audit(req, 'GSHEET_CONFIG', { sheetId: r.sheetId, autoSync: r.autoSync });
+  return r;
+}));
+router.delete('/sheets/config', handle((req) => {
+  const r = googleSheets.clearConfig();
+  audit(req, 'GSHEET_DISCONNECT', {});
+  return r;
+}));
+router.post('/sheets/test', handle(() => googleSheets.testConnection()));
+router.post('/sheets/sync', handle(async (req) => {
+  const r = await googleSheets.syncNow();
+  audit(req, 'GSHEET_SYNC', { title: r.title, counts: r.counts });
+  return r;
+}));
 
 module.exports = router;

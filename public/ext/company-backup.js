@@ -124,6 +124,34 @@
               </div>
             </div>
 
+            <div id="cb-sheets-panel" class="border border-slate-200 rounded-lg p-4 bg-slate-50 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold text-slate-800 text-sm">Google Sheets Sync</div>
+                  <div id="cb-gs-status" class="text-[11px] text-slate-600">Checking configuration…</div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" id="cb-gs-sync" class="${BTN} bg-emerald-600 hover:bg-emerald-700 hidden">Sync Now</button>
+                  <button type="button" id="cb-gs-test" class="${SMALL} bg-slate-200 hover:bg-slate-300 text-slate-700 hidden">Test Connection</button>
+                  <a id="cb-gs-open" href="#" target="_blank" rel="noopener noreferrer" class="${SMALL} bg-slate-200 hover:bg-slate-300 text-slate-700 hidden">Open Sheet</a>
+                </div>
+              </div>
+              <details id="cb-gs-cfg" class="text-slate-700">
+                <summary class="font-semibold cursor-pointer text-[11px] text-slate-700">Configure Google Sheet &amp; Service Account</summary>
+                <div class="mt-2 space-y-2">
+                  <label class="block text-[10px] text-slate-500">Google Sheet ID or URL
+                    <input id="cb-gs-id" class="w-full ${INPUT} font-mono text-slate-900" placeholder="13sTO7... or https://docs.google.com/spreadsheets/d/.../edit"></label>
+                  <label class="block text-[10px] text-slate-500">Service Account JSON key (saved privately on this server, leave blank to keep existing key)
+                    <textarea id="cb-gs-json" rows="3" class="w-full ${INPUT} font-mono text-[10px] text-slate-900" placeholder='{"type":"service_account","client_email":"...","private_key":"..."}'></textarea></label>
+                  <label class="flex items-center space-x-2 text-slate-700"><input type="checkbox" id="cb-gs-auto"><span>Auto-sync tabs (Summary, Users, Ledgers, Stock, Vouchers, Quotations) after every save</span></label>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="cb-gs-save" class="${BTN} bg-blue-600 hover:bg-blue-700">Save &amp; Connect</button>
+                    <button type="button" id="cb-gs-clear" class="${SMALL} bg-rose-100 hover:bg-rose-200 text-rose-800 hidden">Disconnect</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+
             <details class="border border-slate-200 rounded-lg p-3">
               <summary class="font-bold text-slate-800 cursor-pointer">How to back up and restore</summary>
               <div class="mt-2 space-y-2 text-slate-700">
@@ -147,6 +175,10 @@
     $('cb-restore-file').addEventListener('click', restoreFromFile);
     $('cb-file-upload').addEventListener('change', onUploadSelected);
     $('cb-cloud-download').addEventListener('click', downloadCloudBackup);
+    $('cb-gs-save').addEventListener('click', saveSheetsConfig);
+    $('cb-gs-test').addEventListener('click', testSheets);
+    $('cb-gs-sync').addEventListener('click', syncSheets);
+    $('cb-gs-clear').addEventListener('click', clearSheetsConfig);
     $('cb-refresh').addEventListener('click', () => { message(''); load(); });
     $('cb-filter').addEventListener('change', renderRows);
     $('cb-open-root').addEventListener('click', () => openFolder(null));
@@ -172,6 +204,7 @@
       csel.innerHTML = opts + data.companies.map((c) => `<option value="${esc(c.number)}">${esc(c.name)} (${esc(c.number)})${c.active ? ' — open now' : ''}</option>`).join('');
       if (data.companies.length === 1) csel.value = data.companies[0].number;
       renderNotices();
+      loadSheetsStatus();
       return;
     }
     const sel = $('cb-company'), keep = sel.value;
@@ -191,6 +224,77 @@
     $('cb-local').value = s.localDir; $('cb-external').value = s.externalDir;
     renderRows();
     renderNotices();
+    loadSheetsStatus();
+  }
+
+  async function loadSheetsStatus() {
+    const st = $('cb-gs-status'); if (!st) return;
+    try {
+      const s = await call('/sheets/status');
+      $('cb-gs-id').value = s.sheetId || '';
+      $('cb-gs-auto').checked = !!s.autoSync;
+      $('cb-gs-sync').classList.toggle('hidden', !s.configured);
+      $('cb-gs-test').classList.toggle('hidden', !s.configured);
+      $('cb-gs-clear').classList.toggle('hidden', s.source !== 'saved');
+      const openLink = $('cb-gs-open');
+      openLink.classList.toggle('hidden', !s.sheetUrl);
+      if (s.sheetUrl) openLink.href = s.sheetUrl;
+      if (!s.configured) {
+        st.textContent = 'Not configured. Expand settings below to connect a Google Sheet.';
+      } else {
+        const last = s.lastSync && s.lastSync.at
+          ? (s.lastSync.ok ? `Last synced ${when(s.lastSync.at)}` : `Last sync error: ${s.lastSync.error}`)
+          : 'Ready to sync';
+        st.innerHTML = `Connected as <span class="font-mono">${esc(s.clientEmail)}</span> · ${esc(last)}`;
+      }
+    } catch (e) { st.textContent = 'Google Sheets status unavailable.'; }
+  }
+
+  async function saveSheetsConfig() {
+    message('');
+    const btn = $('cb-gs-save');
+    try {
+      await busy(btn, 'Saving…', async () => {
+        await call('/sheets/config', {
+          sheetId: $('cb-gs-id').value.trim(),
+          serviceAccountJson: $('cb-gs-json').value.trim(),
+          autoSync: $('cb-gs-auto').checked
+        });
+        const t = await call('/sheets/test', {});
+        $('cb-gs-json').value = '';
+        await loadSheetsStatus();
+        message(`<b>Google Sheet connected:</b> ${esc(t.title)} (${esc(t.tabs.join(', '))})`, 'ok');
+      });
+    } catch (e) { message(esc(e.message), 'error'); await loadSheetsStatus(); }
+  }
+
+  async function testSheets() {
+    message('');
+    try {
+      const t = await busy($('cb-gs-test'), 'Testing…', () => call('/sheets/test', {}));
+      await loadSheetsStatus();
+      message(`<b>Connection OK:</b> "${esc(t.title)}" (${t.tabs.length} tab(s)).`, 'ok');
+    } catch (e) { message(esc(e.message), 'error'); }
+  }
+
+  async function syncSheets() {
+    message('');
+    try {
+      const r = await busy($('cb-gs-sync'), 'Syncing…', () => call('/sheets/sync', {}));
+      await loadSheetsStatus();
+      const c = r.counts || {};
+      message(`<b>Synced to "${esc(r.title)}":</b> ${c.users || 0} users, ${c.ledgers || 0} ledgers, ${c.stock_items || 0} items, ${c.vouchers || 0} vouchers, ${c.quotations || 0} quotations.`, 'ok');
+    } catch (e) { message(esc(e.message), 'error'); await loadSheetsStatus(); }
+  }
+
+  async function clearSheetsConfig() {
+    if (!window.confirm('Disconnect this Google Sheet from RRE Entries? (Your Google Sheet data is kept.)')) return;
+    try {
+      await call('/sheets/config', undefined, 'DELETE');
+      $('cb-gs-json').value = '';
+      await loadSheetsStatus();
+      message('Google Sheet disconnected.', 'info');
+    } catch (e) { message(esc(e.message), 'error'); }
   }
 
   function renderNotices() {
