@@ -28,6 +28,7 @@
   const VIEWS = ['signin', 'choose', 'company', 'mycompany', 'signup', 'signup-sent', 'verified', 'verifybad', 'forgot', 'sent', 'reset', 'badlink', 'done', 'setup', 'change'];
   function show(name, focusId) {
     for (const v of VIEWS) { const el = $('v-' + v); if (el) el.hidden = v !== name; }
+    document.body.classList.toggle('wide', name === 'company' || name === 'mycompany');
     document.querySelectorAll('.msg').forEach((m) => m.classList.remove('show'));
     const f = focusId && $(focusId); if (f) setTimeout(() => f.focus({ preventScroll: true }), 60);
     if (name === 'forgot') $('mail-note').textContent = cfg.mail_configured ? '' : ' · E-mail is not set up on this computer yet';

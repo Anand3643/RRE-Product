@@ -181,3 +181,12 @@ header p { margin: 0; color: var(--ink2); font-size: 14px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } }
 .view { grid-template-columns: minmax(0, 1fr); } .view > *, .grid2 > * { min-width: 0; }
 .grid2 { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* Company creation: use the whole window */
+body.wide .shell { grid-template-columns: minmax(0, 1fr); max-width: none; width: 100%; padding: 14px clamp(14px, 3vw, 48px); }
+body.wide .brand { display: none; }
+body.wide .panel { justify-content: flex-start; align-items: stretch; padding: 40px 0 24px; }
+body.wide .card { max-width: none; width: 100%; }
+body.wide .card #v-company, body.wide .card #v-mycompany { max-width: 1400px; width: 100%; margin: 0 auto; }
+body.wide .rcf .row { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+body.wide .rcf .row.one { grid-template-columns: minmax(0, 1fr); }
