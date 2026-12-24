@@ -53,11 +53,11 @@
     <label><span>Address Line 2 <b class="req">*</b></span><input data-f="address_line2" maxlength="100" autocomplete="address-line2" placeholder="Area, landmark"></label>
     <div class="row"><label><span>City <b class="req">*</b></span><input data-f="city" maxlength="60" autocomplete="address-level2"></label>
       <label><span>Country <b class="req">*</b></span><select data-f="country_code" autocomplete="country"></select></label></div>
-    <div class="row one"><label><span><span data-f="state_label">State</span> <b class="req">*</b></span><span data-f="state_box"></span></label></div>
+    <div class="row one"><label><span><span data-f="state_label">State</span> <b class="req" data-f="state_req">*</b></span><span data-f="state_box"></span></label></div>
     <div class="row one"><label><span><span data-f="pin_label">PIN code</span> <b class="req" data-f="pin_req">*</b></span><input data-f="pin_code" maxlength="12" autocomplete="postal-code"><span class="hint" data-f="pin_hint"></span></label></div>
   </fieldset>
   <fieldset><legend>Currency and tax</legend>
-    <div class="row"><label>Currency<input data-f="currency_name" disabled></label><label>Currency symbol<input data-f="currency_symbol" maxlength="6"><span class="hint">You can change the symbol shown on screens and invoices.</span></label></div>
+    <div class="row"><label>Currency<input data-f="currency_name" disabled></label><label>Currency symbol<input data-f="currency_symbol" maxlength="6"><span class="hint">You can change the symbol shown on screens and invoices.</span><span class="hint" data-f="num_example"></span></label></div>
     <div data-f="tax_box"></div>
     <div class="row" data-f="reg_row"><label><span data-f="reg_label">Tax registration</span><input data-f="tax_reg_no" maxlength="20" autocapitalize="characters"><span class="hint" data-f="reg_hint"></span></label>
       <label data-f="pan_row">PAN <span class="hint">(optional)</span><input data-f="pan" maxlength="10" autocapitalize="characters"></label></div>
@@ -80,13 +80,13 @@
       prof = p;
       if (id('business_type').options.length <= 1) p.business_types.forEach((t) => id('business_type').add(new Option(t, t)));
       // state: a list for India (states and union territories) and the UAE (emirates), typed elsewhere
-      id('state_label').textContent = p.state_label;
+      id('state_label').textContent = p.state_label; id('state_req').style.display = p.state_required ? '' : 'none';
       const old = id('state') ? id('state').value : '';
       id('state_box').innerHTML = p.states ? `<select data-f="state"><option value="">Choose…</option>${p.states.map((s) => `<option value="${esc(s.name)}">${esc(s.name)}${s.code ? ' (' + esc(s.code) + ')' : ''}</option>`).join('')}</select>` : '<input data-f="state" maxlength="60" autocomplete="address-level1">';
       if (old && (!p.states || p.states.some((s) => s.name === old))) id('state').value = old;
       id('pin_label').textContent = p.postal.label; id('pin_req').style.display = p.postal.required ? '' : 'none';
       id('pin_hint').textContent = p.postal.help || ''; id('pin_code').placeholder = p.code === 'IN' ? '6-digit PIN code' : '';
-      id('currency_name').value = `${p.currency.name} (${p.currency.code})`; id('currency_symbol').value = p.currency.symbol;
+      id('currency_name').value = `${p.currency.name} (${p.currency.code})`; id('currency_symbol').value = p.currency.symbol; id('num_example').textContent = `Number format: ${p.number_format.example}`;
       const t = p.tax;
       if (t.system === 'GST' || t.system === 'VAT') {
         id('tax_box').innerHTML = `<div class="tax ok"><h4>${esc(t.name)}</h4><ul>${t.components.map((c) => `<li><b>${esc(c.code)}</b> — ${esc(c.name)}: ${esc(c.when)}</li>`).join('')}</ul>
@@ -95,7 +95,8 @@
       } else if (t.system === 'NONE') {
         id('tax_box').innerHTML = `<div class="tax none"><h4>No applicable tax</h4><p>${esc(p.name)} has no general tax on business transactions. No tax is added to sales or purchases.</p></div>`;
       } else {
-        id('tax_box').innerHTML = `<div class="tax no"><h4>${esc(t.name)} — not available in RRE Tally yet</h4><p>${esc(t.method)}</p></div>`;
+        const ref = (t.reference_rates || []).length ? `<p><b>Rates on file (reference only, not verified, not used for calculation):</b></p><div class="rates">${t.reference_rates.map((r) => `<span>${esc(r.category)} ${esc(r.rate)}%</span>`).join('')}</div>` : (t.jurisdictions ? '<p>The rate depends on the state, county and city; none is loaded.</p>' : '');
+        id('tax_box').innerHTML = `<div class="tax no"><h4>Tax Configuration Pending</h4><p><b>${esc(p.name)}:</b> ${esc(t.regime || 'local tax')}</p><p>${esc(t.method)}</p>${t.note ? `<p>${esc(t.note)}</p>` : ''}${ref}</div>`;
       }
       const reg = t.registration;
       id('reg_row').style.display = reg ? '' : 'none';
@@ -126,12 +127,12 @@
         if (b.address_line2.length < 3) return 'Enter Address Line 2.';
         if (b.city.length < 2) return 'Enter the city.';
         if (!b.country_code || !p) return 'Choose the country.';
-        if (!b.state) return `Choose the ${p.state_label.toLowerCase()}.`;
+        if (!b.state && p.state_required) return `Choose the ${p.state_label.toLowerCase()}.`;
         if (p.postal.required && !b.pin_code) return `Enter the ${p.postal.label}.`;
         if (b.pin_code && !new RegExp(p.postal.pattern).test(b.pin_code)) return `${p.postal.label} is not valid${p.postal.help ? ' (' + p.postal.help + ')' : ''}.`;
         const reg = p.tax.registration;
         if (b.tax_reg_no && reg && !new RegExp(reg.pattern).test(b.tax_reg_no)) return `${reg.label} is not valid (${reg.help}).`;
-        if (b.tax_reg_no && p.code === 'IN') { const s = p.states.find((x) => x.name === b.state); if (s && b.tax_reg_no.slice(0, 2) !== s.code) return `The GSTIN must start with ${s.code}, the code of ${s.name}.`; }
+        if (b.tax_reg_no && p.code === 'IN') { const s = p.states.find((x) => x.name === b.state); if (s && s.code && b.tax_reg_no.slice(0, 2) !== s.code) return `The GSTIN must start with ${s.code}, the code of ${s.name}.`; }
         if (!b.financial_year_from) return 'Enter the date the financial year starts.';
         return '';
       },

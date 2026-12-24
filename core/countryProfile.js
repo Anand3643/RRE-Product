@@ -8,6 +8,7 @@
  * calculation, so nothing unsupported is ever offered as if it worked.
  */
 const countries = require('./countries');
+const cc = require('./countryConfig');
 
 // India: the 28 states and 8 union territories with their GST state codes.
 const INDIA_STATES = [
@@ -21,12 +22,7 @@ const INDIA_STATES = [
 ].map(([code, name]) => ({ code, name }));
 const UAE_EMIRATES = ['Abu Dhabi', 'Dubai', 'Sharjah', 'Ajman', 'Umm Al Quwain', 'Ras Al Khaimah', 'Fujairah'];
 
-// No general tax on business transactions (no VAT, GST or sales tax).
-const NO_TAX = new Set(['KW', 'QA', 'HK', 'MO', 'BN', 'BM', 'KY', 'VG', 'TC']);
-// Name of the tax where it exists but is not calculated here (information only).
-const OTHER_TAX = { US: 'Sales tax', CA: 'GST/HST/PST', AU: 'GST', NZ: 'GST', SG: 'GST', MY: 'SST', GB: 'VAT', SA: 'VAT', OM: 'VAT', BH: 'VAT', EG: 'VAT', ZA: 'VAT', JP: 'Consumption tax' };
-const DATE_FORMATS = ['DD-MMM-YYYY', 'DD-MM-YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'];
-const DATE_FORMAT = { IN: 'DD-MMM-YYYY', US: 'MM/DD/YYYY', PH: 'MM/DD/YYYY', JP: 'YYYY-MM-DD', CN: 'YYYY-MM-DD', KR: 'YYYY-MM-DD', TW: 'YYYY-MM-DD', CA: 'YYYY-MM-DD', SE: 'YYYY-MM-DD' };
+const DATE_FORMATS = cc.DATE_FORMATS;
 const BUSINESS_TYPES = ['Sole proprietorship', 'Partnership', 'Limited liability partnership (LLP)', 'Private limited company', 'Public limited company', 'One person company (OPC)', 'Trust / society / NGO', 'Other'];
 
 const TAX = {
@@ -62,21 +58,28 @@ function profile(code) {
   const k = countries.country(String(code || '').toUpperCase());
   if (!k) return null;
   let tax = TAX[k.code];
-  if (!tax && NO_TAX.has(k.code)) tax = { system: 'NONE', name: 'No applicable tax', supported: true, components: [], rates: [], method: 'No tax is added to sales or purchases.', registration: null };
   if (!tax) {
-    const nm = OTHER_TAX[k.code] || k.tax_regime || 'Local tax';
-    tax = { system: 'UNSUPPORTED', name: nm, supported: false, components: [], rates: [], registration: null,
-      method: `${nm} for ${k.name} is not calculated in RRE Tally yet. The company is created without tax calculation; tax features (GST, VAT) stay off.` };
+    const c = cc.taxOn(k.code), reg = c.status === 'none' ? null : cc.registrationFor(k.code);
+    if (c.status === 'none') tax = { system: 'NONE', status: 'none', name: 'No applicable tax', supported: true, components: [], rates: [], registration: null, method: 'No tax is added to sales or purchases.', note: c.note || '', source: c.source || 'built-in' };
+    else tax = {
+      system: 'PENDING', status: 'pending', supported: false, name: 'Tax Configuration Pending', regime: c.name || c.regime || 'Local tax', components: [], rates: [], registration: reg,
+      reference_rates: cc.ratesOn(k.code), as_of: c.as_of || '', jurisdictions: !!c.jurisdictions, note: c.note || '', source: c.source || 'built-in',
+      method: `Tax Configuration Pending for ${k.name}${c.name ? ' (' + c.name + ')' : ''}. RRE Tally does not calculate this tax yet and does not claim tax compliance for this country. The company is created with tax calculation off; accounting, currency, ledgers and reports work normally.`
+    };
   }
+  tax = { status: tax.status || 'implemented', ...tax };
+  const st = cc.statesFor(k.code), post = cc.postalFor(k.code);
   return {
     code: k.code, name: k.name,
     currency: k.currency,
     tax,
-    states: k.code === 'IN' ? INDIA_STATES : k.code === 'AE' ? UAE_EMIRATES.map((n) => ({ code: '', name: n })) : null,
-    state_label: k.code === 'IN' ? 'State / union territory' : k.code === 'AE' ? 'Emirate' : 'State / province / region',
-    postal: k.code === 'IN' ? { label: 'PIN code', pattern: '^[1-9]\\d{5}$', help: '6 digits', required: true } : k.code === 'AE' ? { label: 'P.O. Box', pattern: '^\\d{1,7}$', help: 'Optional', required: false } : { label: 'Postal code', pattern: '^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$', help: '', required: false },
+    state_required: !!(k.code === 'IN' || k.code === 'AE' || cc.statesFor(k.code)),
+    states: k.code === 'IN' ? INDIA_STATES : k.code === 'AE' ? UAE_EMIRATES.map((n) => ({ code: '', name: n })) : st ? st.names.map((n) => ({ code: '', name: n })) : null,
+    state_label: k.code === 'IN' ? 'State / union territory' : k.code === 'AE' ? 'Emirate' : st ? st.label : 'State / province / region',
+    postal: post,
+    number_format: cc.numberFormat(k.code),
     fy_month: k.fy_month, fy_start: today(),
-    date_format: DATE_FORMAT[k.code] || 'DD/MM/YYYY'
+    date_format: cc.DATE_FMT[k.code] || 'DD/MM/YYYY'
   };
 }
 
@@ -98,7 +101,7 @@ function normalize(b = {}, { required = true } = {}) {
     if (l1.length < 3) throw bad('Enter Address Line 1.');
     if (l2.length < 3) throw bad('Enter Address Line 2.');
     if (city.length < 2) throw bad('Enter the city.');
-    if (!state) throw bad(`Choose the ${p.state_label.toLowerCase()}.`);
+    if (!state && p.states) throw bad(`Choose the ${p.state_label.toLowerCase()}.`);
     if (p.postal.required && !pin) throw bad(`Enter the ${p.postal.label}.`);
   }
   if (p.code === 'IN' && state) {
@@ -106,13 +109,13 @@ function normalize(b = {}, { required = true } = {}) {
     if (!s) throw bad('Choose the state from the list.');
     state = s.name; stateCode = s.code;
   }
-  if (p.code === 'AE' && state && !UAE_EMIRATES.some((e) => e.toLowerCase() === state.toLowerCase())) throw bad('Choose the emirate from the list.');
+  if (p.code !== 'IN' && p.states && state) { const hit = p.states.find((x) => x.name.toLowerCase() === state.toLowerCase()); if (!hit) throw bad(`Choose the ${p.state_label.toLowerCase()} from the list.`); state = hit.name; }
   if (pin && !new RegExp(p.postal.pattern).test(pin)) throw bad(`${p.postal.label} is not valid${p.postal.help ? ' (' + p.postal.help + ')' : ''}.`);
   // tax registration: only for the supported systems, checked against that country's format
   const reg = t(b.tax_reg_no || b.gstin, 20).toUpperCase().replace(/\s/g, '');
   let gstin = '', taxRegNo = '';
   if (reg) {
-    if (!p.tax.registration) throw bad(`${p.name} has no tax registration in RRE Tally. Leave it empty.`);
+    if (!p.tax.registration) throw bad(`${p.name} has no tax registration (no applicable tax). Leave it empty.`);
     if (!new RegExp(p.tax.registration.pattern).test(reg)) throw bad(`${p.tax.registration.label} is not valid (${p.tax.registration.help}).`);
     if (p.code === 'IN' && stateCode && reg.slice(0, 2) !== stateCode) throw bad(`The GSTIN starts with ${reg.slice(0, 2)}, but ${state} has state code ${stateCode}.`);
     if (p.tax.registration.field === 'gstin') gstin = reg; else taxRegNo = reg;
@@ -123,7 +126,7 @@ function normalize(b = {}, { required = true } = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fy) || Number.isNaN(Date.parse(fy))) throw bad('The financial year start must be a date.');
   const dateFormat = DATE_FORMATS.includes(b.date_format) ? b.date_format : p.date_format;
   // tax switched off by the person, or not available for the country
-  const taxSystem = !p.tax.supported ? 'NONE' : b.tax_enabled === false || b.tax_enabled === 'false' || b.tax_enabled === '0' ? 'NONE' : p.tax.system;
+  const taxSystem = p.tax.status === 'pending' ? 'PENDING' : p.tax.status === 'none' ? 'NONE' : b.tax_enabled === false || b.tax_enabled === 'false' || b.tax_enabled === '0' ? 'NONE' : p.tax.system;
   return {
     name, business_type: t(b.business_type, 60), address: [l1, l2].filter(Boolean).join('\n'), city, state, state_code: stateCode, pin_code: pin,
     country_code: p.code, currency_code: p.currency.code, currency_symbol: symbol, gstin, pan: t(b.pan, 10).toUpperCase(), tax_reg_no: taxRegNo,

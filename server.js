@@ -990,6 +990,7 @@ function startServer(preferredPort = WEB_PORT, preferredHost = '127.0.0.1', opti
       await settings.seedDefaults();
       companyBackup.startSession();
       await require('./core/identity').preload();
+      await require('./core/countryConfig').reload(); // tax rule versions set by the platform administrator (none on a plain desktop install)
       await require('./core/platformRegistry').bootstrapFromEnv().then((made) => { if (made) console.log('[Platform] The first platform administrator was created from the environment.'); }).catch((e) => console.warn('[Platform] bootstrap:', e.message));
       startScheduler();
     } catch (err) {

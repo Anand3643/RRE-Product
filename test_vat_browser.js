@@ -38,7 +38,7 @@ const getJson = (url) => new Promise((res, rej) => http.get(url, (r) => { let b 
   assert(!(await ev("!!document.getElementById('btn-vat')")), 'no VAT button for an Indian company');
   await click('#btn-companies'); await until("!!document.querySelector('#co-form [data-f=country_code] option[value=AE]')");
   await type('#co-name', 'Dubai Screen LLC'); await type('[data-f=country_code]', 'AE'); await until("/Value Added Tax/.test(document.getElementById('co-form').textContent)"); await type('[data-f=business_type]', 'Partnership'); await type('[data-f=address_line1]', 'Office 1, Main Street'); await type('[data-f=address_line2]', 'City Centre'); await type('[data-f=city]', 'Dubai'); await type('[data-f=state]', 'Dubai');
-  assert(/AED/.test(await ev("document.querySelector('[data-f=currency_name]').value")) && /Value Added Tax/.test(await text('#co-form')) && !/not available in RRE Tally/.test(await text('#co-form')), 'UAE shows AED and VAT, with no "not supported" warning');
+  assert(/AED/.test(await ev("document.querySelector('[data-f=currency_name]').value")) && /Value Added Tax/.test(await text('#co-form')) && !/Tax Configuration Pending/.test(await text('#co-form')), 'UAE shows AED and VAT, with no "not supported" warning');
   for (const [sel, v] of [['#co-user', 'dubai.owner'], ['#co-pass', 'Screen#Pass2026x'], ['#co-pass2', 'Screen#Pass2026x']]) await type(sel, v);
   await click('#co-create'); assert(await until("document.getElementById('co-msg').textContent.includes('Created')"), 'the company is created');
   await click('#co-list [data-switch]');

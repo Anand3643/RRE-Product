@@ -16,7 +16,7 @@ assert(IN.states.length === 36 && IN.states.some((s) => s.name === 'Delhi') && I
 assert(IN.postal.required && IN.postal.label === 'PIN code' && IN.tax.registration.field === 'gstin', 'India: PIN code is required and the registration is the GSTIN');
 assert(AE.currency.code === 'AED' && AE.tax.system === 'VAT' && AE.tax.rates[0] === 5 && AE.tax.registration.label.startsWith('TRN') && AE.states.length === 7, 'UAE: AED, VAT at 5%, TRN, the seven emirates');
 assert(KW.tax.system === 'NONE' && KW.tax.name === 'No applicable tax' && KW.tax.registration === null && KW.currency.code === 'KWD', 'Kuwait: "No applicable tax", no registration field');
-assert(US.tax.supported === false && /not calculated/.test(US.tax.method) && GB.tax.supported === false, 'Countries whose tax is not implemented say so instead of offering it');
+assert(US.tax.supported === false && US.tax.name === 'Tax Configuration Pending' && /does not claim tax compliance/.test(US.tax.method) && GB.tax.status === 'pending', 'Countries whose tax is not implemented say "Tax Configuration Pending" and claim no compliance');
 assert(IN.date_format === 'DD-MMM-YYYY' && US.date_format === 'MM/DD/YYYY' && /^\d{4}-\d{2}-\d{2}$/.test(IN.fy_start), 'date format follows the country; the financial year starts on the creation day');
 assert(cp.profile('ZZ') === null, 'an unknown country is refused');
 
@@ -34,9 +34,9 @@ assert(/list/.test(throws(() => cp.normalize({ ...IN_OK, state: 'Atlantis' }))),
 const ae = cp.normalize({ ...base, city: 'Dubai', state: 'Dubai', country_code: 'AE', tax_reg_no: '100123456700003' });
 assert(ae.tax_system === 'VAT' && ae.tax_reg_no === '100123456700003' && ae.gstin === '' && ae.currency_code === 'AED' && ae.pin_code === '', 'UAE company: VAT, TRN kept in the TRN field, no GSTIN, PIN not needed');
 assert(/TRN/.test(throws(() => cp.normalize({ ...base, state: 'Dubai', country_code: 'AE', tax_reg_no: '123' }))), 'a TRN must be 15 digits');
-assert(/no tax registration/.test(throws(() => cp.normalize({ ...base, city: 'Doha', state: 'Doha', country_code: 'QA', tax_reg_no: '33ABCDE1234F1Z5' }))), 'a tax number is refused where there is no tax');
-const us = cp.normalize({ ...base, city: 'Boston', state: 'Massachusetts', country_code: 'US', tax_enabled: true });
-assert(us.tax_system === 'NONE' && us.currency_code === 'USD', 'an unsupported tax system is never switched on');
+assert(/no tax registration/.test(throws(() => cp.normalize({ ...base, city: 'Doha', country_code: 'QA', tax_reg_no: '33ABCDE1234F1Z5' }))), 'a tax number is refused where there is no tax');
+const us = cp.normalize({ ...base, city: 'Boston', state: 'Massachusetts', pin_code: '02108', country_code: 'US', tax_enabled: true });
+assert(us.tax_system === 'PENDING' && us.currency_code === 'USD', 'an unsupported tax system is never switched on, and is recorded as pending (not as "no tax")');
 assert(cp.normalize({ ...IN_OK, tax_enabled: false }).tax_system === 'NONE', 'the person can switch tax calculation off');
 assert(cp.normalize({ ...IN_OK, currency_symbol: 'Rs.' }).currency_symbol === 'Rs.', 'the currency symbol can be changed before saving');
 
@@ -47,7 +47,7 @@ console.log('\n--- Saved per company, used by the books ---');
   const mk = async (name, details, owner) => (await companies.create({ name, owner_username: owner, owner_password: 'Zq7-long-Pass-2026', ...details }, { username: 'admin' }));
   const a = await mk('India Test Co', { ...IN_OK, company_name: 'India Test Co' }, 'in.owner');
   const b = await mk('Dubai Test LLC', { ...base, city: 'Dubai', state: 'Dubai', country_code: 'AE', tax_reg_no: '100123456700003', company_name: 'Dubai Test LLC' }, 'ae.owner');
-  const c = await mk('Doha Test WLL', { ...base, city: 'Doha', state: 'Doha', country_code: 'QA', company_name: 'Doha Test WLL' }, 'qa.owner');
+  const c = await mk('Doha Test WLL', { ...base, city: 'Doha', country_code: 'QA', company_name: 'Doha Test WLL' }, 'qa.owner');
   const info = (n) => db.withCompany(n, () => db.get('SELECT * FROM company_info LIMIT 1'));
   const gl = (n) => db.withCompany(n, () => db.get("SELECT COUNT(*) c FROM ledgers WHERE name LIKE 'Input %GST%' OR name LIKE 'Output %GST%'"));
   const ia = await info(a.number), ib = await info(b.number), ic = await info(c.number);

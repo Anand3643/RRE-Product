@@ -30,6 +30,30 @@ router.use(admin);
 router.get('/me', wrap((req) => ({ username: req.pa.username, full_name: req.pa.full_name })));
 
 router.get('/overview', wrap(async () => ({ stats: await reg.stats(), recent: (await reg.history()).slice(0, 10), pending: (await reg.listRequests('PENDING_APPROVAL')).length })));
+
+// ---- country tax configuration: versioned by effective date, never rewritten
+const cc = require('../../core/countryConfig'), countryList = require('../../core/countries');
+const bad = (m, st = 422) => Object.assign(new Error(m), { status: st });
+router.get('/country-config', wrap(async () => countryList.list().map((k) => { const t = cc.taxOn(k.code); return { code: k.code, name: k.name, currency: k.currency.code, status: t.status, regime: t.regime || '', source: t.source || 'built-in', effective_from: t.effective_from || null }; })));
+router.get('/country-config/:code', wrap(async (req) => {
+  const code = String(req.params.code).toUpperCase(); if (!countryList.country(code)) throw bad('Unknown country.', 404);
+  const versions = (await reg.listCountryTaxVersions(code)).map((v) => ({ ...v, config: JSON.parse(v.config) }));
+  return { code, today: cc.taxOn(code), rates_today: cc.ratesOn(code), versions };
+}));
+router.put('/country-config/:code', wrap(async (req) => {
+  const code = String(req.params.code).toUpperCase(); if (!countryList.country(code)) throw bad('Unknown country.', 404);
+  const b = req.body || {}, from = String(b.effective_from || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(Date.parse(from))) throw bad('Enter the date from which this version applies (YYYY-MM-DD).');
+  if (['IN', 'AE'].includes(code)) throw bad('India GST and UAE VAT are built into the program; their rates are managed inside each company.', 409);
+  const status = b.status === 'none' ? 'none' : 'pending'; // "implemented" can never be set here: it needs program code
+  const rates = (Array.isArray(b.rates) ? b.rates : []).map((r) => ({ category: String(r.category || '').trim().slice(0, 40), rate: Number(r.rate), effective_from: String(r.effective_from || from), note: String(r.note || '').slice(0, 120) }));
+  for (const r of rates) { if (!r.category || !(r.rate >= 0 && r.rate <= 100) || !/^\d{4}-\d{2}-\d{2}$/.test(r.effective_from)) throw bad('Each rate needs a category, a rate between 0 and 100 and an effective date.'); }
+  if (status === 'none' && rates.length) throw bad('A country with "no applicable tax" cannot have rates.');
+  const config = { status, regime: String(b.regime || '').trim().slice(0, 60), name: String(b.name || (status === 'none' ? 'No applicable tax' : b.regime || 'Local tax')).trim().slice(0, 100), rates, note: String(b.note || '').slice(0, 300), verified: !!b.verified, as_of: from.slice(0, 4) };
+  const id = await reg.addCountryTaxVersion({ country_code: code, effective_from: from, config, note: b.change_note, by: req.pa.username });
+  await cc.reload();
+  return { id, code, config };
+}));
 router.get('/requests', wrap((req) => reg.listRequests(String(req.query.status || '').toUpperCase())));
 router.get('/history', wrap((req) => reg.history(req.query.company)));
 router.get('/companies', wrap(async () => {

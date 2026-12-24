@@ -42,6 +42,8 @@ function open() {
       CREATE TABLE IF NOT EXISTS company_status (company_number TEXT PRIMARY KEY, status TEXT NOT NULL, user_limit INTEGER, reason TEXT, updated_at TEXT NOT NULL, updated_by TEXT);
       CREATE TABLE IF NOT EXISTS approval_history (id INTEGER PRIMARY KEY AUTOINCREMENT, request_id INTEGER, company_number TEXT NOT NULL, action TEXT NOT NULL,
         from_status TEXT, to_status TEXT, by_admin TEXT, note TEXT, at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS country_tax_versions (id INTEGER PRIMARY KEY AUTOINCREMENT, country_code TEXT NOT NULL, effective_from TEXT NOT NULL, config TEXT NOT NULL, note TEXT, created_by TEXT, created_at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS idx_ctv_country ON country_tax_versions(country_code, effective_from);
       CREATE INDEX IF NOT EXISTS idx_requests_status ON company_requests(status);
       CREATE INDEX IF NOT EXISTS idx_history_company ON approval_history(company_number);`);
     return d;
@@ -153,6 +155,17 @@ async function recordRequest({ number, name, user, body = {}, source }) {
   return { request_no: reqNo, number: String(number), status: STATUS.PENDING, requested_users: users };
 }
 
+// ------------------------------------------------------------------------------------------------ country tax rules, versioned by effective date
+// Versions are only ever added: the version in force on a date applies on that date, so earlier documents keep their original rules.
+async function listCountryTaxVersions(code) {
+  return all(`SELECT id, country_code, effective_from, config, note, created_by, created_at FROM country_tax_versions ${code ? 'WHERE country_code = ?' : ''} ORDER BY country_code, effective_from, id`, code ? [code] : []);
+}
+async function addCountryTaxVersion({ country_code, effective_from, config, note, by }) {
+  const r = await run('INSERT INTO country_tax_versions (country_code, effective_from, config, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [String(country_code).toUpperCase(), effective_from, JSON.stringify(config), tidy(note, 300), tidy(by, 60), now()]);
+  return r.lastID;
+}
+
 const STATS_STATUSES = ['PENDING_APPROVAL', 'MORE_INFO', 'APPROVED', 'REJECTED', 'SUSPENDED'];
 async function listRequests(filter) {
   const where = filter && STATS_STATUSES.includes(filter) ? 'WHERE status = ?' : '';
@@ -206,4 +219,4 @@ async function stats() {
   return { total_companies: registered, approved: (by.APPROVED || 0) + Math.max(0, registered - Object.values(by).reduce((a, b) => a + b, 0)), pending: (by.PENDING_APPROVAL || 0) + (by.MORE_INFO || 0), rejected: by.REJECTED || 0, suspended: by.SUSPENDED || 0 };
 }
 
-module.exports = { STATUS, enabled, createAdmin, bootstrapFromEnv, login, adminFromToken, effectiveStatus, describe, recordRequest, listRequests, history, decide, stats, statusOf, forget, open, _close: async () => { try { const d = await dbp; dbp = null; d.close(); } catch (e) { /* closed */ } } };
+module.exports = { listCountryTaxVersions, addCountryTaxVersion, STATUS, enabled, createAdmin, bootstrapFromEnv, login, adminFromToken, effectiveStatus, describe, recordRequest, listRequests, history, decide, stats, statusOf, forget, open, _close: async () => { try { const d = await dbp; dbp = null; d.close(); } catch (e) { /* closed */ } } };

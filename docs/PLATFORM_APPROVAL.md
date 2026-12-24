@@ -57,3 +57,18 @@ Choosing the country fills in, and lets the person review and edit before saving
 * **Every other country** – its tax is shown as *not available in RRE Tally yet*; the company is created without tax calculation (tax is never switched on for an unsupported system).
 Saved per company (`company_info`: country, currency, tax system, registration, business type, city, PIN, date format). Outside India the unused GST ledgers are removed. The server checks everything again.
 Limit: only India GST and UAE VAT calculations exist; tax-off hides the GST/VAT screens but vouchers keep working as plain accounting entries.
+
+## Global country support (central configuration)
+`core/countryConfig.js` holds, for every country (197 on the list), the tax system on file, the registration field, postal-code format, state list (where one exists), number format (lakh grouping, German, French, Swiss, ...), date format and financial-year default. `core/countryProfile.js` turns it into what the company-creation form shows and saves.
+
+**What is and is not built — please read:**
+* Tax *calculation* exists for **India (GST: CGST, SGST, IGST)** and the **UAE (VAT)** only.
+* **Kuwait, Qatar, Hong Kong, Macau, Brunei, Bermuda, Cayman, BVI, Turks & Caicos** are listed explicitly as *No applicable tax*, each with a note to confirm locally.
+* **Every other country is "Tax Configuration Pending".** A country without an entry is pending too, never "no tax". For pending countries the screen says so, tax calculation stays off, nothing claims compliance, and the rates on file (e.g. Saudi Arabia 15%, UK 20/5/0, Germany 19/7, Japan 10/8, Singapore 9%, South Africa 15%, Australia 10%) are shown as *reference only, not verified*. Items such as ZATCA e-invoicing, Making Tax Digital, BAS, SST scope and US/Canada local rates are named as not implemented.
+* The reference rates were entered from general knowledge as of 2026 and **must be checked by a local tax adviser** before anyone relies on them.
+
+**Versioned rules, updated without changing the program:** the platform administrator adds a *version* of a country's tax data with an effective date (`PUT /api/platform-admin/country-config/:code`, history in `GET .../:code`). Versions are only ever added; the version in force on a date applies on that date, so earlier documents keep their rules. An administrator can set a country to *pending* or *none* and record rates; nobody can mark a country *implemented* (that needs program code), and India/UAE are managed inside each company.
+
+**Per company:** country, currency, symbol, tax system (`GST`/`VAT`/`NONE`/`PENDING`), registration, business type, city, PIN/postal code, date format are saved in that company's own database, so the desktop app and the website show the same settings.
+
+**Not done yet (stated plainly):** the number format is stored and shown at creation but not yet applied to every screen and printout; invoices, purchases and reports have no tax calculation outside India and the UAE; per-jurisdiction sales tax (US, Canada), ZATCA e-invoicing and the other national filings are future work.
