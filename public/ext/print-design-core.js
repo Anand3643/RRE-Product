@@ -77,7 +77,7 @@
       [/trial.?balance/, 'trial_balance'], [/balance.?sheet/, 'balance_sheet'], [/profit/, 'profit_loss'], [/day.?book/, 'day_book'],
       [/credit.?note/, 'credit_note'], [/debit.?note/, 'debit_note'], [/(gst|vat|gstr)[^a-z]*(report|return|summary|register|filing)|\/vat\/|\/gst\//, 'gst_reports'],
       [/purchase/, 'purchase'], [/payment/, 'payment'], [/receipt/, 'receipt'], [/contra/, 'contra'], [/journal/, 'journal'],
-      [/quotation|proforma|delivery|sales order|purchase order|challan/, 'quotation'], [/ledger|group summary|outstanding|statement|register|stock/, 'ledger'],
+      [/quotation|quote|proforma|delivery|sales order|purchase order|challan/, 'quotation'], [/ledger|group summary|outstanding|statement|register|stock/, 'ledger'],
       [/tax invoice|invoice|sales|bill of supply|vat invoice/, 'sales'],
     ];
     for (const [re, type] of rules) if (re.test(t)) return type;

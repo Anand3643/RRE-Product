@@ -211,8 +211,31 @@
     setTimeout(() => { const s = $('pd-scope'); if (s) s.focus(); }, 50);
   }
 
+  // ------------------------------------------------------------------ any screen of the application
+  /** The screen that is open (or the open invoice drawer), as a page of its own with the application's styles, buttons left out. */
+  function screenHtml(title) {
+    const vis = (e) => e && e.offsetParent !== null && e.getClientRects().length;
+    const drawer = [...document.querySelectorAll('.drawer')].find(vis);
+    const view = [...document.querySelectorAll('[id^="view-"]')].find((e) => vis(e) && !e.classList.contains('hidden'));
+    const el = drawer || view || document.querySelector('main') || document.body;
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('button, [data-x], input[type=button], .no-print, script, nav').forEach((n) => n.remove());
+    clone.querySelectorAll('input, select, textarea').forEach((n) => { n.setAttribute('value', n.value || ''); if (n.tagName === 'TEXTAREA') n.textContent = n.value; });
+    const head = [...document.head.querySelectorAll('link[rel=stylesheet], style')].map((n) => (n.tagName === 'LINK' ? `<link rel="stylesheet" href="${n.href}">` : n.outerHTML)).join('');
+    return `<!doctype html><html data-theme="light"><head><meta charset="utf-8"><base href="${document.baseURI}"><title>${esc(title)}</title>${head}<style>@page{size:A4;margin:12mm}html,body{background:#fff!important;color:#111!important;margin:0;padding:0}.hidden{display:none!important}#${el.id || '_'}{display:block!important;position:static!important;max-width:none!important;width:auto!important;box-shadow:none!important}</style></head><body>${clone.outerHTML.replace(/ hidden(?=[ >"])/g, '')}</body></html>`;
+  }
+  function printScreen() {
+    const titleEl = document.querySelector('[id^="view-"]:not(.hidden) h2, [id^="view-"]:not(.hidden) h1');
+    const title = (titleEl && titleEl.textContent.trim()) || document.title || 'Screen';
+    open({ docType: 'other', title, getHtml: () => screenHtml(title) });
+  }
+  // every Print of the application's own screens (the Print button, Alt + P, the invoice drawer) goes through the same print window
+  const nativePrint = window.print.bind(window);
+  window.print = function printWithDesign() { try { printScreen(); } catch (e) { nativePrint(); } };
+
   window.RREPrintDesign = {
     open,
+    printScreen,
     /** A document built in the browser: shown with the company's design, ready to print or save as a PDF. */
     print: (o) => open({ docType: o.docType || core.detectType(o.html || '', ''), title: o.title, getHtml: () => o.html }),
     /** The document exactly as the server made it, without the company's design, so the designer can apply it live. */

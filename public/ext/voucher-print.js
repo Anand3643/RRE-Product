@@ -173,7 +173,7 @@
     m.id = 'voucherPrintModal'; m.className = 'modal-backdrop hidden'; m.setAttribute('data-rre-nodirty', ''); m.style.zIndex = '70';
     const btn = 'px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-bold disabled:opacity-40';
     m.innerHTML = `
-      <div class="bg-white rounded-xl shadow-2xl w-full border border-slate-300 overflow-hidden text-xs" style="max-width:1200px">
+      <div class="bg-white rounded-xl shadow-2xl w-full border border-slate-300 text-xs" style="max-width:1200px;max-height:96vh;overflow:auto">
         <div class="bg-[#1f3a52] text-white px-5 py-3 font-bold flex justify-between items-center"><span id="vpr-title">Print voucher</span><button type="button" id="vpr-close" class="text-slate-300 hover:text-white">✕</button></div>
         <div class="p-3 space-y-2">
           <div class="flex flex-wrap items-end gap-2">
@@ -186,6 +186,7 @@
             <label>Paper<select id="vpr-size" class="block border border-slate-300 rounded p-1 bg-white"><option>A4</option><option>A5</option><option>Letter</option><option>Legal</option></select></label>
             <label>Orientation<select id="vpr-orientation" class="block border border-slate-300 rounded p-1 bg-white"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
             <label class="font-bold"><input type="checkbox" id="vpr-narration" checked> Narration</label>
+            <button type="button" id="vpr-design-top" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-bold">Print Customisation (header, footer, logo)</button>
           </div>
           <div class="flex gap-2" style="height:62vh">
             <div id="vpr-editor" class="hidden overflow-auto space-y-1" style="width:360px;flex:none"></div>
@@ -203,6 +204,7 @@
     m.addEventListener('click', (e) => { if (e.target === m) m.classList.add('hidden'); });
     $('vpr-close').onclick = () => m.classList.add('hidden');
     $('vpr-print').onclick = print; $('vpr-pdf').onclick = pdf;
+    $('vpr-design-top').onclick = () => $('vpr-design').onclick();
     $('vpr-design').onclick = () => window.RREPrintDesign.open({ title: state.filename, onSave: preview,
       getHtml: () => window.RREPrintDesign.raw(`${api()}/print/voucher/${state.id}/preview`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options()) }) });
     for (const a of ['save', 'copy', 'rename', 'delete', 'default', 'restore']) $(`vpr-${a}`).onclick = () => templateAction(a);

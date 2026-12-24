@@ -85,9 +85,10 @@ async function openDocumentWindow(path) {
   const base = API_BASE.replace(/\/api$/, '');
   const url = `${base}${path}`;
   const isAttachment = /\/pdf(\?|$)|[?&]format=(pdf|csv)\b/i.test(path);
-  const win = isAttachment ? null : window.open('', '_blank', 'width=1000,height=900');
+  const useDesigner = !isAttachment && !!window.RREPrintDesign; // documents open in the print window, with the company's header / footer / logo
+  const win = isAttachment || useDesigner ? null : window.open('', '_blank', 'width=1000,height=900');
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, useDesigner ? { headers: { 'X-RRE-Print-Raw': '1' } } : undefined);
     if (!res.ok) {
       const msg = await res.json().catch(() => ({})).then(j => j.error || `HTTP ${res.status}`);
       throw new Error(msg);
@@ -100,6 +101,7 @@ async function openDocumentWindow(path) {
       return;
     }
     let html = await res.text();
+    if (useDesigner) { window.RREPrintDesign.print({ html, title: (/<title>([^<]*)/i.exec(html) || [])[1] || 'Document' }); return; }
     // Ensure toolbar PDF links inside preview tabs send the active Bearer session token when auth is enabled
     const hook = `<script>(function(){document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('.toolbar a.primary[href]');if(!a)return;e.preventDefault();var href=a.getAttribute('href'),tok='';try{var s=JSON.parse(localStorage.getItem('tally_user_session')||'null');tok=s&&s.token&&String(s.token).indexOf('rre_')===0?s.token:'';}catch(x){}var h=tok?{Authorization:'Bearer '+tok}:{};fetch(href,{headers:h}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);var ct=String(r.headers.get('Content-Type')||'');if(ct.indexOf('pdf')>=0){return r.blob().then(function(b){var u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download='document.pdf';document.body.appendChild(l);l.click();l.remove();setTimeout(function(){URL.revokeObjectURL(u);},30000);});}return r.text().then(function(t){document.open();document.write(t);document.close();});}).catch(function(err){alert('PDF failed: '+err.message);});});})();<\/script>`;
     html = html.includes('</body>') ? html.replace('</body>', hook + '</body>') : html + hook;

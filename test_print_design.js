@@ -129,12 +129,27 @@ const co = { name: 'Acme Traders', addressHtml: '12 Main Road<br>Chennai', conta
     assert(await ev("document.getElementById('pd-reset').style.display !== 'none'"), 'the document can go back to the company default');
     await ev("RREPrintDesign.print({ docType: 'day_book', title: 'Day Book', html: '<!doctype html><html><head><title>Day Book</title><style>@page{size:A4}</style></head><body><p>Hello</p></body></html>' })");
     assert(await until("document.getElementById('pd-scope').value === 'day_book' && document.getElementById('pd-frame').srcdoc.includes('Hello')"), 'a page built in the browser opens in the same designer, ready to print');
+    if (vid) {
+      await ev(`openVoucherPrint(${vid})`);
+      assert(await until("!!document.getElementById('vpr-design-top') && document.getElementById('vpr-design-top').offsetParent !== null"), 'the voucher print window shows the Print Customisation button');
+      await ev("document.getElementById('vpr-design-top').click()");
+      assert(await until("document.getElementById('pd-scope').value === 'journal' && /Hello|print design|Journal/i.test(document.getElementById('pd-frame').srcdoc)"), 'it opens the designer on that voucher, with the voucher in the preview');
+      await ev("document.getElementById('pd-close').click()");
+    }
     const qd = await api('POST', '/api/quotations', { customer_name: 'Apex Tech', subject: 'PD quote', items: [{ item_name: 'Service', quantity: 1, rate: 1000, gst_rate: 18 }] });
     const qid = qd && qd.data && (qd.data.id || (qd.data.quotation && qd.data.quotation.id));
     if (qid) {
       await ev(`viewQuoteDocument(${qid})`);
       assert(await until("document.getElementById('pd-scope').value === 'quotation' && /PD quote|Apex Tech/.test(document.getElementById('pd-frame').srcdoc)"), 'Preview / Print on a quotation opens the same print window', JSON.stringify(qd).slice(0, 150));
     } else assert(false, 'a quotation could be created', JSON.stringify(qd).slice(0, 200));
+    await ev("document.getElementById('pd-close').click()");
+    await ev("window.print()");
+    assert(await until("document.getElementById('pd-modal').style.display === 'flex' && document.getElementById('pd-scope').value === 'other' && document.getElementById('pd-frame').srcdoc.length > 500"), 'the Print button on any screen opens the same print window');
+    await ev("document.getElementById('pd-close').click()");
+    if (qid) {
+      await ev(`openDocumentWindow('/api/documents/quotation/${qid}')`);
+      assert(await until("document.getElementById('pd-modal').style.display === 'flex' && document.getElementById('pd-scope').value === 'quotation'"), 'documents opened from the report centre and invoices use it too', await ev("document.getElementById('pd-scope').value + ' ' + document.getElementById('pd-modal').style.display + ' ' + (document.getElementById('pd-frame').srcdoc.match(/<title>[^<]*/)||[''])[0]"));
+    }
     assert(!errors.length, 'no script errors on the page', errors.slice(0, 2).join(' | '));
     edge.kill();
   } else console.log('  (Edge not found: screen checks skipped)');
