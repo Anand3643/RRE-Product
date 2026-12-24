@@ -49,7 +49,7 @@ documentsRouter.get('/quotation/:id', async (req, res) => {
   try {
     const q = await loadQuotation(req.params.id);
     if (!q) return res.status(404).send('Quotation not found');
-    sendHtml(res, renderQuotation(q, await getCompany(), { withToolbar: true, pdfHref: `/api/documents/quotation/${q.id}/pdf` }));
+    sendHtml(res, renderQuotation(q, await getCompany(), { withToolbar: req.query.toolbar !== '0', pdfHref: `/api/documents/quotation/${q.id}/pdf` }));
   } catch (err) {
     res.status(500).send(err.message);
   }

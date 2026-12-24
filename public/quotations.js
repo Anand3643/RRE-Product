@@ -116,7 +116,11 @@ async function openDocumentWindow(path) {
   }
 }
 function downloadQuotePdf(id) { openDocumentWindow(`/api/documents/quotation/${id}/pdf`); }
-function viewQuoteDocument(id) { openDocumentWindow(`/api/documents/quotation/${id}`); }
+function viewQuoteDocument(id) {
+  if (!window.RREPrintDesign) return openDocumentWindow(`/api/documents/quotation/${id}`);
+  // the same print window as every other document: preview with the company's header / footer / logo, Print, Save as PDF, Print design
+  window.RREPrintDesign.open({ docType: 'quotation', title: 'Quotation', getHtml: () => window.RREPrintDesign.raw(`${API_BASE}/documents/quotation/${id}?toolbar=0`) });
+}
 function viewInvoiceDocument(voucherId) { if (window.openVoucherPrint) window.openVoucherPrint(voucherId); else openDocumentWindow(`/api/documents/invoice/${voucherId}`); }
 function downloadInvoicePdf(voucherId) { openDocumentWindow(`/api/documents/invoice/${voucherId}/pdf`); }
 // Day Book rows call this; show the Zoho-style printable voucher
