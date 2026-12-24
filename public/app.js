@@ -4399,6 +4399,8 @@ function formatDateDisplay(dStr) {
   if (!dStr) return '';
   // a plain date (YYYY-MM-DD) is that calendar day everywhere (new Date() would read it as UTC and could show the day before)
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dStr));
+  const df = (typeof appState !== 'undefined' && appState.company && appState.company.date_format) || ''; // chosen when the company was created
+  if (m && df && df !== 'DD-MMM-YYYY') return df.replace('DD', m[3]).replace('MM', m[2]).replace('YYYY', m[1]);
   if (m) return `${+m[3]}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1]}-${m[1]}`;
   const d = new Date(dStr);
   if (isNaN(d.getTime())) return dStr;

@@ -93,6 +93,12 @@ router.get('/me', async (req, res) => {
   if (!needUser(req, res)) return;
   try { res.json({ success: true, data: await identity.me(req.user.userId) }); } catch (e) { fail(res, e); }
 });
+router.get('/countries', (req, res) => res.json({ success: true, data: require('../../core/countryProfile').list() }));
+router.get('/country-profile/:code', (req, res) => {
+  const cp = require('../../core/countryProfile'), p = cp.profile(req.params.code);
+  if (!p) return res.status(404).json({ success: false, error: 'Unknown country.' });
+  res.json({ success: true, data: { ...p, business_types: cp.BUSINESS_TYPES, date_formats: cp.DATE_FORMATS } });
+});
 router.post('/my-company', async (req, res) => { if (!needUser(req, res)) return; try { res.json({ success: true, data: await identity.setupMyCompany(req.user, req.body || {}, meta(req)) }); } catch (e) { fail(res, e); } });
 router.put('/me', async (req, res) => { if (!needUser(req, res)) return; try { res.json({ success: true, data: await identity.updateOwnProfile(req.user.userId, req.body || {}) }); } catch (e) { fail(res, e); } });
 // ---- free trial (RRE Tally customers): the customer's own state, the public contact + license activation for the "trial expired" page

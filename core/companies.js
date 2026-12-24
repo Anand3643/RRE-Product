@@ -124,6 +124,9 @@ async function create(body, user) {
   if (db.singleFolderMode) throw bad('Creating companies is unavailable in single-folder mode.', 409);
   if (switching) throw bad('Another company operation is in progress. Try again in a moment.', 409);
   const v = validateNew(body);
+  // the full company-creation screen sends every detail: checked here, before anything is created
+  const details = body && body.address_line1 !== undefined ? require('./countryProfile').normalize({ ...body, company_name: v.name }, { required: true }) : null;
+  if (details) { v.state = details.state || v.state; v.state_code = details.state_code || (details.country_code === 'IN' ? v.state_code : ''); }
   const reg = await registry();
   if (reg.companies.some((c) => c.name.trim().toLowerCase() === v.name.toLowerCase())) throw bad(`A company named "${v.name}" already exists.`, 409);
   const original = db.getCompanyNumber();
@@ -148,6 +151,7 @@ async function create(body, user) {
     await db.run(`UPDATE company_info SET company_number = ?, name = ?, formal_name = ?, financial_year_from = ?, books_beginning_from = ?, gstin = ?, pan = ?, address = ?, state = ?, state_code = ? WHERE id = 1`,
       [number, v.name, v.name, v.fy, v.fy, v.gstin, v.pan, v.address, v.state, v.state_code]);
     if (v.country) await db.run('UPDATE company_info SET country_code = ?, formal_currency_name = ?, currency_symbol = ?', [v.country.code, v.country.currency.code, v.country.currency.symbol]);
+    if (details) await require('./countryProfile').save(details, db);
     // Only this company's own administrator can sign in to it (no demo accounts)
     const login = require('./companyLogin');
     await db.run('DELETE FROM user_logins'); await db.run('DELETE FROM users');

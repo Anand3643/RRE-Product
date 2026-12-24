@@ -109,17 +109,8 @@
         <form class="view" id="v-company" novalidate hidden autocomplete="on">
           <header><h2>Request a new company</h2><p>Fill in the company and the owner's sign-in. The company opens after the RRE administrator approves it.</p></header>
           <div class="msg err" id="m-company" role="alert"></div>
-          <label class="fld"><span>Company name <b style="color:#dc2626">*</b></span><div class="inp"><input id="cq-name" type="text" maxlength="80" autocomplete="organization" placeholder="Company name"></div></label>
-          <div class="grid2">
-            <label class="fld"><span>Country</span><div class="inp"><select id="cq-country"><option value="IN">India</option><option value="AE">United Arab Emirates</option><option value="SA">Saudi Arabia</option><option value="OM">Oman</option><option value="QA">Qatar</option><option value="KW">Kuwait</option><option value="BH">Bahrain</option><option value="GB">United Kingdom</option><option value="US">United States</option></select></div></label>
-            <label class="fld"><span>State / region <b style="color:#dc2626">*</b></span><div class="inp"><input id="cq-state" type="text" maxlength="40" placeholder="State"></div></label>
-          </div>
-          <label class="fld"><span>Address Line 1 <b style="color:#dc2626">*</b></span><div class="inp"><input id="cq-addr1" type="text" maxlength="100" autocomplete="address-line1" placeholder="Building / door no., street"></div></label>
-          <label class="fld"><span>Address Line 2 <b style="color:#dc2626">*</b></span><div class="inp"><input id="cq-addr2" type="text" maxlength="100" autocomplete="address-line2" placeholder="Area, city, PIN code"></div></label>
-          <div class="grid2">
-            <label class="fld"><span>Tax ID <small style="font-weight:500">(GSTIN / TRN, optional)</small></span><div class="inp"><input id="cq-tax" type="text" maxlength="40" autocapitalize="characters"></div></label>
-            <label class="fld"><span>Users needed</span><div class="inp"><input id="cq-users" type="number" min="1" max="500" value="5"></div></label>
-          </div>
+          <div id="cq-form" class="cform">Loading…</div>
+          <label class="fld"><span>Users needed</span><div class="inp"><input id="cq-users" type="number" min="1" max="500" value="5"></div></label>
           <label class="fld"><span>Owner's full name</span><div class="inp"><input id="cq-owner" type="text" maxlength="80" autocomplete="name" placeholder="Full name"></div></label>
           <div class="grid2">
             <label class="fld"><span>E-mail address</span><div class="inp"><input id="cq-email" type="email" autocomplete="email" placeholder="you@company.com"></div></label>
@@ -135,17 +126,8 @@
         <form class="view" id="v-mycompany" novalidate hidden autocomplete="on">
           <header><h2>Create your company</h2><p>This is the first step. Enter your company details to open the application. Fields marked * are required.</p></header>
           <div class="msg err" id="m-mycompany" role="alert"></div>
-          <label class="fld"><span>Company name <b style="color:#dc2626">*</b></span><div class="inp"><input id="mc-name" type="text" maxlength="80" autocomplete="organization" placeholder="Company name"></div></label>
-          <div class="grid2">
-            <label class="fld"><span>Country</span><div class="inp"><select id="mc-country"><option value="IN">India</option><option value="AE">United Arab Emirates</option><option value="SA">Saudi Arabia</option><option value="OM">Oman</option><option value="QA">Qatar</option><option value="KW">Kuwait</option><option value="BH">Bahrain</option><option value="GB">United Kingdom</option><option value="US">United States</option></select></div></label>
-            <label class="fld"><span>State / region <b style="color:#dc2626">*</b></span><div class="inp"><input id="mc-state" type="text" maxlength="40" placeholder="State"></div></label>
-          </div>
-          <label class="fld"><span>Address Line 1 <b style="color:#dc2626">*</b></span><div class="inp"><input id="mc-addr1" type="text" maxlength="100" autocomplete="address-line1" placeholder="Building / door no., street"></div></label>
-          <label class="fld"><span>Address Line 2 <b style="color:#dc2626">*</b></span><div class="inp"><input id="mc-addr2" type="text" maxlength="100" autocomplete="address-line2" placeholder="Area, city, PIN code"></div></label>
-          <div class="grid2">
-            <label class="fld"><span>Tax ID <small style="font-weight:500">(GSTIN / TRN, optional)</small></span><div class="inp"><input id="mc-tax" type="text" maxlength="40" autocapitalize="characters"></div></label>
-            <label class="fld"><span>Users needed</span><div class="inp"><input id="mc-users" type="number" min="1" max="500" value="5"></div></label>
-          </div>
+          <div id="mc-form" class="cform">Loading…</div>
+          <label class="fld"><span>Users needed</span><div class="inp"><input id="mc-users" type="number" min="1" max="500" value="5"></div></label>
           <button class="btn primary" type="submit" id="mc-go"><span>Create company &amp; go in</span><i class="spin" aria-hidden="true"></i></button>
           <a href="#signin" class="lnk center" data-go="signin" id="mc-out">Sign out</a>
         </form>
@@ -254,6 +236,7 @@
       <footer class="foot">© RRE Entries<span id="mail-note"></span></footer>
     </section>
   </main>
+  <script src="ext/company-form.js"></script>
   <script src="login.js"></script>
 </body>
 </html>

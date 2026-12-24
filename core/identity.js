@@ -338,17 +338,6 @@ async function customerLedger(name, email, phone) {
  * address already had an account (that person is told by e-mail).
  */
 
-/** Company address from two mandatory lines (Address Line 1 and 2); the old single "address" still works for callers that only send that. */
-function addressFrom(b, { required = false } = {}) {
-  const t = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
-  let l1 = t(b.address_line1), l2 = t(b.address_line2);
-  if (!l1 && !l2 && b.address) { const parts = String(b.address).split('\n').map(t).filter(Boolean); l1 = parts[0] || ''; l2 = parts.slice(1).join(', '); }
-  if (required) {
-    if (l1.length < 3) throw bad('Enter Address Line 1.', 422, 'ADDRESS_REQUIRED');
-    if (l2.length < 3) throw bad('Enter Address Line 2.', 422, 'ADDRESS_REQUIRED');
-  }
-  return [l1.slice(0, 100), l2.slice(0, 100)].filter(Boolean).join('\n');
-}
 const SETUP_KEY = 'company_setup_pending';
 async function markSetupPending(companyNo, on) {
   const d = require('./db');
@@ -373,13 +362,8 @@ async function signup(b = {}, meta = {}) {
   const pw = String(b.password || '').trim(), weak = checkPassword(pw, { username: email.split('@')[0] }); if (weak) throw bad(weak, 422, 'WEAK_PASSWORD');
   const plan = b.plan === 'license' ? 'license' : b.plan === 'company' ? 'company' : 'trial', licenseKey = String(b.license_key || '').trim(), companyName = String(b.company_name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
   if (plan === 'license' && !licenseKey) throw bad('Enter your license key, or choose the 2-day free trial.', 422, 'LICENSE_REQUIRED');
-  let companyAddress = '';
-  if (plan === 'company') {
-    if (companyName.length < 2) throw bad('Enter the company name.', 422, 'COMPANY_REQUIRED');
-    if (!String(b.country_code || '').trim()) throw bad('Choose the country.', 422, 'COMPANY_REQUIRED');
-    if (!String(b.state || '').trim()) throw bad('Enter the state.', 422, 'COMPANY_REQUIRED');
-    companyAddress = addressFrom(b, { required: true });
-  }
+  let companyDetails = null;
+  if (plan === 'company') companyDetails = require('./countryProfile').normalize({ ...b, company_name: companyName }, { required: true }); // every detail checked before anything is created
   const generic = { success: true, message: 'Almost done: we sent a message to that e-mail address. Open the link in it to activate your account.' };
   const existing = await all('SELECT * FROM users WHERE email = ? COLLATE NOCASE', [email]);
   if (existing.length && noMail) throw bad('An account with this e-mail address already exists. Sign in, or ask the business to help you.', 409);
@@ -404,8 +388,8 @@ async function signup(b = {}, meta = {}) {
   if (plan === 'company') { // a company request: the books exist but stay closed until the RRE administrator approves them
     const reg = require('./platformRegistry'), tid = (v, n) => String(v || '').trim().slice(0, n);
     try {
-      await require('./db').withCompany(companyNo, () => require('./db').run('UPDATE company_info SET country_code = COALESCE(NULLIF(?, \'\'), country_code), state = COALESCE(NULLIF(?, \'\'), state), address = COALESCE(NULLIF(?, \'\'), address), gstin = COALESCE(NULLIF(?, \'\'), gstin)', [tid(b.country_code, 2).toUpperCase(), tid(b.state, 40), companyAddress, tid(b.gstin, 40)]));
-      if (await reg.enabled()) await reg.recordRequest({ number: companyNo, name: companyName, user: { username, email }, body: { ...b, contact_email: b.contact_email || email, contact_phone: b.contact_phone || phone }, source: /Electron/i.test(meta.agent || '') ? 'desktop' : 'website' });
+      await require('./db').withCompany(companyNo, () => require('./countryProfile').save(companyDetails, require('./db')));
+      if (await reg.enabled()) await reg.recordRequest({ number: companyNo, name: companyName, user: { username, email }, body: { ...b, address: companyDetails.address, state: companyDetails.state, gstin: companyDetails.gstin || companyDetails.tax_reg_no, financial_year_from: companyDetails.financial_year_from, base_currency: companyDetails.currency_code, contact_email: b.contact_email || email, contact_phone: b.contact_phone || phone }, source: /Electron/i.test(meta.agent || '') ? 'desktop' : 'website' });
     } catch (e) { await run('DELETE FROM users WHERE id = ?', [r.lastID]); throw e; }
   }
   const created = await get('SELECT * FROM users WHERE id = ?', [r.lastID]);
@@ -426,21 +410,16 @@ async function signup(b = {}, meta = {}) {
 /** Right after registering: the new account fills in its own company (name, country, state, address, tax ID). With approval switched on it also becomes a request. */
 async function setupMyCompany(user, b = {}, meta = {}) {
   const no = user && (user.companyId || user.company_id); if (!no) throw bad('This account has no company of its own to set up.', 409);
-  const t = (v, n) => String(v || '').trim().replace(/\s+/g, ' ').slice(0, n);
-  const name = t(b.company_name, 80); if (name.length < 2) throw bad('Enter the company name.', 422, 'COMPANY_REQUIRED');
-  const country = t(b.country_code, 2).toUpperCase(), state = t(b.state, 40);
-  if (!country) throw bad('Choose the country.', 422, 'COMPANY_REQUIRED');
-  if (!state) throw bad('Enter the state.', 422, 'COMPANY_REQUIRED');
-  const address = addressFrom(b, { required: true });
-  const d = require('./db');
-  await d.withCompany(no, () => d.run("UPDATE company_info SET name = ?, formal_name = ?, country_code = ?, state = ?, address = ?, gstin = COALESCE(NULLIF(?, ''), gstin)", [name, name, country, state, address, t(b.gstin, 40)]));
+  const cp = require('./countryProfile'), d = require('./db');
+  const det = cp.normalize(b, { required: true }); // name, business type, both address lines, city, state, PIN, country, currency, tax
+  await d.withCompany(no, () => cp.save(det, d));
   const reg = require('./platformRegistry'); let request = null;
   if (await reg.enabled()) {
     const cur = await reg.describe(no);
-    if (!cur.request) request = await reg.recordRequest({ number: no, name, user: { username: user.username, email: user.email }, body: { ...b, address, contact_email: b.contact_email || user.email, contact_phone: b.contact_phone || user.phone }, source: /Electron/i.test(meta.agent || '') ? 'desktop' : 'website' });
+    if (!cur.request) request = await reg.recordRequest({ number: no, name: det.name, user: { username: user.username, email: user.email }, body: { ...b, address: det.address, state: det.state, gstin: det.gstin || det.tax_reg_no, financial_year_from: det.financial_year_from, base_currency: det.currency_code, contact_email: b.contact_email || user.email, contact_phone: b.contact_phone || user.phone }, source: /Electron/i.test(meta.agent || '') ? 'desktop' : 'website' });
   }
   await markSetupPending(no, false); // done: the Gateway and everything else open from now on
-  return { company: name, number: String(no), request };
+  return { company: det.name, number: String(no), request, tax_system: det.tax_system, currency: det.currency_code };
 }
 async function verifyEmail(token, meta = {}, claim = null) {
   const t = await tokenRow(token);

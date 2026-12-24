@@ -17,7 +17,8 @@ const { moduleOf } = require('./identity');
 const PUBLIC = [
   ['GET', /^\/api\/auth\/mode\.js\/?$/],
   ['POST', /^\/api\/auth\/(login|register|google|forgot|reset|signup|verify-email|resend-verification)\/?$/],
-  ['GET', /^\/api\/auth\/(config|reset\/validate|trial-contact)\/?$/],
+  ['GET', /^\/api\/auth\/(config|reset\/validate|trial-contact|countries)\/?$/],
+  ['GET', /^\/api\/auth\/country-profile\/[A-Za-z]{2}\/?$/], // company creation: what a country sets up (currency, tax)
   ['POST', /^\/api\/auth\/license\/activate\/?$/], // from the "trial expired" page: proves the account with its password
   ['GET', /^\/api\/auth\/permissions\/?$/],
   ['GET', /^\/api\/auth\/setup-status\/?$/],

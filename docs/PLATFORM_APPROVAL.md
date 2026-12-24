@@ -47,3 +47,13 @@ A newly registered account must create its company before anything else opens: t
 Required: company name, country, state, **Address Line 1** and **Address Line 2** (tax ID optional). There is no skip. After saving, the company opens.
 The mark (`company_setup_pending` in that company's `app_settings`) is only set for new accounts, so existing companies open as before.
 The in-app *Create a new company* form also requires both address lines. Addresses are stored as two lines and printed that way on invoices.
+
+## Company creation: country, currency and tax
+Every company-creation screen (after registering, "Request a new company", and Companies > Create) uses one form (`public/ext/company-form.js`, rules in `core/countryProfile.js`).
+Required: company name, business type, Address Line 1 and 2, city, country, state (a drop-down of all 28 states and 8 union territories for India, the 7 emirates for the UAE), PIN code (India, 6 digits).
+Choosing the country fills in, and lets the person review and edit before saving: currency and symbol, the tax system with its parts, rates and how it is worked out, the tax registration field (GSTIN or TRN, format-checked, the GSTIN must match the state), the financial year start (today) and the date format.
+* **India** – GST with CGST, SGST, IGST. **UAE** – VAT (5%, zero-rated, exempt), TRN.
+* **Kuwait, Qatar, Hong Kong and others without a general business tax** – "No applicable tax"; no tax field.
+* **Every other country** – its tax is shown as *not available in RRE Tally yet*; the company is created without tax calculation (tax is never switched on for an unsupported system).
+Saved per company (`company_info`: country, currency, tax system, registration, business type, city, PIN, date format). Outside India the unused GST ledgers are removed. The server checks everything again.
+Limit: only India GST and UAE VAT calculations exist; tax-off hides the GST/VAT screens but vouchers keep working as plain accounting entries.

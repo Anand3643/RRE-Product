@@ -59,7 +59,7 @@
   // ---------------------------------------------------------------- show / hide password, theme
   document.addEventListener('click', (e) => {
     const eye = e.target.closest('.eye'); if (eye) { const i = $(eye.dataset.eye), on = i.type === 'password'; i.type = on ? 'text' : 'password'; eye.setAttribute('aria-pressed', on ? 'true' : 'false'); eye.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); i.focus(); return; }
-    const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); const t = go.dataset.go; try { history.replaceState(null, '', location.pathname + '#' + t); } catch (x) { /* ignore */ } if (t === 'signin') { pending = null; resetToken = null; } show(t, t === 'signin' ? 'si-id' : t === 'forgot' ? 'fg-email' : null); }
+    const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); const t = go.dataset.go; try { history.replaceState(null, '', location.pathname + '#' + t); } catch (x) { /* ignore */ } if (t === 'signin') { pending = null; resetToken = null; } if (t === 'company') openForm('company', 'cq-form', ''); show(t, t === 'signin' ? 'si-id' : t === 'forgot' ? 'fg-email' : null); }
   });
   $('theme-btn').addEventListener('click', () => { const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', t); store.set('rre_login_theme', t); });
 
@@ -114,19 +114,24 @@
     body.company_name = $('sg-company').value.trim();
     if (body.plan === 'license') { body.license_key = $('sg-key').value.trim(); if (!body.license_key) return err('m-signup', 'Enter your license key, or choose the 2-day free trial.'); }
     busy('sg-go', true);
-    try { const r = await api('POST', '/auth/signup', body); $('sg-pw').value = ''; $('sg-pw2').value = ''; if (r.claim) store.set('rre_signup_claim', r.claim); if (r.activated && r.data) { newAccount = r.data; $('mc-name').value = body.company_name || ''; show('mycompany', 'mc-name'); return; } if (r.activated) { $('si-id').value = body.email; show('verified'); $('v-verified').querySelector('h2').textContent = 'Account created'; $('v-verified').querySelector('p').textContent = 'Your account is ready. Sign in to open your customer dashboard.'; } else { $('signup-sent-text').textContent = r.message; show('signup-sent'); } }
+    try { const r = await api('POST', '/auth/signup', body); $('sg-pw').value = ''; $('sg-pw2').value = ''; if (r.claim) store.set('rre_signup_claim', r.claim); if (r.activated && r.data) { newAccount = r.data; openForm('mycompany', 'mc-form', body.company_name || ''); show('mycompany'); return; } if (r.activated) { $('si-id').value = body.email; show('verified'); $('v-verified').querySelector('h2').textContent = 'Account created'; $('v-verified').querySelector('p').textContent = 'Your account is ready. Sign in to open your customer dashboard.'; } else { $('signup-sent-text').textContent = r.message; show('signup-sent'); } }
     catch (x) { err('m-signup', x.message); }
     finally { busy('sg-go', false); }
   });
   document.querySelectorAll('input[name=sg-plan]').forEach((r) => r.addEventListener('change', () => { const lic = r.value === 'license' && r.checked; if (r.checked) { $('sg-key-w').hidden = !lic; if (lic) $('sg-key').focus(); } }));
+  // the company details come from the shared form (ext/company-form.js): choosing the country sets currency, tax and the rest
+  const forms = {};
+  function openForm(key, boxId, name) {
+    if (!window.RRECompanyForm) return;
+    $(boxId).textContent = 'Loading…';
+    window.RRECompanyForm.mount($(boxId), { name }).then((f) => { forms[key] = f; });
+  }
   $('v-company').addEventListener('submit', async (e) => {
     e.preventDefault(); err('m-company', '');
-    const v = (id) => $(id).value.trim();
-    const body = { plan: 'company', company_name: v('cq-name'), country_code: v('cq-country'), state: v('cq-state'), address_line1: v('cq-addr1'), address_line2: v('cq-addr2'), gstin: v('cq-tax'), requested_users: v('cq-users'), full_name: v('cq-owner'), email: v('cq-email'), phone: v('cq-phone'), password: $('cq-pw').value, confirm: $('cq-pw2').value };
-    if (!body.company_name) return err('m-company', 'Enter the company name.');
-    if (!body.state) return err('m-company', 'Enter the state.');
-    if (!body.address_line1) return err('m-company', 'Enter Address Line 1.');
-    if (!body.address_line2) return err('m-company', 'Enter Address Line 2.');
+    const v = (id) => $(id).value.trim(), f = forms.company;
+    if (!f) return err('m-company', 'The form is still loading. Please wait a moment.');
+    const problem = f.validate(); if (problem) return err('m-company', problem);
+    const body = { ...f.values(), plan: 'company', requested_users: v('cq-users'), full_name: v('cq-owner'), email: v('cq-email'), phone: v('cq-phone'), password: $('cq-pw').value, confirm: $('cq-pw2').value };
     if (!body.full_name || !body.email || !body.phone) return err('m-company', 'Please fill in the owner name, e-mail address and mobile number.');
     if (body.password !== body.confirm) return err('m-company', 'The two passwords are not the same.');
     busy('cq-go', true);
@@ -140,12 +145,9 @@
   });
   $('v-mycompany').addEventListener('submit', async (e) => {
     e.preventDefault(); err('m-mycompany', ''); if (!newAccount) return show('signin', 'si-id');
-    const v = (id) => $(id).value.trim();
-    const body = { company_name: v('mc-name'), country_code: v('mc-country'), state: v('mc-state'), address_line1: v('mc-addr1'), address_line2: v('mc-addr2'), gstin: v('mc-tax'), requested_users: v('mc-users') };
-    if (!body.company_name) return err('m-mycompany', 'Enter the company name.');
-    if (!body.state) return err('m-mycompany', 'Enter the state.');
-    if (!body.address_line1) return err('m-mycompany', 'Enter Address Line 1.');
-    if (!body.address_line2) return err('m-mycompany', 'Enter Address Line 2.');
+    const f = forms.mycompany; if (!f) return err('m-mycompany', 'The form is still loading. Please wait a moment.');
+    const problem = f.validate(); if (problem) return err('m-mycompany', problem);
+    const body = { ...f.values(), requested_users: $('mc-users').value.trim() };
     busy('mc-go', true);
     try { await api('POST', '/auth/my-company', body, newAccount.token); const d = newAccount; newAccount = null; saveSession(d, false); enter(d); }
     catch (x) { err('m-mycompany', x.message); }
@@ -251,7 +253,7 @@
     }
     if (location.hash === '#mycompany') { // signed in but the company is not created yet: this is the only screen open
       const raw = store.get(SESSION);
-      if (raw) { try { newAccount = JSON.parse(raw); $('mc-name').value = ''; show('mycompany', 'mc-name'); return; } catch (e) { store.del(SESSION); } }
+      if (raw) { try { newAccount = JSON.parse(raw); openForm('mycompany', 'mc-form', ''); show('mycompany'); return; } catch (e) { store.del(SESSION); } }
     }
     const token = params.get('reset');
     if (token) {
@@ -287,7 +289,7 @@
     if (cfg.setup_required && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname)) { show('setup', 'su-pw'); return; }
     $('si-guest').classList.toggle('hidden', !cfg.guest_access);
     const h = location.hash.replace('#', '');
-    if (h === 'forgot') show('forgot', 'fg-email'); else if (h === 'signup') show('signup', 'sg-name'); else if (h === 'choose') show('choose'); else if (h === 'company') show('company', 'cq-name'); else show('signin', 'si-id');
+    if (h === 'forgot') show('forgot', 'fg-email'); else if (h === 'signup') show('signup', 'sg-name'); else if (h === 'choose') show('choose'); else if (h === 'company') { openForm('company', 'cq-form', ''); show('company'); } else show('signin', 'si-id');
   }
   start();
 })();

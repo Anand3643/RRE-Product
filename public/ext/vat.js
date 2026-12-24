@@ -207,7 +207,7 @@
     window.openReport = function (name, ...rest) {
       if (name !== 'gst') return report.call(this, name, ...rest);
       if (uae) return open().then(() => tab('report'));
-      return alert('GST returns are for companies in India. Tax reports for this country are not available yet.');
+      return alert(info && info.tax_system === 'NONE' ? 'Tax is switched off for this company (no applicable tax).' : 'GST returns are for companies in India. Tax reports for this country are not available yet.');
     };
   }
 
@@ -216,7 +216,7 @@
     try { c = await call('/vat/settings'); } catch (e) { return; }
     info = c;
     if (c.currency && c.currency !== 'INR') showCurrency(c.currency);
-    if (c.country_code && c.country_code !== 'IN') hideIndianGst(c.applies);
+    if ((c.country_code && c.country_code !== 'IN') || c.tax_system === 'NONE') hideIndianGst(c.applies); // no GST outside India, nor where tax was switched off
     if (!c.applies) return;
     redirect('openVoucherScreen'); redirect('switchVoucherType');
     const after = $('btn-currency') || $('top-company-number');

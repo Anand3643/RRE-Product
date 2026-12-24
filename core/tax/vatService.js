@@ -15,7 +15,7 @@ const fils = (s) => money.parse(s, 2);
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) && !Number.isNaN(Date.parse(d));
 const text = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 
-const company = () => get('SELECT name, address, country_code, formal_currency_name, tax_reg_no FROM company_info ORDER BY id LIMIT 1');
+const company = () => get('SELECT name, address, country_code, formal_currency_name, tax_reg_no, tax_system FROM company_info ORDER BY id LIMIT 1');
 const isUae = async () => ((await company()) || {}).country_code === 'AE';
 async function assertUae() { const c = await company(); if (!c || c.country_code !== 'AE') throw bad('VAT invoices are for companies in the United Arab Emirates.', 409); return c; }
 
@@ -37,7 +37,7 @@ async function addRate({ rate, effective_from }) {
 
 async function settings() {
   const c = await company();
-  return { applies: !!c && c.country_code === 'AE', country_code: (c && c.country_code) || null, currency: (c && c.formal_currency_name) || 'INR', trn: (c && c.tax_reg_no) || '', emirates: EMIRATES };
+  return { applies: !!c && c.country_code === 'AE' && c.tax_system !== 'NONE', tax_system: (c && c.tax_system) || null, country_code: (c && c.country_code) || null, currency: (c && c.formal_currency_name) || 'INR', trn: (c && c.tax_reg_no) || '', emirates: EMIRATES };
 }
 async function setTrn(trn) {
   await assertUae();

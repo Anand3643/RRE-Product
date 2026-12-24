@@ -47,22 +47,22 @@
     } catch (e) { msg(esc(e.message), 'text-red-700'); }
   }
 
+  let form = null; // the shared company-details form (ext/company-form.js)
+  const nameId = () => { const e = $('co-form') && $('co-form').querySelector('[data-f=company_name]'); if (e) e.id = 'co-name'; }; // the menu focuses this field
   async function create() {
     const g = (id) => ($(id) ? $(id).value : '');
     msg('Creating the company…');
     try {
-      const country = window.RRECountry && window.RRECountry.selected($('co-country-box'));
-      if (window.RRECountry && !country) return msg('Choose a country from the list.', 'text-red-700');
-      const payload = { country_code: country ? country.code : undefined, name: g('co-name'), address_line1: g('co-addr1').trim(), address_line2: g('co-addr2').trim(), financial_year_from: g('co-fy') || undefined, state: g('co-state') || undefined, state_code: g('co-state-code') || undefined,
-        gstin: g('co-gstin') || undefined, contact_email: g('co-email') || undefined, contact_phone: g('co-phone') || undefined, requested_users: parseInt(g('co-users'), 10) || undefined };
-      if (g('co-name').trim().length < 2) return msg('Enter the company name.', 'text-red-700');
-      if (!payload.address_line1) return msg('Enter Address Line 1.', 'text-red-700');
-      if (!payload.address_line2) return msg('Enter Address Line 2.', 'text-red-700');
+      if (!form) return msg('The form is still loading. Please wait a moment.', 'text-red-700');
+      const problem = form.validate(); if (problem) return msg(esc(problem), 'text-red-700');
+      const fv = form.values();
+      const payload = { ...fv, name: fv.company_name, gstin: fv.country_code === 'IN' ? fv.tax_reg_no || undefined : undefined, contact_email: g('co-email') || undefined, contact_phone: g('co-phone') || undefined, requested_users: parseInt(g('co-users'), 10) || undefined };
       if (!g('co-user').trim() || !g('co-pass')) return msg('Enter the administrator username and password for the new company.', 'text-red-700');
       if (g('co-pass') !== g('co-pass2')) return msg('The two passwords are not the same.', 'text-red-700');
       Object.assign(payload, { owner_username: g('co-user').trim(), owner_full_name: g('co-fullname') || undefined, owner_password: g('co-pass') });
       const r = await call('', { method: 'POST', body: JSON.stringify(payload) });
-      ['co-name', 'co-addr1', 'co-addr2', 'co-gstin', 'co-email', 'co-phone', 'co-user', 'co-fullname', 'co-pass', 'co-pass2'].forEach((id) => { if ($(id)) $(id).value = ''; });
+      ['co-email', 'co-phone', 'co-user', 'co-fullname', 'co-pass', 'co-pass2'].forEach((id) => { if ($(id)) $(id).value = ''; });
+      form = null; if (window.RRECompanyForm && $('co-form')) window.RRECompanyForm.mount($('co-form'), {}).then((f) => { form = f; }), nameId(); // a clean form for the next company
       if (r.status === 'PENDING_APPROVAL') { // the RRE administrator decides first: nothing to open yet
         msg(`Request ${esc(r.request_no)} sent for "${esc(r.name)}" (No. ${esc(r.number)}). It is waiting for approval by the RRE administrator; you will see its status here and it can be used as soon as it is approved.`, 'text-amber-700');
         render(); return;
@@ -90,16 +90,10 @@
             <div id="co-create-card" class="border border-slate-200 rounded-lg p-3 bg-slate-50 space-y-2">
               <div class="font-bold text-slate-800">Create a new company</div>
               <div class="grid grid-cols-2 gap-2">
-                <input id="co-name" maxlength="80" placeholder="Company name" class="border border-slate-300 rounded p-1.5 bg-white col-span-2">
-                <div class="col-span-2" id="co-country-box"></div>
-                <input id="co-addr1" maxlength="100" placeholder="Address Line 1 *" class="border border-slate-300 rounded p-1.5 bg-white col-span-2">
-                <input id="co-addr2" maxlength="100" placeholder="Address Line 2 *" class="border border-slate-300 rounded p-1.5 bg-white col-span-2">
-                <label class="text-[10px] text-slate-500">Financial year starts<input id="co-fy" type="date" class="w-full border border-slate-300 rounded p-1.5 bg-white"></label>
-                <input id="co-gstin" maxlength="15" placeholder="GSTIN (optional)" class="border border-slate-300 rounded p-1.5 bg-white font-mono self-end">
+                <div class="col-span-2" id="co-form">Loading…</div>
                 <input id="co-email" type="email" maxlength="120" placeholder="Contact e-mail (optional)" class="border border-slate-300 rounded p-1.5 bg-white">
                 <input id="co-phone" maxlength="30" placeholder="Contact phone (optional)" class="border border-slate-300 rounded p-1.5 bg-white">
                 <input id="co-users" type="number" min="1" max="500" value="5" title="How many people will use this company" placeholder="Number of users" class="border border-slate-300 rounded p-1.5 bg-white">
-                <input id="co-state" placeholder="State (default Tamil Nadu)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-state-code" maxlength="2" placeholder="State code (33)" class="border border-slate-300 rounded p-1.5 bg-white">
                 <input id="co-user" maxlength="30" placeholder="Administrator username" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-fullname" maxlength="80" placeholder="Administrator full name" class="border border-slate-300 rounded p-1.5 bg-white">
                 <input id="co-pass" type="password" autocomplete="new-password" maxlength="100" placeholder="Password (10+, letters and numbers)" class="border border-slate-300 rounded p-1.5 bg-white"><input id="co-pass2" type="password" autocomplete="new-password" maxlength="100" placeholder="Confirm password" class="border border-slate-300 rounded p-1.5 bg-white">
               </div>
@@ -113,12 +107,7 @@
       m.addEventListener('click', (e) => { if (e.target === m) m.classList.add('hidden'); });
       $('co-close').addEventListener('click', () => m.classList.add('hidden'));
       $('co-create').addEventListener('click', create);
-      const fy = $('co-fy'); const n = new Date(); fy.value = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; // the period starts on the day the company is created
-      if (window.RRECountry) window.RRECountry.mount($('co-country-box'), (k) => {
-        fy.value = window.RRECountry.fyStart(k);
-        ['co-gstin', 'co-state-code'].forEach((id) => { $(id).classList.toggle('hidden', k.code !== 'IN'); $(id).value = ''; });
-        $('co-state').placeholder = k.code === 'IN' ? 'State (default Tamil Nadu)' : 'State / region (optional)';
-      });
+      form = null; if (window.RRECompanyForm) window.RRECompanyForm.mount($('co-form'), {}).then((f) => { form = f; }), nameId();
     }
     m.classList.remove('hidden'); msg(''); render();
   }

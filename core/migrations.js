@@ -848,6 +848,17 @@ const MIGRATIONS = [
       'CREATE TABLE IF NOT EXISTS voucher_vat (voucher_id INTEGER PRIMARY KEY, party_name TEXT, party_trn TEXT, party_address TEXT, emirate TEXT, supply_type TEXT, inclusive INTEGER, company_trn TEXT, net TEXT, vat TEXT, total TEXT, reverse_vat TEXT, recoverable_vat TEXT)',
       'CREATE TABLE IF NOT EXISTS voucher_vat_lines (voucher_id INTEGER NOT NULL, line_no INTEGER NOT NULL, description TEXT, stock_item_id INTEGER, quantity TEXT, price TEXT, discount_pct TEXT, category TEXT, rate TEXT, net TEXT, vat TEXT, reverse_vat TEXT, recoverable INTEGER, PRIMARY KEY (voucher_id, line_no))'
     ]
+  },
+  {
+    id: '044_company_profile',
+    description: 'Company creation details: business type, city, tax system (GST / VAT / NONE) and date format. Additive only; existing companies keep their behaviour (empty = as before). PostgreSQL: 027_company_profile.sql.',
+    sqliteOnly: true,
+    statements: [
+      'ALTER TABLE company_info ADD COLUMN business_type TEXT',
+      'ALTER TABLE company_info ADD COLUMN city TEXT',
+      'ALTER TABLE company_info ADD COLUMN tax_system TEXT',
+      'ALTER TABLE company_info ADD COLUMN date_format TEXT'
+    ]
   }
 ];
 
