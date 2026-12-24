@@ -100,7 +100,7 @@ const co = { name: 'Acme Traders', addressHtml: '12 Main Road<br>Chennai', conta
     let target = null; for (let i = 0; i < 50 && !target; i++) { try { target = (await getJson(`http://127.0.0.1:${port}/json/list`)).find((t) => t.type === 'page'); } catch (e) { /* starting */ } if (!target) await wait(300); }
     const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r, { once: true }));
     let id = 0; const waiting = new Map(), errors = [];
-    ws.addEventListener('message', (m) => { const j = JSON.parse(m.data); if (j.id && waiting.has(j.id)) { waiting.get(j.id)(j); waiting.delete(j.id); } if (j.method === 'Runtime.exceptionThrown') errors.push(j.params.exceptionDetails.exception?.description || j.params.exceptionDetails.text); });
+    ws.addEventListener('message', (m) => { const j = JSON.parse(m.data); if (j.id && waiting.has(j.id)) { waiting.get(j.id)(j); waiting.delete(j.id); } if (j.method === 'Page.javascriptDialogOpening') ws.send(JSON.stringify({ id: ++id, method: 'Page.handleJavaScriptDialog', params: { accept: true } })); if (j.method === 'Runtime.exceptionThrown') errors.push(j.params.exceptionDetails.exception?.description || j.params.exceptionDetails.text); });
     const cdp = (method, params = {}) => new Promise((r) => { const n = ++id; waiting.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
     const ev = async (e) => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); return r.result?.result?.value; };
     const until = async (e, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(e)) return true; await wait(150); } return false; };
@@ -149,6 +149,25 @@ const co = { name: 'Acme Traders', addressHtml: '12 Main Road<br>Chennai', conta
     if (qid) {
       await ev(`openDocumentWindow('/api/documents/quotation/${qid}')`);
       assert(await until("document.getElementById('pd-modal').style.display === 'flex' && document.getElementById('pd-scope').value === 'quotation'"), 'documents opened from the report centre and invoices use it too', await ev("document.getElementById('pd-scope').value + ' ' + document.getElementById('pd-modal').style.display + ' ' + (document.getElementById('pd-frame').srcdoc.match(/<title>[^<]*/)||[''])[0]"));
+    }
+    const esc = async () => { await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); };
+    await ev("document.getElementById('pd-close').click()");
+    const viewBefore = await ev('appState.currentView');
+    await ev("RREPrintDesign.open({ docType: 'sales' })"); await until("document.getElementById('pd-modal').style.display === 'flex'");
+    await ev("document.querySelector('[data-k=\"header.text\"]').focus()");
+    await esc();
+    assert(await until("document.getElementById('pd-modal').style.display === 'none'", 4000) && (await ev('appState.currentView')) === viewBefore, 'Esc while editing closes the print customisation and stays on the same screen');
+    await ev("RREPrintDesign.open({ docType: 'sales' })"); await until("document.getElementById('pd-modal').style.display === 'flex'");
+    await ev("(() => { const e = document.querySelector('[data-k=\"header.text\"]'); e.focus(); e.value = 'changed'; e.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    await esc();
+    assert(await until("document.getElementById('pd-modal').style.display === 'none'", 4000), 'with unsaved changes Esc asks first, then closes');
+    if (vid) {
+      await ev(`openVoucherPrint(${vid})`); await until("document.getElementById('vpr-design-top') && document.getElementById('vpr-design-top').offsetParent !== null");
+      await ev("document.getElementById('vpr-design-top').click()"); await until("document.getElementById('pd-modal').style.display === 'flex'");
+      await esc();
+      assert(await until("document.getElementById('pd-modal').style.display === 'none'", 4000) && await ev("!document.getElementById('voucherPrintModal').classList.contains('hidden')"), 'opened from a voucher print, Esc goes back to the voucher print window');
+      await esc();
+      assert(await until("document.getElementById('voucherPrintModal').classList.contains('hidden')", 4000), 'and Esc again closes the voucher print window');
     }
     assert(!errors.length, 'no script errors on the page', errors.slice(0, 2).join(' | '));
     edge.kill();

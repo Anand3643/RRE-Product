@@ -14,6 +14,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let server = null;           // { global, docs, company, types, today }
+  let closeFn = null;
   let opts = null, scope = 'global', S = null, base = '', timer = null, dirty = false;
 
   async function call(method, body) {
@@ -170,7 +171,8 @@
       </div></div>`;
     document.body.appendChild(m);
     $('pd-form').innerHTML = formHtml(); bind();
-    const close = () => { if (dirty && !window.confirm('Close without saving the design changes? (The print preview you opened is not affected.)')) return; m.style.display = 'none'; };
+    const close = () => { if (dirty && !window.confirm('Close without saving the design changes? (The print preview you opened is not affected.)')) return; dirty = false; m.style.display = 'none'; };
+    closeFn = close;
     $('pd-x').onclick = $('pd-close').onclick = close;
     m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
     $('pd-scope').onchange = (e) => { if (dirty && !window.confirm('Switch without saving your changes?')) { e.target.value = scope; return; } pickScope(e.target.value); };
@@ -236,6 +238,7 @@
   window.RREPrintDesign = {
     open,
     printScreen,
+    close: () => { if (closeFn) closeFn(); },
     /** A document built in the browser: shown with the company's design, ready to print or save as a PDF. */
     print: (o) => open({ docType: o.docType || core.detectType(o.html || '', ''), title: o.title, getHtml: () => o.html }),
     /** The document exactly as the server made it, without the company's design, so the designer can apply it live. */

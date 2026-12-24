@@ -70,6 +70,7 @@
     ['#rre-gs-drop', () => window.RRESearch && window.RRESearch.closeDrop()], // the results under the search bar: Esc closes them, the page stays
     ['#rre-ac-drop', () => window.RREInvGST && window.RREInvGST.closeDrop()], // GSTIN / state suggestions on an invoice
     ['#rre-exit', (el) => el.remove()], // "Exit?": Esc means No
+    ['#pd-modal', () => window.RREPrintDesign && window.RREPrintDesign.close(), 'own'], // print customisation: Esc closes it (asks first when the design was changed)
     ['.modal-backdrop', closeBackdrop]
   ];
   const LAYER_SEL = LAYERS.map((l) => l[0]).join(', ');
