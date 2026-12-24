@@ -40,7 +40,7 @@ const co = { name: 'Acme Traders', addressHtml: '12 Main Road<br>Chennai', conta
   const st0 = (await api('GET', '/api/print-design')).data;
   assert(st0.types.length === 16 && !!st0.company.name && /12 Main Road/.test(st0.company.addressHtml), 'the settings come with the document types and the company address', JSON.stringify(st0.company));
   const saved = await api('PUT', '/api/print-design', { scope: 'global', settings: { header: { enabled: true, text: 'GLOBAL HEADER', image: PNG, logo: RED }, footer: { enabled: true, text: 'GLOBAL FOOTER', image: PNG }, layout: { pageNumber: 'show' } } });
-  assert(saved.success && saved.data.global.header.image === PNG && saved.data.global.header.logo === RED, 'the design is saved');
+  assert(saved.success && saved.data.images.header === PNG && saved.data.images.logo === RED && saved.data.images.footer === PNG, 'the design is saved');
   const withDesign = await (await fetch(`${base}/api/reports/profit-loss/print?from=2026-04-01&date=2026-12-31`)).text();
   assert(withDesign.includes('GLOBAL HEADER') && withDesign.includes('GLOBAL FOOTER') && withDesign.includes(core.MARK), 'the printed Profit & Loss carries the header and footer');
   const tb = await (await fetch(`${base}/api/reports/trial-balance/export?date=2026-12-31&from=2026-04-01&format=print`)).text();
@@ -125,8 +125,14 @@ const co = { name: 'Acme Traders', addressHtml: '12 Main Road<br>Chennai', conta
     await ev("document.getElementById('pd-save').click()");
     assert(await until("/Design saved/.test(document.getElementById('pd-msg').textContent)"), 'Save keeps the design');
     const s2 = (await api('GET', '/api/print-design')).data;
-    assert(s2.docs.sales && s2.docs.sales.header.text === 'SCREEN HEADER' && s2.docs.sales.footer.image && !s2.global.header.enabled, "it is saved as that document's own design, not the company default");
+    assert(s2.docs.sales && s2.docs.sales.header.text === 'SCREEN HEADER' && s2.images.footer && !s2.global.header.enabled, "it is saved as that document's own design, not the company default");
     assert(await ev("document.getElementById('pd-reset').style.display !== 'none'"), 'the document can go back to the company default');
+    const s3 = (await api('GET', '/api/print-design')).data;
+    assert(s3.images.header && s3.images.logo && s3.images.footer, 'the three pictures are kept once for the whole company');
+    await ev("RREPrintDesign.close()");
+    await ev("RREPrintDesign.open({ docType: 'payment' })"); await until("document.getElementById('pd-scope').value === 'payment'");
+    assert(await ev("['header', 'logo', 'footer'].every((k) => !!document.querySelector('#pd-th-' + k + ' img'))"), 'uploaded on one document, the pictures are already there on every other document');
+    await ev("RREPrintDesign.close()");
     await ev("RREPrintDesign.print({ docType: 'day_book', title: 'Day Book', html: '<!doctype html><html><head><title>Day Book</title><style>@page{size:A4}</style></head><body><p>Hello</p></body></html>' })");
     assert(await until("document.getElementById('pd-scope').value === 'day_book' && document.getElementById('pd-frame').srcdoc.includes('Hello')"), 'a page built in the browser opens in the same designer, ready to print');
     if (vid) {

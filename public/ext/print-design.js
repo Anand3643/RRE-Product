@@ -23,7 +23,7 @@
     if (!j.success) throw new Error(j.error || 'Request failed');
     return j.data;
   }
-  const settingsFor = (sc) => core.sanitize(sc === 'global' ? server.global : (server.docs[sc] || server.global));
+  const settingsFor = (sc) => core.withPictures(core.sanitize(sc === 'global' ? server.global : (server.docs[sc] || server.global)), server.images || core.pictures(server));
   const say = (t, bad) => { const el = $('pd-msg'); if (el) { el.textContent = t || ''; el.style.color = bad ? '#b91c1c' : '#475569'; } };
 
   // ------------------------------------------------------------------ pictures
@@ -62,7 +62,7 @@
   const sel = (path, label, list) => `<label style="display:block">${label}<select data-k="${path}" style="${I}">${list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
   const text = (path, label, rows, max) => `<label style="display:block">${label}<textarea data-k="${path}" rows="${rows}" maxlength="${max}" style="${I};resize:vertical"></textarea></label>`;
   const ALIGN = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
-  const picture = (id, label, hint) => `<div style="border:1px dashed #94a3b8;border-radius:8px;padding:6px;margin:6px 0"><b>${label}</b><div style="color:#64748b">${hint}</div>
+  const picture = (id, label, hint, show) => `<div style="border:1px dashed #94a3b8;border-radius:8px;padding:6px;margin:6px 0"><b>${label}</b><div style="color:#64748b">${hint} Uploaded once, it is used on every document until you change it.</div>${chk(show, 'Show it on this design')}
     <div style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="file" id="pd-up-${id}" accept="image/png,image/jpeg,image/gif,image/webp" style="flex:1;min-width:0">
     <button type="button" data-rm="${id}" style="border:1px solid #cbd5e1;border-radius:6px;padding:2px 8px;background:#f8fafc">Remove</button></div>
     <div id="pd-th-${id}" style="margin-top:4px;min-height:14px;color:#64748b">No picture</div></div>`;
@@ -71,16 +71,16 @@
 
   function formHtml() {
     return section('Header', chk('header.enabled', '<b>Show a header</b> on every page')
-      + picture('header', 'Header image', 'A banner across the top (letterhead). Separate from the logo.')
+      + picture('header', 'Header image', 'A banner across the top (letterhead). Separate from the logo.', 'header.imageOn')
       + grid(num('header.imageWidth', 'Image width', 10, 100, '% of the page'), num('header.imageHeight', 'Image height', 5, 80, 'mm'))
       + sel('header.imageAlign', 'Image position', ALIGN)
-      + picture('logo', 'Company logo', 'A small logo beside the header text. Separate from the header image.')
+      + picture('logo', 'Company logo', 'A small logo beside the header text. Separate from the header image.', 'header.logoOn')
       + grid(num('header.logoHeight', 'Logo height', 6, 50, 'mm'), sel('header.logoAlign', 'Logo position', ALIGN))
       + chk('header.showCompanyName', 'Company name') + text('header.text', 'Header text', 2, 600)
       + grid(num('header.textSize', 'Text size', 7, 28, 'pt'), sel('header.textAlign', 'Text alignment', ALIGN))
       + chk('header.showAddress', 'Address and contact details') + chk('header.line', 'Line under the header'), true)
       + section('Footer', chk('footer.enabled', '<b>Show a footer</b> on every page')
-        + picture('footer', 'Footer image', 'A picture along the bottom (seal, bank strip, banner). Separate from the header image and the logo.')
+        + picture('footer', 'Footer image', 'A picture along the bottom (seal, bank strip, banner). Separate from the header image and the logo.', 'footer.imageOn')
         + grid(num('footer.imageWidth', 'Image width', 10, 100, '% of the page'), num('footer.imageHeight', 'Image height', 5, 60, 'mm'))
         + sel('footer.imageAlign', 'Image position', ALIGN) + text('footer.text', 'Footer text', 2, 600)
         + grid(num('footer.textSize', 'Text size', 6, 20, 'pt'), sel('footer.textAlign', 'Text alignment', ALIGN))
@@ -125,7 +125,7 @@
     for (const [id, path] of [['header', 'header.image'], ['logo', 'header.logo'], ['footer', 'footer.image']]) {
       $(`pd-up-${id}`).addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0]; if (!file) return;
-        try { put(path, await readImage(file)); dirty = true; fillForm(); render(); say('Picture added. Save to keep it.'); } catch (err) { say(err.message, true); }
+        try { put(path, await readImage(file)); dirty = true; fillForm(); render(); say('Picture added. Save to keep it: it is then used on every document.'); } catch (err) { say(err.message, true); }
         e.target.value = '';
       });
     }
@@ -180,7 +180,7 @@
       try { server = await call('PUT', { scope, settings: null }); pickScope(scope); say('This document now uses the company default.'); if (opts.onSave) opts.onSave(); } catch (e) { say(e.message, true); }
     };
     $('pd-save').onclick = async () => {
-      try { server = await call('PUT', { scope, settings: S }); const sc = scope; pickScope(sc); say('Design saved for this company.'); if (opts.onSave) opts.onSave(); } catch (e) { say(e.message, true); }
+      try { server = await call('PUT', { scope, settings: S, images: { header: S.header.image, logo: S.header.logo, footer: S.footer.image } }); const sc = scope; pickScope(sc); say('Design saved for this company.'); if (opts.onSave) opts.onSave(); } catch (e) { say(e.message, true); }
     };
     $('pd-print').onclick = () => { try { const w = $('pd-frame').contentWindow; w.focus(); w.print(); } catch (e) { say('Could not open the print dialog.', true); } };
     $('pd-pdf').onclick = async () => {

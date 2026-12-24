@@ -17,9 +17,11 @@ async function readAll() {
   await db.run('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)');
   const r = await db.get('SELECT value FROM app_settings WHERE key = ?', [KEY]);
   let raw = {}; try { raw = r ? JSON.parse(r.value) : {}; } catch (e) { console.warn(`[Print design] The saved print design could not be read: ${e.message}`); }
+  const images = core.pictures(raw); // older saves kept the pictures inside the company default
+  const bare = (s) => { const c = core.sanitize(s); c.header.image = ''; c.header.logo = ''; c.footer.image = ''; return c; };
   const docs = {};
-  for (const [t] of core.DOC_TYPES) if (raw.docs && raw.docs[t]) docs[t] = core.sanitize(raw.docs[t]);
-  return { global: core.sanitize(raw.global), docs };
+  for (const [t] of core.DOC_TYPES) if (raw.docs && raw.docs[t]) docs[t] = bare(raw.docs[t]);
+  return { global: bare(raw.global), docs, images };
 }
 
 async function companyContext() {
@@ -59,15 +61,19 @@ async function apply(html, urlPath, docType) {
 
 async function state() {
   const { all, company } = await load();
-  return { global: all.global, docs: all.docs, company, types: core.DOC_TYPES, today: today() };
+  return { global: all.global, docs: all.docs, images: all.images, company, types: core.DOC_TYPES, today: today() };
 }
 
 async function save(body) {
   body = body || {};
   const cur = await readAll();
-  if (body.scope === 'global') cur.global = core.sanitize(body.settings);
+  // the pictures belong to the company, not to one design: uploaded (or removed) once, the same on every document
+  const given = body.images || (body.settings ? { header: body.settings.header && body.settings.header.image, logo: body.settings.header && body.settings.header.logo, footer: body.settings.footer && body.settings.footer.image } : null);
+  if (given) for (const k of ['header', 'logo', 'footer']) if (given[k] !== undefined) cur.images[k] = core.pictures({ images: { [k]: given[k] || '' } })[k];
+  const strip = (s) => { const c = core.sanitize(s); c.header.image = ''; c.header.logo = ''; c.footer.image = ''; return c; };
+  if (body.scope === 'global') cur.global = strip(body.settings);
   else if (core.DOC_TYPES.some((t) => t[0] === body.scope)) {
-    if (body.settings === null) delete cur.docs[body.scope]; else cur.docs[body.scope] = core.sanitize(body.settings);
+    if (body.settings === null) delete cur.docs[body.scope]; else cur.docs[body.scope] = strip(body.settings);
   } else throw bad('Choose the company default or one of the documents.');
   const text = JSON.stringify(cur);
   if (text.length > 9000000) throw bad('The pictures are too large. Use smaller images.');

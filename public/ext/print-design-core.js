@@ -63,10 +63,18 @@
   }
 
   /** all = { global, docs: { type: settings } }. A document's own settings (when saved) replace the company default completely. */
+  /** The company's three pictures: uploaded once, used by every document (each design only chooses whether to show them). */
+  function pictures(all) {
+    all = all || {};
+    const p = all.images || {}, g = (all.global && all.global.header) || {}, gf = (all.global && all.global.footer) || {};
+    return { header: img(p.header != null ? p.header : g.image), logo: img(p.logo != null ? p.logo : g.logo), footer: img(p.footer != null ? p.footer : gf.image) };
+  }
+  function withPictures(s, pics) { s.header.image = pics.header; s.header.logo = pics.logo; s.footer.image = pics.footer; return s; }
+
   function effective(all, docType) {
     all = all || {};
     const own = all.docs && docType && all.docs[docType];
-    return sanitize(own || all.global || {});
+    return withPictures(sanitize(own || all.global || {}), pictures(all));
   }
 
   function detectType(html, path) {
@@ -191,6 +199,6 @@ table.rre-wrap > thead { display: table-header-group; } table.rre-wrap > tfoot {
     return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title || 'Sample')}</title><style>@page{size:A4;margin:12mm}body{font:12px Arial,sans-serif;margin:0}table{width:100%;border-collapse:collapse}td,th{border:1px solid #bbb;padding:5px 8px}h2{margin:0 0 8px}</style></head><body><h2>${esc(title || 'Sample document')}</h2><table><thead><tr><th>#</th><th>Particulars</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
   }
 
-  const api = { DOC_TYPES, PAGE_MM, MARK, MAX_IMAGE, defaults, sanitize, effective, detectType, decorate, sampleDocument, active };
+  const api = { pictures, withPictures, DOC_TYPES, PAGE_MM, MARK, MAX_IMAGE, defaults, sanitize, effective, detectType, decorate, sampleDocument, active };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RREPrintDesignCore = api;
 })(typeof self !== 'undefined' ? self : this);
