@@ -87,8 +87,7 @@ function validateNew(b) {
   if (b.address_line1 !== undefined || b.address_line2 !== undefined) {
     const l1 = tl(b.address_line1), l2 = tl(b.address_line2);
     if (l1.length < 3) throw bad('Enter Address Line 1.', 422);
-    if (l2.length < 3) throw bad('Enter Address Line 2.', 422);
-    address = `${l1.slice(0, 100)}\n${l2.slice(0, 100)}`;
+    address = [l1.slice(0, 100), l2.slice(0, 100)].filter(Boolean).join('\n');
   }
   return { name, username, password, country, fy, gstin, pan: String(b.pan || '').trim().toUpperCase().slice(0, 10), state: String(b.state || (india ? 'Tamil Nadu' : '')).slice(0, 40),
     state_code: String(india ? b.state_code || '33' : '').slice(0, 2), full_name: String(b.owner_full_name || username).trim().slice(0, 80), address };

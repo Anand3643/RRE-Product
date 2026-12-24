@@ -859,6 +859,21 @@ const MIGRATIONS = [
       'ALTER TABLE company_info ADD COLUMN tax_system TEXT',
       'ALTER TABLE company_info ADD COLUMN date_format TEXT'
     ]
+  },
+  {
+    id: '045_company_contact_address',
+    description: 'Company creation: business e-mail, phone, website, registration number and the address parts (building, street, area, registered office). Additive only. PostgreSQL: 028_company_contact_address.sql.',
+    sqliteOnly: true,
+    statements: [
+      'ALTER TABLE company_info ADD COLUMN business_email TEXT',
+      'ALTER TABLE company_info ADD COLUMN business_phone TEXT',
+      'ALTER TABLE company_info ADD COLUMN website TEXT',
+      'ALTER TABLE company_info ADD COLUMN business_reg_no TEXT',
+      'ALTER TABLE company_info ADD COLUMN building_no TEXT',
+      'ALTER TABLE company_info ADD COLUMN street TEXT',
+      'ALTER TABLE company_info ADD COLUMN area TEXT',
+      'ALTER TABLE company_info ADD COLUMN registered_office TEXT'
+    ]
   }
 ];
 

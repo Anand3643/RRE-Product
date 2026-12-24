@@ -55,10 +55,12 @@
     try {
       if (!form) return msg('The form is still loading. Please wait a moment.', 'text-red-700');
       const problem = form.validate(); if (problem) return msg(esc(problem), 'text-red-700');
-      const fv = form.values();
-      const payload = { ...fv, name: fv.company_name, gstin: fv.country_code === 'IN' ? fv.tax_reg_no || undefined : undefined, contact_email: g('co-email') || undefined, contact_phone: g('co-phone') || undefined, requested_users: parseInt(g('co-users'), 10) || undefined };
       if (!g('co-user').trim() || !g('co-pass')) return msg('Enter the administrator username and password for the new company.', 'text-red-700');
       if (g('co-pass') !== g('co-pass2')) return msg('The two passwords are not the same.', 'text-red-700');
+      if (!(await form.review())) return msg('');
+      msg('Creating the company…');
+      const fv = form.values();
+      const payload = { ...fv, name: fv.company_name, gstin: fv.country_code === 'IN' ? fv.tax_reg_no || undefined : undefined, contact_email: g('co-email') || undefined, contact_phone: g('co-phone') || undefined, requested_users: parseInt(g('co-users'), 10) || undefined };
       Object.assign(payload, { owner_username: g('co-user').trim(), owner_full_name: g('co-fullname') || undefined, owner_password: g('co-pass') });
       const r = await call('', { method: 'POST', body: JSON.stringify(payload) });
       ['co-email', 'co-phone', 'co-user', 'co-fullname', 'co-pass', 'co-pass2'].forEach((id) => { if ($(id)) $(id).value = ''; });

@@ -24,7 +24,7 @@ console.log('\n--- Checking what is typed ---');
 const IN_OK = { ...base, state: 'Tamil Nadu', pin_code: '600040', country_code: 'IN', gstin: '33ABCDE1234F1Z5' };
 const d = cp.normalize(IN_OK);
 assert(d.state_code === '33' && d.tax_system === 'GST' && d.currency_code === 'INR' && d.gstin === '33ABCDE1234F1Z5' && d.address === '12 Main Road\nAnna Nagar', 'a complete Indian company is accepted and the state code is worked out');
-for (const [k, msg] of [['company_name', /company name/i], ['business_type', /business type/i], ['address_line1', /Address Line 1/], ['address_line2', /Address Line 2/], ['city', /city/i], ['state', /state/i], ['pin_code', /PIN/]]) {
+for (const [k, msg] of [['company_name', /company name/i], ['business_type', /business type/i], ['address_line1', /Address Line 1/], ['city', /city/i], ['state', /state/i], ['pin_code', /PIN/]]) {
   assert(msg.test(throws(() => cp.normalize({ ...IN_OK, [k]: '' }))), `missing ${k} is refused`);
 }
 assert(/PIN/.test(throws(() => cp.normalize({ ...IN_OK, pin_code: '12345' }))) && /PIN/.test(throws(() => cp.normalize({ ...IN_OK, pin_code: '012345' }))), 'a PIN code must be 6 digits and not start with 0');
@@ -37,6 +37,7 @@ assert(/TRN/.test(throws(() => cp.normalize({ ...base, state: 'Dubai', country_c
 assert(/no tax registration/.test(throws(() => cp.normalize({ ...base, city: 'Doha', country_code: 'QA', tax_reg_no: '33ABCDE1234F1Z5' }))), 'a tax number is refused where there is no tax');
 const us = cp.normalize({ ...base, city: 'Boston', state: 'Massachusetts', pin_code: '02108', country_code: 'US', tax_enabled: true });
 assert(us.tax_system === 'PENDING' && us.currency_code === 'USD', 'an unsupported tax system is never switched on, and is recorded as pending (not as "no tax")');
+assert(cp.normalize({ ...IN_OK, address_line2: '' }).address === '12 Main Road', 'Address Line 2 is optional');
 assert(cp.normalize({ ...IN_OK, tax_enabled: false }).tax_system === 'NONE', 'the person can switch tax calculation off');
 assert(cp.normalize({ ...IN_OK, currency_symbol: 'Rs.' }).currency_symbol === 'Rs.', 'the currency symbol can be changed before saving');
 

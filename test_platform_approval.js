@@ -172,8 +172,8 @@ async function main() {
   assert((await req('GET', '/api/company-status', { token: sTok })).json.data.status === 'APPROVED', 'After approval the company opens');
 
   console.log('\n--- 12. Create company is the mandatory first step for a new account ---');
-  const noAddr = await req('POST', '/api/auth/signup', { body: { plan: 'company', company_name: 'No Address Co', country_code: 'AE', state: 'Dubai', city: 'Dubai', business_type: 'Partnership', address_line1: 'Only one line', full_name: 'Nina Noaddr', email: 'nina@signup.test', phone: '+971500000009', password: 'Rt#Strong-2026w', confirm: 'Rt#Strong-2026w' } });
-  assert(noAddr.status === 422 && /Address Line 2/.test(noAddr.raw), 'A company request without Address Line 2 is refused', noAddr.raw);
+  const noAddr = await req('POST', '/api/auth/signup', { body: { plan: 'company', company_name: 'No Address Co', country_code: 'AE', state: 'Dubai', city: 'Dubai', business_type: 'Partnership', address_line1: '', full_name: 'Nina Noaddr', email: 'nina@signup.test', phone: '+971500000009', password: 'Rt#Strong-2026w', confirm: 'Rt#Strong-2026w' } });
+  assert(noAddr.status === 422 && /Address Line 1/.test(noAddr.raw), 'A company request without Address Line 1 is refused', noAddr.raw);
   assert(!(await db.get("SELECT 1 FROM users WHERE email = 'nina@signup.test'")), 'and leaves nothing behind');
   const cust = await req('POST', '/api/auth/signup', { body: { plan: 'trial', full_name: 'Cy Customer', email: 'cy@signup.test', phone: '+971500000010', password: 'Yh#Strong-2026w', confirm: 'Yh#Strong-2026w' } });
   const cTok = cust.json.data && (cust.json.data.token || (cust.json.data.session && cust.json.data.session.token));
@@ -185,8 +185,8 @@ async function main() {
     assert(r2.status === 403 && r2.json && r2.json.code === 'COMPANY_SETUP_REQUIRED', `${p} stays closed until the company is created`, r2.raw);
   }
   assert((await req('GET', '/api/vouchers?limit=1', { token: owner })).status === 200, 'An existing company opens normally, no company creation asked');
-  const bad1 = await req('POST', '/api/auth/my-company', { token: cTok, body: { company_name: 'Cy Stores', country_code: 'AE', state: 'Dubai', city: 'Dubai', business_type: 'Partnership', address_line1: 'Line one only' } });
-  assert(bad1.status === 422 && /Address Line 2/.test(bad1.raw), 'Saving without Address Line 2 is refused', bad1.raw);
+  const bad1 = await req('POST', '/api/auth/my-company', { token: cTok, body: { company_name: 'Cy Stores', country_code: 'AE', state: 'Dubai', city: 'Dubai', business_type: 'Partnership', address_line1: '' } });
+  assert(bad1.status === 422 && /Address Line 1/.test(bad1.raw), 'Saving without Address Line 1 is refused', bad1.raw);
   const bad2 = await req('POST', '/api/auth/my-company', { token: cTok, body: { company_name: 'Cy Stores', country_code: 'AE', city: 'Dubai', business_type: 'Partnership', address_line1: 'Line one', address_line2: 'Line two' } });
   assert(bad2.status === 422, 'Saving without the state is refused', bad2.raw);
   assert((await req('GET', '/api/company-status', { token: cTok })).json.data.setup_required === true, 'Still closed after the refused attempts');

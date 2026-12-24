@@ -48,12 +48,12 @@ const getJson = (url) => new Promise((res, rej) => http.get(url, (r) => { let b 
   assert(await ev("document.getElementById('btn-currency').textContent === '¤ Currencies' && document.getElementById('top-company-number').textContent === '(No: 100000)'"), 'the top bar shows the company number once and the Currencies button');
   console.log('\n--- A company in another country ---');
   await click('#btn-companies');
-  assert(await until("!!document.querySelector('#co-form [data-f=country_code] option[value=US]')"), 'the Companies window has the country box');
+  assert(await until("!!document.querySelector('#co-form datalist option')"), 'the Companies window has the country box');
   await type('#co-name', 'Boston Test LLC'); await type('[data-f=country_code]', 'US'); await until("/Sales tax/.test(document.getElementById('co-form').textContent)"); await type('[data-f=business_type]', 'Partnership'); await type('[data-f=address_line1]', 'Office 1, Main Street'); await type('[data-f=address_line2]', 'City Centre'); await type('[data-f=city]', 'Boston'); await type('[data-f=state]', 'Massachusetts'); await type('[data-f=pin_code]', '02108');
   assert(/USD/.test(await ev("document.querySelector('[data-f=currency_name]').value")) && /Tax Configuration Pending/.test(await text('#co-form')) && (await ev("document.querySelector('[data-f=date_format]').value")) === 'MM/DD/YYYY', 'USD, an honest "tax not available" note and the US date format are filled in');
   await shot('2-company');
   for (const [sel, v] of [['#co-user', 'boston.owner'], ['#co-pass', 'Screen#Pass2026x'], ['#co-pass2', 'Screen#Pass2026x']]) await type(sel, v);
-  await click('#co-create');
+  await click('#co-create'); await until("document.querySelector('#co-form [data-f=review]').style.display !== 'none'"); await click('#co-form [data-f=ok]');
   assert(await until("document.getElementById('co-msg').textContent.includes('Created')"), 'the US company is created');
   await click('#co-close');
 

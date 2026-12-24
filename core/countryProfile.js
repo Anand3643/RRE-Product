@@ -94,12 +94,13 @@ function normalize(b = {}, { required = true } = {}) {
   if (!p) throw bad('Choose a country from the list.');
   const name = t(b.company_name != null ? b.company_name : b.name, 80);
   const l1 = t(b.address_line1, 100), l2 = t(b.address_line2, 100), city = t(b.city, 60), pin = t(b.pin_code, 12).toUpperCase();
+  const building = t(b.building_no, 40), street = t(b.street, 80), area = t(b.area, 80), regOffice = String(b.registered_office == null ? '' : b.registered_office).replace(/[ \t]+/g, ' ').trim().slice(0, 250);
+  const email = t(b.business_email, 120).toLowerCase(), phone = t(b.business_phone, 30), website = t(b.website, 120), regNo = t(b.business_reg_no, 30);
   let state = t(b.state, 60), stateCode = '';
   if (required) {
     if (name.length < 2) throw bad('Enter the company name.');
     if (!t(b.business_type, 60)) throw bad('Choose the business type.');
     if (l1.length < 3) throw bad('Enter Address Line 1.');
-    if (l2.length < 3) throw bad('Enter Address Line 2.');
     if (city.length < 2) throw bad('Enter the city.');
     if (!state && p.states) throw bad(`Choose the ${p.state_label.toLowerCase()}.`);
     if (p.postal.required && !pin) throw bad(`Enter the ${p.postal.label}.`);
@@ -110,6 +111,10 @@ function normalize(b = {}, { required = true } = {}) {
     state = s.name; stateCode = s.code;
   }
   if (p.code !== 'IN' && p.states && state) { const hit = p.states.find((x) => x.name.toLowerCase() === state.toLowerCase()); if (!hit) throw bad(`Choose the ${p.state_label.toLowerCase()} from the list.`); state = hit.name; }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Enter a valid business e-mail address.');
+  if (phone && !/^\+?[0-9][0-9 ()-]{5,18}[0-9]$/.test(phone)) throw bad('Enter a valid contact number (digits, optionally with + and a country code).');
+  if (website && !/^(https?:\/\/)?[^\s./]+(\.[^\s./]+)+(\/\S*)?$/i.test(website)) throw bad('Enter a valid website address, or leave it empty.');
+  if (regNo && !/^[A-Za-z0-9 ./-]{3,30}$/.test(regNo)) throw bad('The business registration number may contain letters, digits, spaces and - . / only.');
   if (pin && !new RegExp(p.postal.pattern).test(pin)) throw bad(`${p.postal.label} is not valid${p.postal.help ? ' (' + p.postal.help + ')' : ''}.`);
   // tax registration: only for the supported systems, checked against that country's format
   const reg = t(b.tax_reg_no || b.gstin, 20).toUpperCase().replace(/\s/g, '');
@@ -128,7 +133,8 @@ function normalize(b = {}, { required = true } = {}) {
   // tax switched off by the person, or not available for the country
   const taxSystem = p.tax.status === 'pending' ? 'PENDING' : p.tax.status === 'none' ? 'NONE' : b.tax_enabled === false || b.tax_enabled === 'false' || b.tax_enabled === '0' ? 'NONE' : p.tax.system;
   return {
-    name, business_type: t(b.business_type, 60), address: [l1, l2].filter(Boolean).join('\n'), city, state, state_code: stateCode, pin_code: pin,
+    name, business_type: t(b.business_type, 60), address: [l1, l2, [building, street].filter(Boolean).join(' '), area].filter(Boolean).join('\n'),
+    business_email: email, business_phone: phone, website, business_reg_no: regNo, building_no: building, street, area, registered_office: regOffice, city, state, state_code: stateCode, pin_code: pin,
     country_code: p.code, currency_code: p.currency.code, currency_symbol: symbol, gstin, pan: t(b.pan, 10).toUpperCase(), tax_reg_no: taxRegNo,
     tax_system: taxSystem, financial_year_from: fy, date_format: dateFormat
   };
@@ -137,9 +143,11 @@ function normalize(b = {}, { required = true } = {}) {
 /** Writes normalized details into the company_info of the company in the current database context. */
 async function save(d, db) {
   await db.run(`UPDATE company_info SET name = ?, formal_name = ?, business_type = ?, address = ?, city = ?, state = ?, state_code = COALESCE(NULLIF(?, ''), state_code), pin_code = ?,
-    country_code = ?, formal_currency_name = ?, currency_symbol = ?, gstin = ?, pan = COALESCE(NULLIF(?, ''), pan), tax_reg_no = ?, tax_system = ?, financial_year_from = ?, books_beginning_from = ?, date_format = ?
+    country_code = ?, formal_currency_name = ?, currency_symbol = ?, gstin = ?, pan = COALESCE(NULLIF(?, ''), pan), tax_reg_no = ?, tax_system = ?, financial_year_from = ?, books_beginning_from = ?, date_format = ?,
+    business_email = ?, business_phone = ?, website = ?, business_reg_no = ?, building_no = ?, street = ?, area = ?, registered_office = ?
     WHERE id = (SELECT MIN(id) FROM company_info)`,
-  [d.name, d.name, d.business_type, d.address, d.city, d.state, d.state_code, d.pin_code, d.country_code, d.currency_code, d.currency_symbol, d.gstin || null, d.pan, d.tax_reg_no || null, d.tax_system, d.financial_year_from, d.financial_year_from, d.date_format]);
+  [d.name, d.name, d.business_type, d.address, d.city, d.state, d.state_code, d.pin_code, d.country_code, d.currency_code, d.currency_symbol, d.gstin || null, d.pan, d.tax_reg_no || null, d.tax_system, d.financial_year_from, d.financial_year_from, d.date_format,
+    d.business_email || null, d.business_phone || null, d.website || null, d.business_reg_no || null, d.building_no || null, d.street || null, d.area || null, d.registered_office || null]);
   // the books follow the country: this company's state on the ledgers; outside India there are no GST ledgers (unused ones are removed)
   await db.run('UPDATE ledgers SET state = ?, state_code = ?', [d.state, d.state_code || '']);
   if (d.country_code !== 'IN' || d.tax_system === 'NONE') {

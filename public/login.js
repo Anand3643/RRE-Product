@@ -131,6 +131,7 @@
     const v = (id) => $(id).value.trim(), f = forms.company;
     if (!f) return err('m-company', 'The form is still loading. Please wait a moment.');
     const problem = f.validate(); if (problem) return err('m-company', problem);
+    if (!(await f.review())) return; // the summary: go back and edit, or confirm
     const body = { ...f.values(), plan: 'company', requested_users: v('cq-users'), full_name: v('cq-owner'), email: v('cq-email'), phone: v('cq-phone'), password: $('cq-pw').value, confirm: $('cq-pw2').value };
     if (!body.full_name || !body.email || !body.phone) return err('m-company', 'Please fill in the owner name, e-mail address and mobile number.');
     if (body.password !== body.confirm) return err('m-company', 'The two passwords are not the same.');
@@ -147,6 +148,7 @@
     e.preventDefault(); err('m-mycompany', ''); if (!newAccount) return show('signin', 'si-id');
     const f = forms.mycompany; if (!f) return err('m-mycompany', 'The form is still loading. Please wait a moment.');
     const problem = f.validate(); if (problem) return err('m-mycompany', problem);
+    if (!(await f.review())) return;
     const body = { ...f.values(), requested_users: $('mc-users').value.trim() };
     busy('mc-go', true);
     try { await api('POST', '/auth/my-company', body, newAccount.token); const d = newAccount; newAccount = null; saveSession(d, false); enter(d); }

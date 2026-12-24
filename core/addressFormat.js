@@ -25,8 +25,10 @@ function addressLines(company = {}, extra = {}) {
   const lines = given.length === 1 ? wrapAtCommas(given[0]) : given;
   const flat = raw.toLowerCase();
   const state = tidy(company.state), pin = tidy(company.pin_code);
-  const parts = [state && !flat.includes(state.toLowerCase()) ? state : '', pin && !flat.includes(pin.toLowerCase()) ? pin : ''].filter(Boolean);
-  if (parts.length) lines.push(parts.join(' - '));
+  const city = tidy(company.city);
+  const place = [city && !flat.includes(city.toLowerCase()) ? city : '', state && !flat.includes(state.toLowerCase()) ? state : ''].filter(Boolean).join(', ');
+  const pinPart = pin && !flat.includes(pin.toLowerCase()) ? pin : '';
+  if (place || pinPart) lines.push([place, pinPart].filter(Boolean).join(' - '));
   const country = tidy(extra.country);
   if (country && !flat.includes(country.toLowerCase())) lines.push(country);
   return lines;

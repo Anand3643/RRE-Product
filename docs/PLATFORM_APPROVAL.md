@@ -72,3 +72,11 @@ Limit: only India GST and UAE VAT calculations exist; tax-off hides the GST/VAT 
 **Per company:** country, currency, symbol, tax system (`GST`/`VAT`/`NONE`/`PENDING`), registration, business type, city, PIN/postal code, date format are saved in that company's own database, so the desktop app and the website show the same settings.
 
 **Not done yet (stated plainly):** the number format is stored and shown at creation but not yet applied to every screen and printout; invoices, purchases and reports have no tax calculation outside India and the UAE; per-jurisdiction sales tax (US, Canada), ZATCA e-invoicing and the other national filings are future work.
+
+## The Create Company form (one screen, desktop and web)
+All company details are entered on the Create Company screen itself, not in Settings:
+* **Company information** – name*, business/industry type*, business registration number, business e-mail, contact number, website.
+* **Registered address** – searchable country list; Address Line 1*; Address Line 2 (optional); building/house number; street/road; area/district; city/town*; state/province (a drop-down where the country has a list: India's 28 states and 8 union territories, UAE emirates, US, Canada, Australia, Malaysia, Germany); PIN/ZIP/postal code on its own line, checked in the country's format (India: 6 digits); registered office address if different.
+* **Country set-up** – currency, symbol and code; tax system with its parts, rates and how it is worked out (or "No applicable tax", or "Tax Configuration Pending"); tax registration field; financial year; date and number formats. Supported settings can be edited before saving.
+* **Summary** – everything is shown for confirmation ("Go back and edit" / "Confirm and create company") before anything is saved.
+(* = required). Applies to registering a new account, "Request a new company" and Companies > Create; the server re-checks every field. A new account cannot reach the Gateway until its company is saved.
