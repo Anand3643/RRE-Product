@@ -147,6 +147,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use(logger.requestMiddleware);
 app.use(companies.gate); // briefly refuses /api calls while the database is swapped during a company switch
 app.use(routeGuard);
+app.use('/api', require('./core/printDesign').middleware); // every printable page / PDF gets the company's header, footer and margins
 // A customer with books of their own works inside THEIR company for the whole request (their own database connection, folder and
 // company number); everyone else works in the active company exactly as before.
 // The database learns who is signed in (PostgreSQL: the _created_by audit column and the customer-portal own-documents rule).
@@ -649,6 +650,7 @@ app.use('/api/gst', gstRouter); // new: GSTIN/HSN validation, tax checks, GSTR-2
 app.use('/api/platform', platformRouter); // new: notifications, search, export, activity log, backup verify
 app.use('/api/quotations', quotationsRouter);
 app.use('/api/documents', documentsRouter);
+app.use('/api/print-design', require('./modules/documents/printDesignApi')); // print customisation: company default + per-document designs
 app.use('/api/print', require('./modules/documents/voucherPrintApi')); // print preview / PDF of every voucher, invoice templates
 app.use('/api/report-center', reportCenterRouter);
 

@@ -352,11 +352,11 @@
   }
   async function print() {
     if (!custom()) { await printDaybook(); return; } // eslint-disable-line no-undef
-    const rows = await sheet(); const w = window.open('', '_blank'); if (!w) { say('Allow pop-ups for this site to print the Day Book.'); return; }
+    const rows = await sheet(); let captured = ''; const w = { document: { write: (h) => { captured = h; }, close() {} } };
     const name = (typeof appState !== 'undefined' && appState.company && appState.company.name) || ''; // eslint-disable-line no-undef
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Day Book</title><style>body{font:12px Arial,sans-serif;margin:24px}h1{font-size:16px;margin:0 0 8px}table{width:100%;border-collapse:collapse}td{border:1px solid #bbb;padding:4px 6px}tr:first-child td{background:#eee;font-weight:bold}</style></head><body>
       <h1>${esc(name)} — Day Book</h1><table>${rows.map((r) => `<tr>${r.map((c) => `<td colspan="${c.span}">${esc(c.text)}</td>`).join('')}</tr>`).join('')}</table></body></html>`);
-    w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    w.document.close(); window.RREPrintDesign.print({ docType: 'day_book', title: 'Day Book', html: captured });
   }
   function share() {
     dialog('Share (M)', `<button type="button" class="${PICK}" id="dbd-copy">Copy the Day Book (paste into e-mail, WhatsApp or a spreadsheet)</button>

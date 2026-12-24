@@ -61,7 +61,8 @@ function isPdfAvailable() {
 let queue = Promise.resolve();
 
 /** Serialised so we never spin up several hidden renderers at once. */
-function htmlToPdf(html, { landscape = false } = {}) {
+async function htmlToPdf(html, { landscape = false } = {}) {
+  try { html = await require('./printDesign').apply(html, ''); } catch (e) { /* the document prints without the company's print design */ }
   const job = queue.then(() => (isElectronReady() ? renderElectronPdf(html, landscape) : renderBrowserPdf(html, landscape)));
   queue = job.catch(() => {});
   return job;

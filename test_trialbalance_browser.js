@@ -289,7 +289,7 @@ async function main() {
   await click('[data-fr="tb:xlsx"]');
   assert(await until("window.__dl.includes('Trial-Balance_2026-04-01_to_2027-03-31.xlsx')"), 'The Excel button downloads the Trial Balance');
   await click('[data-fr="tb:print"]');
-  assert(await until("(() => { const f = document.getElementById('fr-print-frame'); return !!f && f.srcdoc.includes('TB Test Bank'); })()"), 'Print with everything collapsed on the screen still prints every ledger');
+  assert(await until("(() => { const f = document.getElementById('pd-frame'); return !!f && f.srcdoc.includes('TB Test Bank'); })()"), 'Print with everything collapsed on the screen still prints every ledger');
   await click('[data-fr="tb:expand"]');
 
   console.log('\n--- Nothing was changed ---');

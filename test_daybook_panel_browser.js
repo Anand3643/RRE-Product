@@ -154,7 +154,7 @@ async function main() {
   await letter('E', 1200);
   const out = await ev('window.__blobs.length ? window.__blobs[window.__blobs.length - 1].text() : ""');
   assert(/"Date","Voucher No","Sales","GST \/ Tax","Debit/.test(out) && /180\.00/.test(out) && !/alpha/.test(out), 'E exports the columnar layout', out);
-  await act("window.__printed = '', window.open = () => ({ document: { write: (h) => { window.__printed += h; }, close() {} }, focus() {}, print() {} })", 100);
+  await act("window.__printed = '', RREPrintDesign.print = (o) => { window.__printed += o.html; }", 100);
   await letter('P', 1200);
   assert(await ev("/GST \\/ Tax/.test(window.__printed) && !/Narration/.test(window.__printed)"), 'P prints the columnar layout');
   await letter('L'); await click('#dbd-ok', 500); await ESC();

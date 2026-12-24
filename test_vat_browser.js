@@ -70,7 +70,7 @@ const getJson = (url) => new Promise((res, rej) => http.get(url, (r) => { let b 
   assert(await until("document.querySelectorAll('#vat-saved [data-print]').length === 2"), 'both invoices are listed');
   await ev("window.__printed = ''; new MutationObserver(() => {}).observe(document.body, { childList: true })");
   await click('#vat-saved [data-print]');
-  assert(await until("(document.getElementById('vat-print-frame')?.srcdoc || '').includes('TRN: 100123456700003')"), 'Print builds the invoice with the TRN');
+  assert(await until("(document.getElementById('pd-frame')?.srcdoc || '').includes('TRN: 100123456700003')"), 'Print builds the invoice with the TRN');
   await click('#vatModal [data-tab=report]'); await type('#vat-from', '2026-01-01'); await click('#vat-run');
   assert(await until("/payable AED 40.00/.test(document.querySelector('#vat-report [data-net-vat]')?.textContent || '')"), 'the VAT return shows 40.00 payable', await text('#vat-report [data-net-vat]'));
   await shot('3-return');

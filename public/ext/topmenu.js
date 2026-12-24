@@ -178,6 +178,7 @@
       { h: 'Print' },
       { t: 'Current', k: 'c', do: printCurrent },
       { t: 'Others (reports)', k: 'o', do: run('openReportCenter') },
+      { t: 'Print customisation (header, footer, logo)', k: 'u', do: () => window.RREPrintDesign && window.RREPrintDesign.open({}) },
       { t: 'Configuration', k: 'n', note: 'F12', do: features('config') },
     ] },
     { key: 'F1', name: 'Help', items: [

@@ -378,7 +378,7 @@ async function renderVoucher(id, options = {}) {
   const sales = v.voucher_type === 'Sales';
   const body = sales ? salesBody(c, v, invoiceFigures(v), company, details) : voucherBody(c, v, company);
   const title = `${sales ? c.labels.title : TITLES[v.voucher_type] || v.voucher_type} ${v.voucher_no}`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css(c)}</style></head><body class="${c.layout}">${header(c, company, extra)}${body}</body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><meta name="rre-doc" content="${({ Sales: 'sales', Purchase: 'purchase', Payment: 'payment', Receipt: 'receipt', Contra: 'contra', Journal: 'journal', 'Credit Note': 'credit_note', 'Debit Note': 'debit_note' })[v.voucher_type] || 'other'}"><style>${css(c)}</style></head><body class="${c.layout}">${header(c, company, extra)}${body}</body></html>`;
   return { html, filename: `${v.voucher_type}_${v.voucher_no}`, voucher_type: v.voucher_type, landscape: c.orientation === 'landscape' };
 }
 

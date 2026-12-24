@@ -61,6 +61,7 @@
             <div class="flex items-center gap-2">
               <button type="button" id="plp-print" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold">Print</button>
               <button type="button" id="plp-pdf" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold">Export as PDF</button>
+              <button type="button" id="plp-design" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 rounded font-bold">Print design (header, footer, logo)</button>
               <span id="plp-msg" class="text-slate-600"></span>
             </div>
           </div>
@@ -68,6 +69,7 @@
       document.body.appendChild(m);
       m.addEventListener('click', (e) => { if (e.target === m) m.classList.add('hidden'); });
       $('plp-close').addEventListener('click', () => m.classList.add('hidden'));
+      $('plp-design').addEventListener('click', () => window.RREPrintDesign.open({ docType: 'profit_loss', title: 'Profit and Loss', onSave: preview, getHtml: () => window.RREPrintDesign.raw(`${api()}/reports/profit-loss/print?${query()}`) }));
       m.addEventListener('change', preview);
       $('plp-print').addEventListener('click', print);
       $('plp-pdf').addEventListener('click', pdf);

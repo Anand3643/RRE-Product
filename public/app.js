@@ -2492,11 +2492,11 @@ async function printDaybook() {
     });
   }
   body += tot();
-  const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups for this site to print the Day Book.'); return; }
+  let captured = ''; const w = { document: { write: (h) => { captured = h; }, close() {} } };
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Day Book</title><style>body{font:12px Arial,sans-serif;margin:24px;color:#111}h1{font-size:16px;margin:0}p{margin:2px 0 12px;color:#444}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}.n,td:nth-child(6),td:nth-child(7){text-align:right;font-family:Consolas,monospace}.t td{font-weight:bold;background:#f5f5f5}</style></head><body>
     <h1>${escapeHtml(company)} — Day Book</h1><p>${s ? `${s.vouchers} voucher(s) · Dr ${formatCurrency(s.total_debit)} · Cr ${formatCurrency(s.total_credit)}${s.ledger ? ` · ${escapeHtml(s.ledger.name)}: opening ${dbSigned(s.ledger.opening)}, closing ${dbSigned(s.ledger.closing)}` : ''}` : ''}</p>
     <table><thead><tr><th>Date</th><th>Voucher No</th><th>Type</th><th>Particulars</th><th>Ledger</th><th>Debit (₹)</th><th>Credit (₹)</th><th>Narration</th></tr></thead><tbody>${body}</tbody></table></body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+  w.document.close(); window.RREPrintDesign.print({ docType: 'day_book', title: 'Day Book', html: captured });
 }
 // Cancel = a reversal entry (the original stays on record, the books show both): never a silent delete
 async function cancelVoucher(id, no) {

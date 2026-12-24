@@ -84,6 +84,7 @@
 
   async function print(id) {
     const d = await call(`/vat/invoices/${id}/print`);
+    if (window.RREPrintDesign) { window.RREPrintDesign.print({ docType: 'gst_reports', title: 'VAT invoice', html: d.html }); return; }
     let f = $('vat-print-frame');
     if (!f) { f = document.createElement('iframe'); f.id = 'vat-print-frame'; f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(f); }
     f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); };

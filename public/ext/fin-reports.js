@@ -179,12 +179,13 @@
     busy = true;
     const R = REPORTS[k], per = window.reportPeriod();
     try {
-      const res = await fetch(`${api()}/reports/${R.name}/export?${query(k, per)}&format=${format}`);
+      const res = await fetch(`${api()}/reports/${R.name}/export?${query(k, per)}&format=${format}`, format === 'print' ? { headers: { 'X-RRE-Print-Raw': '1' } } : undefined);
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || `Request failed (${res.status})`); }
       const type = String(res.headers.get('Content-Type'));
       if (type.includes('text/html')) { // Print, and PDF in a plain browser (where the print window offers "Save as PDF")
         if (format === 'pdf') window.alert('In the print window choose "Save as PDF".');
-        printHtml(await res.text());
+        const html = await res.text();
+        if (format === 'print' && window.RREPrintDesign) window.RREPrintDesign.print({ docType: k === 'tb' ? 'trial_balance' : 'balance_sheet', title: R.title, html }); else printHtml(html);
       } else {
         const url = URL.createObjectURL(await res.blob());
         const a = document.createElement('a');

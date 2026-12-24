@@ -194,6 +194,7 @@
           <div class="flex items-center gap-2">
             <button type="button" id="vpr-print" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold">Print</button>
             <button type="button" id="vpr-pdf" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold">Save as PDF</button>
+            <button type="button" id="vpr-design" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 rounded font-bold">Print design (header, footer, logo)</button>
             <span id="vpr-msg" class="text-slate-600"></span>
           </div>
         </div>
@@ -202,6 +203,8 @@
     m.addEventListener('click', (e) => { if (e.target === m) m.classList.add('hidden'); });
     $('vpr-close').onclick = () => m.classList.add('hidden');
     $('vpr-print').onclick = print; $('vpr-pdf').onclick = pdf;
+    $('vpr-design').onclick = () => window.RREPrintDesign.open({ title: state.filename, onSave: preview,
+      getHtml: () => window.RREPrintDesign.raw(`${api()}/print/voucher/${state.id}/preview`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options()) }) });
     for (const a of ['save', 'copy', 'rename', 'delete', 'default', 'restore']) $(`vpr-${a}`).onclick = () => templateAction(a);
     $('vpr-template').onchange = (e) => { drawTemplates({ templates: state.templates, default_id: e.target.value }, e.target.value); preview(); };
     for (const id of ['vpr-size', 'vpr-orientation']) $(id).onchange = () => { syncPage(); preview(); };

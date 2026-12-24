@@ -30,6 +30,7 @@
     const company = (typeof appState !== 'undefined' && appState.company && appState.company.name) || '';
     const num = (i) => /^(Debit|Credit|Balance|Amount|Count|Closing|Opening)/.test(rows[0][i]);
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:12px Arial,sans-serif;margin:18px;color:#111}h1{font-size:16px;margin:0}p{margin:2px 0 10px;color:#555}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}td.n,th.n{text-align:right}</style></head><body><h1>${esc(company)}</h1><h1>${esc(title)}</h1><p>${esc(subtitle || '')}</p><table><thead><tr>${rows[0].map((h, i) => `<th class="${num(i) ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((c, i) => `<td class="${num(i) ? 'n' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
+    if (window.RREPrintDesign) { window.RREPrintDesign.print({ docType: 'ledger', title, html }); return; }
     const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
     document.body.appendChild(f);
     const d = f.contentWindow.document; d.open(); d.write(html); d.close();
