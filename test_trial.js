@@ -30,7 +30,11 @@ async function main() {
   });
   const { loginRateLimiter } = require('./core/security'); const calm = () => { for (const ip of ['::ffff:127.0.0.1', '127.0.0.1', '::1']) try { loginRateLimiter.recordSuccess(ip); } catch (e) {} };
   const trial = require('./core/trial');
-  const signup = (n, extra = {}) => req('POST', '/api/auth/signup', { body: { full_name: 'Test User ' + n, email: `trial${n}@example.com`, phone: `+91 98${String(10000000 + n * 7919).slice(0, 8)}`, password: CUS, confirm: CUS, ...extra } });
+  const signup = async (n, extra = {}) => {
+    const r = await req('POST', '/api/auth/signup', { body: { full_name: 'Test User ' + n, email: `trial${n}@example.com`, phone: `+91 98${String(10000000 + n * 7919).slice(0, 8)}`, password: CUS, confirm: CUS, ...extra } });
+    if (r.json && r.json.data && r.json.data.token) await req('POST', '/api/auth/my-company', { token: r.json.data.token, body: { company_name: extra.company_name || 'Test Co ' + n, country_code: 'IN', state: 'Tamil Nadu', city: 'Chennai', pin_code: '600001', business_type: 'Partnership', address_line1: '12 Main Street', address_line2: 'Anna Nagar' } }); // a new account creates its company first
+    return r;
+  };
 
   const setup = await req('POST', '/api/auth/setup', { body: { password: PW } });
   const admin = setup.json.data.token;

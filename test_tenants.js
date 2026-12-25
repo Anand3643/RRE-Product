@@ -46,6 +46,7 @@ async function main() {
 
   const mk = async (name, email) => {
     const r = await req('POST', '/api/auth/signup', { body: { full_name: name, email, phone: '+91 98765 43210', password: 'Maple#Secure2026x', confirm: 'Maple#Secure2026x' } });
+    if (r.json && r.json.data && r.json.data.token) await req('POST', '/api/auth/my-company', { token: r.json.data.token, body: { company_name: name + ' Co', country_code: 'IN', state: 'Tamil Nadu', city: 'Chennai', pin_code: '600001', business_type: 'Partnership', address_line1: '12 Main Street', address_line2: 'Anna Nagar' } }); // a new account creates its company first
     return { status: r.status, token: r.json && r.json.data && r.json.data.token, company: r.json && r.json.data && r.json.data.user && r.json.data.user.own_company };
   };
   calm(); const t0 = Date.now();

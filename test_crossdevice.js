@@ -235,7 +235,9 @@ async function main() {
     await req('POST', '/api/auth/signup', { body: { full_name: name, email, phone: '+91 98765 43210', password: 'Company#Pass-2026', confirm: 'Company#Pass-2026' } });
     const tok = decodeURIComponent((/verify=([^\s"&<]+)/.exec((outbox.find((m) => /verify=/.test(m.text)) || {}).text || '') || [])[1] || '');
     await req('POST', '/api/auth/verify-email', { body: { token: tok } });
-    return device('co-' + name, email, 'Company#Pass-2026', 'customer', 'Firefox [' + name + ']');
+    const d = await device('co-' + name, email, 'Company#Pass-2026', 'customer', 'Firefox [' + name + ']');
+    await d.call('POST', '/api/auth/my-company', { body: { company_name: name, country_code: 'IN', state: 'Tamil Nadu', city: 'Chennai', pin_code: '600001', business_type: 'Partnership', address_line1: '12 Main Street', address_line2: 'Anna Nagar' } }); // a new account creates its company first
+    return d;
   };
   const C1 = await signupCo('owner@alpha.example', 'Alpha Traders'), C2 = await signupCo('owner@beta.example', 'Beta Stores');
   await C1.listen(); await C2.listen(); await sleep(200);

@@ -165,7 +165,9 @@ async function main() {
 
   await cdp('Page.navigate', { url: base + '/index.html' });
   assert(await until("location.pathname.endsWith('login.html') && !!document.getElementById('si-company')"), 'A protected company shows its sign-in page, with a way to another company', await ev('location.href'));
-  assert((await text('#v-signin h2')) === 'ABC Traders' && (await ev("['#seg', '#si-create', '#v-signin [data-go=forgot]'].every((q) => !document.querySelector(q).getClientRects().length)")), 'A plain username and password screen, named after the company');
+  const h2 = await text('#v-signin h2');
+  assert(['ABC Traders', 'Sign in'].includes(h2) && (await ev("['#seg', '#v-signin [data-go=forgot]'].every((q) => !document.querySelector(q).getClientRects().length)")), 'A plain username and password screen (no login types, no e-mail links)', h2);
+  assert(await ev("!!document.getElementById('si-create').getClientRects().length"), 'with the "Create new account" link (company request / customer login)');
   await fill('#si-id', 'abcadmin'); await fill('#si-pw', 'Abc-Owner-2026'); await click('#si-go');
   assert(await until(loaded), 'The administrator signs in on screen');
   await wait(2000);

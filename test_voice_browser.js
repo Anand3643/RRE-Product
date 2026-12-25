@@ -113,7 +113,9 @@ async function main() {
     // Try Asking: categories, a few questions first + View all, search, tap to ask, recent
     const tr = await ev("(() => ({ shown: document.querySelectorAll('#vx-try .vx-q').length, tabs: document.querySelectorAll('#vx-try .vx-tab').length, more: !!document.getElementById('vx-try-more'), over: document.getElementById('vx-try').scrollWidth > document.getElementById('vx-try').clientWidth + 2 }))()");
     assert(tr.tabs >= 11 && tr.shown > 0 && tr.shown <= 4, 'Try Asking: categories and a few questions first', JSON.stringify(tr));
-    assert(await ev("(() => { document.getElementById('vx-try-more').click(); return document.querySelectorAll('#vx-try .vx-q').length > 4; })()"), 'Try Asking: View all shows the rest');
+    await ev("document.getElementById('vx-try-more').click()");
+    const more = await until("document.querySelectorAll('#vx-try .vx-q').length > 4", 5000);
+    assert(more, 'Try Asking: View all shows the rest', await ev("document.querySelectorAll('#vx-try .vx-q').length + ' / ' + !!document.getElementById('vx-try-more') + ' / ' + (document.querySelector('#vx-try .vx-tab[aria-selected=true], #vx-try .vx-tab.on') || {}).textContent"));
     await ev("(() => { const q = document.getElementById('vx-try-q'); q.value = 'gst'; q.dispatchEvent(new Event('input')); return true; })()");
     assert(await ev("[...document.querySelectorAll('#vx-try .vx-q')].length > 0 && [...document.querySelectorAll('#vx-try .vx-q')].every((b) => /gst|tax|cgst|sgst|igst|itc/i.test(b.textContent))"), 'Try Asking: search narrows the questions');
     await ev("(() => { const q = document.getElementById('vx-try-q'); q.value = 'cash balance'; q.dispatchEvent(new Event('input')); return true; })()");
